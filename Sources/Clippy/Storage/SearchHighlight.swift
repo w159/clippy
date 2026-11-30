@@ -19,7 +19,7 @@ enum SearchHighlight {
     /// Same as `ranges(in:for:)` for an already parsed query.
     static func ranges(in text: String, for parsed: ParsedQuery, limit: Int = 200) -> [Range<String.Index>] {
         var found: [Range<String.Index>] = []
-        for needle in parsed.highlightTerms where !needle.isEmpty {
+        for needle in parsed.highlightTerms + parsed.hashTerms.map({ "#" + $0 }) where !needle.isEmpty {
             var searchStart = text.startIndex
             while searchStart < text.endIndex, found.count < limit * 4,
                 let hit = text.range(
