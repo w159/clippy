@@ -139,7 +139,8 @@ final class AppLock {
 
     private func startTimer() {
         timer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
-            self?.lockIfIdle()
+            guard let self else { return }
+            Task { @MainActor in self.lockIfIdle() }
         }
     }
 }

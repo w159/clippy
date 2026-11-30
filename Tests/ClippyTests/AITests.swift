@@ -1,3 +1,4 @@
+import Synchronization
 import XCTest
 @testable import Clippy
 
@@ -5,21 +6,37 @@ import XCTest
 /// AIService's prompt construction and response handling are tested without a
 /// network or any real provider.
 final class MockAIProvider: AIProvider {
-    var response: String
-    var error: Error?
-    private(set) var lastMessages: [AIMessage] = []
-    private(set) var lastOptions: AICompletionOptions?
+    private struct State {
+        var response: String
+        var error: Error?
+        var lastMessages: [AIMessage] = []
+        var lastOptions: AICompletionOptions?
+    }
+    private let state: Mutex<State>
+
+    var response: String {
+        get { state.withLock { $0.response } }
+        set { state.withLock { $0.response = newValue } }
+    }
+    var error: Error? {
+        get { state.withLock { $0.error } }
+        set { state.withLock { $0.error = newValue } }
+    }
+    var lastMessages: [AIMessage] { state.withLock { $0.lastMessages } }
+    var lastOptions: AICompletionOptions? { state.withLock { $0.lastOptions } }
 
     init(response: String = "", error: Error? = nil) {
-        self.response = response
-        self.error = error
+        state = Mutex(State(response: response, error: error))
     }
 
     func complete(_ messages: [AIMessage], options: AICompletionOptions) async throws -> String {
-        lastMessages = messages
-        lastOptions = options
-        if let error { throw error }
-        return response
+        let (reply, failure) = state.withLock { current -> (String, Error?) in
+            current.lastMessages = messages
+            current.lastOptions = options
+            return (current.response, current.error)
+        }
+        if let failure { throw failure }
+        return reply
     }
 }
 

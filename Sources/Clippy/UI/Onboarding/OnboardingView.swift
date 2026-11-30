@@ -58,7 +58,7 @@ struct OnboardingView: View {
                     Button("Back") { viewModel.back() }
                         .buttonStyle(.glass).tint(nil)
                         .disabled(viewModel.model.isFirst)
-                    Button("Skip for now") { viewModel.skipAll() }
+                    Button("Skip for Now") { viewModel.skipAll() }
                         .buttonStyle(.glass).tint(nil)
                         .keyboardShortcut(.cancelAction)
                         .accessibilityHint("Closes the walkthrough; reopen it from Help, Show Welcome")

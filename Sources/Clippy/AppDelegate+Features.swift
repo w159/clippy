@@ -42,9 +42,11 @@ extension AppDelegate {
         URLSchemeHandler.actions = actions
         let service = pasteService
         // Intents run off the main actor; PasteService is main-actor bound.
-        IntentHooks.paste = { clip in
-            DispatchQueue.main.async { service.paste(clip, asPlainText: AppSettings.shared.pastePlainTextByDefault) }
-            return true
+        IntentHooks.paste.withLock { hook in
+            hook = { clip in
+                DispatchQueue.main.async { service.paste(clip, asPlainText: AppSettings.shared.pastePlainTextByDefault) }
+                return true
+            }
         }
     }
 

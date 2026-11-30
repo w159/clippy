@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed all compiler warnings on Xcode 27 and removed two unsynchronized globals.
 - Clip context menu: reduced to three groups (frequent actions, a "More" submenu, Delete). AI, transform, translate, find similar, quick look and paste stack items moved into "More"; every action is still available.
 - Footer key hints and the "selected" count badge no longer use Liquid Glass; the floating batch action bar keeps glass and now honors Reduce Transparency and Increase Contrast.
 

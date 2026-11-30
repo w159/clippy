@@ -323,7 +323,7 @@ final class ClipStore {
 
     /// Enqueue a DB mutation on the serial write lane. A failure is logged and
     /// published once on `categoryError`, which the panel shows as a banner.
-    func performWrite(_ label: String, _ body: @escaping () throws -> Void) {
+    func performWrite(_ label: String, _ body: @escaping @Sendable () throws -> Void) {
         writeQueue.async { [weak self] in
             do {
                 try body()

@@ -61,7 +61,9 @@ extension ClipListView {
         let space = designTokens.metrics.space
         // The floating batch bar is a control layer, so it keeps glass, routed
         // through GlassSurface so Reduce Transparency / Increase Contrast apply.
-        return GlassSurface(in: Capsule()) {
+        // The padding is the bar's original native-density inset (h three, v one).
+        return GlassSurface(in: Capsule(), padding: EdgeInsets(top: space.one, leading: space.three,
+                                                               bottom: space.one, trailing: space.three)) {
             HStack(spacing: space.three) {
                 batchButton("Paste in Order", "list.number",
                             help: "Paste the selected clips one after another") {

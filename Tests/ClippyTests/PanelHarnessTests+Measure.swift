@@ -92,7 +92,10 @@ extension PanelHarnessTests {
         screenshot("50-panel-default-dark")
         window.orderOut(nil)
 
-        show(SettingsView(), size: Self.settingsWindowSize, appearance: .aqua)
+        let settingsModel = SettingsShellModel(
+            requestedSection: "",
+            paneDefaults: UserDefaults(suiteName: "clippy.tests.\(UUID().uuidString)")!)
+        show(SettingsView(model: settingsModel), size: Self.settingsWindowSize, appearance: .aqua)
         pump(seconds: 0.8)
         emit("settings.window.frame \(format(window.frame.size)) pt")
         window.orderOut(nil)

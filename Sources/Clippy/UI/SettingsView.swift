@@ -35,7 +35,7 @@ struct SettingsView: View {
         .task { await focusSearchField() }
         .confirmationDialog("Reset \(model.selection.title) settings?", isPresented: $model.showResetConfirmation,
                             titleVisibility: .visible) {
-            Button("Reset this pane", role: .destructive) { model.resetSelectedPane() }
+            Button("Reset This Pane", role: .destructive) { model.resetSelectedPane() }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Restores this pane's settings to their defaults. API keys and clip history are not affected.")

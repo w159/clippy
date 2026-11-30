@@ -128,9 +128,6 @@ extension ClipDatabase {
     }
 
     static func plan(_ parsed: ParsedQuery, db: Database, warnings: inout [QueryWarning]) throws -> SearchPlan {
-        var clauses: [String] = []
-        var args: [DatabaseValueConvertible] = []
-
         // Free text: every word and phrase must occur in the clip's text, title
         // or recognised text. A word matches as the start of a word through the
         // FTS5 index (case and diacritic insensitive, so "inv" finds "Invoice"

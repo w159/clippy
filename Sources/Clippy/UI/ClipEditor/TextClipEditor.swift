@@ -11,7 +11,7 @@ import Observation
 final class ClipObservationHolder {
     @ObservationIgnored private var token: AnyDatabaseCancellable?
 
-    func start(id: Int64?, persistence: ClipEditorPersistence, onChange: @escaping (Clip?) -> Void) {
+    func start(id: Int64?, persistence: ClipEditorPersistence, onChange: @escaping @MainActor (Clip?) -> Void) {
         guard token == nil, let id else { return }
         token = persistence.observe(id: id, onChange: onChange)
     }

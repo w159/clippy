@@ -586,7 +586,10 @@ final class PanelHarnessTests: XCTestCase {
 
     func testSettingsAndOnboardingScreenshots() throws {
         for (appearance, suffix) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
-            show(SettingsView(), size: Self.settingsWindowSize, appearance: appearance)
+            let model = SettingsShellModel(
+                requestedSection: "",
+                paneDefaults: UserDefaults(suiteName: "clippy.tests.\(UUID().uuidString)")!)
+            show(SettingsView(model: model), size: Self.settingsWindowSize, appearance: appearance)
             pump(seconds: 0.8)
             // cacheDisplay cannot draw the split view's sidebar material.
             screenshot("07-settings-\(suffix)", compositedOnly: true)

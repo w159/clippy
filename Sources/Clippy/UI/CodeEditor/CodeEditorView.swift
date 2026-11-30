@@ -252,6 +252,7 @@ private struct CodeEditorRepresentable: NSViewRepresentable {
 
     // MARK: Coordinator
 
+    @MainActor
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: CodeEditorRepresentable
         weak var textView: CodeTextView?

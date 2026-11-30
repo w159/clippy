@@ -32,7 +32,9 @@ extension PanelHarnessTests {
             for (appearance, suffix) in Self.appearances {
                 setenv("CLIPPY_SETTINGS_SECTION", pane.rawValue, 1)
                 // cacheDisplay cannot draw the split view's sidebar material.
-                capture("10-settings-\(pane.rawValue)-\(suffix)", SettingsView(),
+                let model = SettingsShellModel(
+                    paneDefaults: UserDefaults(suiteName: "clippy.tests.\(UUID().uuidString)")!)
+                capture("10-settings-\(pane.rawValue)-\(suffix)", SettingsView(model: model),
                         size: Self.settingsWindowSize, appearance: appearance, compositedOnly: true)
             }
         }

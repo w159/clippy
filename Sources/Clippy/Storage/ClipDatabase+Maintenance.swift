@@ -107,7 +107,7 @@ extension ClipDatabase {
     /// Fold the WAL into the main file and truncate it. Best effort: the in-memory
     /// recovery sentinel has no WAL, and a concurrent reader can defer truncation.
     private func checkpointWAL() {
-        try? dbQueue.writeWithoutTransaction { db in try db.checkpoint(.truncate) }
+        try? dbQueue.writeWithoutTransaction { db -> Void in try db.checkpoint(.truncate) }
     }
 
     private func databaseFootprint() -> Int64 {
@@ -256,7 +256,6 @@ extension ClipDatabase {
     /// minute are always spared: their row may still be in flight).
     @discardableResult
     func orphanMediaReport(remove: Bool = false) throws -> OrphanMediaReport {
-        let fm = FileManager.default
         let referenced = try referencedMediaFilenames()
         let onDisk = Set(media.payloadFilenamesOnDisk())
         var orphans: [String] = []

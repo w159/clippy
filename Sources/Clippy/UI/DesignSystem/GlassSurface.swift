@@ -18,18 +18,23 @@ struct GlassSurface<Content: View>: View {
 
     private let shape: AnyShape
     private let interactive: Bool
+    private let padding: EdgeInsets?
     private let content: Content
 
-    /// Creates a glass control-layer container with the provided shape.
-    init<S: Shape>(in shape: S, interactive: Bool = false, @ViewBuilder content: () -> Content) {
+    /// Creates a glass control-layer container with the provided shape. `padding`
+    /// overrides the default `space.two` inset on every side (nil keeps the default).
+    init<S: Shape>(in shape: S, interactive: Bool = false, padding: EdgeInsets? = nil,
+                   @ViewBuilder content: () -> Content) {
         self.shape = AnyShape(shape)
         self.interactive = interactive
+        self.padding = padding
         self.content = content()
     }
 
     var body: some View {
         content
-            .padding(tokens.metrics.space.two)
+            .padding(padding ?? EdgeInsets(top: tokens.metrics.space.two, leading: tokens.metrics.space.two,
+                                           bottom: tokens.metrics.space.two, trailing: tokens.metrics.space.two))
             .background {
                 if reduceTransparency || contrast == .increased {
                     shape.fill(tokens.surfaceElevated)

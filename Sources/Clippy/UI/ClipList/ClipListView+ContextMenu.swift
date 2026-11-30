@@ -158,7 +158,7 @@ extension ClipListView {
         case .aiActions:
             Divider()
             if settings.aiEnabled {
-                Section("AI") { aiMenuItems(for: clip) }
+                SwiftUI.Section("AI") { aiMenuItems(for: clip) }
             } else {
                 // A dead-end text row gave no way forward; offer the fix instead.
                 Button("Set Up AI in Settings\u{2026}", action: onOpenSettings)

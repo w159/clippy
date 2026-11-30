@@ -127,6 +127,7 @@ final class LazyRichContentTests: CaptureTestCase {
         XCTAssertEqual(restored.contentHTML, html)
     }
 
+    @MainActor
     func testCopyOfALightClipWritesRichFlavors() throws {
         let db = try makeTestDatabase(self)
         let id = try saveRich(db)

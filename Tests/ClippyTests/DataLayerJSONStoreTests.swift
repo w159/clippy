@@ -86,7 +86,7 @@ final class DataLayerJSONStoreTests: XCTestCase {
         XCTAssertEqual(lossy.skippedElementCount, 1)
         let backups = try FileManager.default.contentsOfDirectory(atPath: dir.path).filter { $0.contains(".lossy-") }
         XCTAssertEqual(backups.count, 1)
-        XCTAssertEqual(try String(contentsOf: dir.appendingPathComponent(backups[0])), json)
+        XCTAssertEqual(try String(contentsOf: dir.appendingPathComponent(backups[0]), encoding: .utf8), json)
     }
 
     func testLossyStrategyStillRejectsANonArrayFile() throws {

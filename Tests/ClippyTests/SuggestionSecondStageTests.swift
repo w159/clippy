@@ -1,21 +1,35 @@
+import Synchronization
 import XCTest
 @testable import Clippy
 
 private final class RecordingStage: SuggestionSecondStage {
-    private let lock = NSLock()
-    private(set) var invocations = 0
-    private(set) var lastInput: SecondStageInput?
-    var output: SecondStageOutput?
-    var delay: TimeInterval = 0
+    private struct State {
+        var invocations = 0
+        var lastInput: SecondStageInput?
+        var output: SecondStageOutput?
+        var delay: TimeInterval = 0
+    }
+    private let state = Mutex(State())
 
-    private func record(_ input: SecondStageInput) {
-        lock.lock(); invocations += 1; lastInput = input; lock.unlock()
+    var invocations: Int { state.withLock { $0.invocations } }
+    var lastInput: SecondStageInput? { state.withLock { $0.lastInput } }
+    var output: SecondStageOutput? {
+        get { state.withLock { $0.output } }
+        set { state.withLock { $0.output = newValue } }
+    }
+    var delay: TimeInterval {
+        get { state.withLock { $0.delay } }
+        set { state.withLock { $0.delay = newValue } }
     }
 
     func refine(_ input: SecondStageInput) async throws -> SecondStageOutput? {
-        record(input)
-        if delay > 0 { try await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000)) }
-        return output
+        let (wait, reply) = state.withLock { current -> (TimeInterval, SecondStageOutput?) in
+            current.invocations += 1
+            current.lastInput = input
+            return (current.delay, current.output)
+        }
+        if wait > 0 { try await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000)) }
+        return reply
     }
 }
 

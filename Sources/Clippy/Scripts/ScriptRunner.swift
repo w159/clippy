@@ -1,6 +1,7 @@
 import Foundation
 import Darwin
 import os
+import Synchronization
 
 /// Which pipe a streamed chunk of output came from.
 enum ScriptOutputStream: Equatable {
@@ -447,7 +448,7 @@ enum ScriptRunner {
 
         let stop = RunFlag()
         let readers = DispatchGroup()
-        var outData = Data(), errData = Data()
+        let outData = Mutex(Data()), errData = Mutex(Data())
         let outDecoder = UTF8StreamDecoder(), errDecoder = UTF8StreamDecoder()
         for (descriptor, stream) in [(child.stdoutFD, ScriptOutputStream.stdout), (child.stderrFD, .stderr)] {
             readers.enter()
@@ -458,8 +459,8 @@ enum ScriptRunner {
                     let text = decoder.decode(chunk)
                     if !text.isEmpty { onOutput(stream, text) }
                 }
-                // Distinct variables per stream; written once, read after wait.
-                if stream == .stdout { outData = data } else { errData = data }
+                // Distinct slots per stream; written once, read after wait.
+                if stream == .stdout { outData.withLock { $0 = data } } else { errData.withLock { $0 = data } }
                 readers.leave()
             }
         }
@@ -478,12 +479,12 @@ enum ScriptRunner {
         let reason = control.reason
         let signal = status & 0x7f
         let exitCode: Int32 = signal == 0 ? (status >> 8) & 0xff : 128 + signal
-        var stderrText = String(decoding: errData, as: UTF8.self)
+        var stderrText = String(decoding: errData.withLock { $0 }, as: UTF8.self)
         if stderrText.isEmpty {
             if reason == .cancelled { stderrText = "Cancelled" }
             else if reason == .timedOut { stderrText = "Timed out" }
         }
-        return ScriptResult(stdout: String(decoding: outData, as: UTF8.self),
+        return ScriptResult(stdout: String(decoding: outData.withLock { $0 }, as: UTF8.self),
                             stderr: stderrText,
                             exitCode: exitCode,
                             durationMs: ms(since: start),
@@ -580,19 +581,22 @@ final class RunControl: @unchecked Sendable {
 // MARK: - Small helpers
 
 /// A thread-safe boolean latch.
-final class RunFlag {
-    private let lock = NSLock()
-    private var value = false
-    func set() { lock.lock(); value = true; lock.unlock() }
-    var isSet: Bool { lock.lock(); defer { lock.unlock() }; return value }
+final class RunFlag: Sendable {
+    private let value = Mutex(false)
+    func set() { value.withLock { $0 = true } }
+    var isSet: Bool { value.withLock { $0 } }
 }
 
 /// Decodes UTF-8 arriving in arbitrary chunks, holding back an incomplete
 /// trailing character until its remaining bytes arrive.
-final class UTF8StreamDecoder {
-    private var pending = Data()
+final class UTF8StreamDecoder: Sendable {
+    private let state = Mutex(Data())
 
     func decode(_ chunk: Data) -> String {
+        state.withLock { pending in decode(chunk, pending: &pending) }
+    }
+
+    private func decode(_ chunk: Data, pending: inout Data) -> String {
         pending.append(chunk)
         var end = pending.count
         // Back up to before an incomplete multi-byte sequence at the tail.

@@ -47,14 +47,18 @@ struct ClipEditorPersistence {
 
     /// Calls `onChange` on the main queue with the stored clip (nil once deleted)
     /// now and after every change to its row. Keep the returned token alive.
-    func observe(id: Int64, onChange: @escaping (Clip?) -> Void) -> AnyDatabaseCancellable {
+    func observe(id: Int64, onChange: @escaping @MainActor (Clip?) -> Void) -> AnyDatabaseCancellable {
         ValueObservation
             .tracking { try Clip.fetchOne($0, key: id) }
             .start(in: database.dbQueue, scheduling: .async(onQueue: .main),
                    onError: { error in
                        ClippyLog.error("editor observation failed: \(error)", category: ClippyLog.storage)
                    },
-                   onChange: onChange)
+                   onChange: { clip in
+                       // GRDB delivers on `.main` (scheduling above), which is the main
+                       // actor's executor, so this closure always runs on the main thread.
+                       MainActor.assumeIsolated { onChange(clip) }
+                   })
     }
 }
 

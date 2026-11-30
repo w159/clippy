@@ -38,7 +38,7 @@ enum RetentionReason: String, Codable {
 }
 
 /// Persistence for the rules, plus the SEC-01 forced check.
-struct RetentionPreferences {
+struct RetentionPreferences: Sendable {
     static let rulesKey = "security.retention.rules"
 
     private let defaults: UserDefaults

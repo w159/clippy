@@ -41,8 +41,8 @@ final class AIProviderManagerModelTests: XCTestCase {
         }
     }
 
-    func testCommitBlanksSecretValuesButRetainsStoredSecret() throws {
-        try withModel { model in
+    func testCommitBlanksSecretValuesButRetainsStoredSecret() {
+        withModel { model in
             var instance = model.add(descriptorID: "openai")
             instance.headers = [HeaderEntry(name: "X-Secret", value: "secret", isSecret: true)]
             model.commit(&instance)

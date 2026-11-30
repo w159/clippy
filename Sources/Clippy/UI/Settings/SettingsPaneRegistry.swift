@@ -155,7 +155,7 @@ struct SettingsPaneSection: Identifiable {
 /// Builds the view for a pane.
 enum SettingsPaneRegistry {
     /// The pane content. Panes owned by other areas are instantiated by name.
-    @ViewBuilder
+    @MainActor @ViewBuilder
     static func view(for pane: SettingsPaneID) -> some View {
         switch pane {
         case .general: GeneralSettingsTab()

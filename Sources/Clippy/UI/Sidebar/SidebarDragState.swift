@@ -29,6 +29,7 @@ enum SidebarNavigation {
 /// Tracks whether the drag in flight is a category row, so hover indicators can
 /// tell reordering from clip filing (SBR-05). SwiftUI's `isTargeted` does not
 /// expose the payload, so category rows report drag start through `.onDrag`.
+@MainActor
 @Observable
 final class SidebarDragState {
     /// Category currently being dragged from this pane, if any.
@@ -43,7 +44,8 @@ final class SidebarDragState {
         draggingCategoryID = categoryID
         watchdog?.invalidate()
         watchdog = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
-            if NSEvent.pressedMouseButtons & 1 == 0 { self?.end() }
+            guard let self, NSEvent.pressedMouseButtons & 1 == 0 else { return }
+            Task { @MainActor in self.end() }
         }
     }
 
@@ -54,5 +56,5 @@ final class SidebarDragState {
         draggingCategoryID = nil
     }
 
-    deinit { watchdog?.invalidate() }
+    isolated deinit { watchdog?.invalidate() }
 }

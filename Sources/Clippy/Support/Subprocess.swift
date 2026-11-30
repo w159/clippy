@@ -1,5 +1,6 @@
 import Foundation
 import os
+import Synchronization
 
 /// Run an external executable and capture its output. Used by integrations that
 /// shell out (the 1Password CLI, the Claude CLI, Node.js). stdout and stderr are
@@ -23,11 +24,10 @@ enum Subprocess {
         var succeeded: Bool { (exitCode == 0 || truncated) && !launchFailed }
     }
 
-    final class Flag {
-        private let lock = NSLock()
-        private var value = false
-        func set() { lock.lock(); value = true; lock.unlock() }
-        var isSet: Bool { lock.lock(); defer { lock.unlock() }; return value }
+    final class Flag: Sendable {
+        private let value = Mutex(false)
+        func set() { value.withLock { $0 = true } }
+        var isSet: Bool { value.withLock { $0 } }
     }
 
     /// Read from a pipe file handle in chunks, stopping once `ceiling` bytes
@@ -219,14 +219,15 @@ enum Subprocess {
                 let outputCeiling = 5 * 1024 * 1024  // 5 MB per stream
                 let truncationMarker = "\n[output truncated]"
 
-                var errData = Data()
+                let errData = Mutex(Data())
                 let errDone = DispatchSemaphore(value: 0)
                 DispatchQueue.global().async {
-                    errData = Self.readBounded(errPipe.fileHandleForReading,
-                                               ceiling: outputCeiling,
-                                               truncationMarker: truncationMarker,
-                                               process: process,
-                                               truncatedFlag: truncatedFlag)
+                    let bytes = Self.readBounded(errPipe.fileHandleForReading,
+                                                 ceiling: outputCeiling,
+                                                 truncationMarker: truncationMarker,
+                                                 process: process,
+                                                 truncatedFlag: truncatedFlag)
+                    errData.withLock { $0 = bytes }
                     errDone.signal()
                 }
                 let outData = Self.readBounded(outPipe.fileHandleForReading,
@@ -239,7 +240,7 @@ enum Subprocess {
                 watchdog.cancel()
 
                 let didTimeOut = timedOut.isSet
-                let rawStderr = String(decoding: errData, as: UTF8.self)
+                let rawStderr = String(decoding: errData.withLock { $0 }, as: UTF8.self)
                 continuation.resume(returning: Output(
                     stdout: String(decoding: outData, as: UTF8.self),
                     // Keep "Timed out" fallback when the process produced no stderr,

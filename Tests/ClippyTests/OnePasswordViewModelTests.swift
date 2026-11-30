@@ -1,21 +1,29 @@
+import Synchronization
 import XCTest
 @testable import Clippy
 
 /// Scripted `op`: the handler decides the result per call; every call is recorded.
 private final class ScriptedRunner: OpCommandRunner {
     struct Call { let args: [String]; let input: String? }
-    private let lock = NSLock()
-    private var recorded: [Call] = []
-    var installed = true
-    var handler: ([String]) async -> Subprocess.Output
+    private struct State {
+        var recorded: [Call] = []
+        var installed = true
+    }
+    private let state = Mutex(State())
+    /// Main-actor bound so test closures can use the test case's helpers.
+    let handler: @MainActor ([String]) async -> Subprocess.Output
 
-    init(_ handler: @escaping ([String]) async -> Subprocess.Output) { self.handler = handler }
+    init(_ handler: @escaping @MainActor ([String]) async -> Subprocess.Output) { self.handler = handler }
 
+    var installed: Bool {
+        get { state.withLock { $0.installed } }
+        set { state.withLock { $0.installed = newValue } }
+    }
     var isAvailable: Bool { installed }
-    var calls: [Call] { lock.lock(); defer { lock.unlock() }; return recorded }
+    var calls: [Call] { state.withLock { $0.recorded } }
 
     func run(_ args: [String], input: String?, timeout: TimeInterval) async -> Subprocess.Output {
-        lock.lock(); recorded.append(Call(args: args, input: input)); lock.unlock()
+        state.withLock { $0.recorded.append(Call(args: args, input: input)) }
         return await handler(args)
     }
 
@@ -207,17 +215,17 @@ final class OnePasswordViewModelTests: XCTestCase {
     }
 }
 
-private final class LockedFlag {
-    private let lock = NSLock(); private var flag = false
-    func set() { lock.lock(); flag = true; lock.unlock() }
-    var isSet: Bool { lock.lock(); defer { lock.unlock() }; return flag }
+private final class LockedFlag: Sendable {
+    private let flag = Mutex(false)
+    func set() { flag.withLock { $0 = true } }
+    var isSet: Bool { flag.withLock { $0 } }
 }
 
-private final class LockedString {
-    private let lock = NSLock(); private var stored: String
-    init(_ value: String) { stored = value }
+private final class LockedString: Sendable {
+    private let stored: Mutex<String>
+    init(_ value: String) { stored = Mutex(value) }
     var value: String {
-        get { lock.lock(); defer { lock.unlock() }; return stored }
-        set { lock.lock(); stored = newValue; lock.unlock() }
+        get { stored.withLock { $0 } }
+        set { stored.withLock { $0 = newValue } }
     }
 }

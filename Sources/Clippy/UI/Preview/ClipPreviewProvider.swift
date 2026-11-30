@@ -50,6 +50,7 @@ enum ClipPreviewProvider {
     static let classificationWindow = 20_000
 
     /// Builds the item. `isSensitive` defaults to the cached card sensitivity check.
+    @MainActor
     static func item(for clip: Clip, lineLimit: Int = codeLineLimit,
                      isSensitive: (Clip) -> Bool = { CardSensitivity.isSensitive($0) }) -> ClipPreviewItem {
         if isSensitive(clip) { return .masked }

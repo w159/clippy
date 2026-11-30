@@ -5,7 +5,7 @@ final class RetentionServiceTests: XCTestCase {
 
     private let now = Date(timeIntervalSince1970: 1_790_000_000)
 
-    private func makeService(_ database: ClipDatabase, sensitive: @escaping (Clip) -> Bool = { _ in false }) -> (RetentionService, AuditLog) {
+    private func makeService(_ database: ClipDatabase, sensitive: @escaping @Sendable (Clip) -> Bool = { _ in false }) -> (RetentionService, AuditLog) {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("clippy-retention-audit-\(UUID().uuidString)", isDirectory: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: dir) }

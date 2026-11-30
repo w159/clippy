@@ -34,7 +34,9 @@ final class SettingsKeyboardHarnessTests: XCTestCase {
     }
 
     func testSettingsKeyboardJourney() throws {
-        let model = SettingsShellModel()
+        let model = SettingsShellModel(
+            requestedSection: "",
+            paneDefaults: UserDefaults(suiteName: "clippy.tests.\(UUID().uuidString)")!)
         self.model = model
         model.selection = .general
         let window = KeyableWindow(contentRect: NSRect(x: 80, y: 80, width: 1000, height: 700),

@@ -179,8 +179,12 @@ final class ClipWindowLoaderTests: XCTestCase {
         }
         let store = ClipStore(database: db)
         let loaded = expectation(description: "window")
+        // The timer is scheduled from this @MainActor test onto the main run loop, which
+        // `wait(for:)` spins, so the block always runs on the main thread.
         let timer = Timer.scheduledTimer(withTimeInterval: 0.01, repeats: true) { _ in
-            if store.clipsForCategory(categoryID).count == 5 { loaded.fulfill() }
+            MainActor.assumeIsolated {
+                if store.clipsForCategory(categoryID).count == 5 { loaded.fulfill() }
+            }
         }
         wait(for: [loaded], timeout: 5)
         timer.invalidate()
@@ -189,7 +193,9 @@ final class ClipWindowLoaderTests: XCTestCase {
         try db.setOCRText(id: oldest, text: "late ocr")
         let updated = expectation(description: "edit observed")
         let poll = Timer.scheduledTimer(withTimeInterval: 0.01, repeats: true) { _ in
-            if store.clipsForCategory(categoryID).first(where: { $0.id == oldest })?.ocrText == "late ocr" { updated.fulfill() }
+            MainActor.assumeIsolated {
+                if store.clipsForCategory(categoryID).first(where: { $0.id == oldest })?.ocrText == "late ocr" { updated.fulfill() }
+            }
         }
         wait(for: [updated], timeout: 5)
         poll.invalidate()

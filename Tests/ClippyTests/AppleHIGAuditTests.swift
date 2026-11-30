@@ -87,6 +87,7 @@ final class AppleHIGAuditTests: XCTestCase {
     // MARK: Main menu (M1, M2)
 
     func testMainMenuHasWindowMenuAndEllipsisFindTitles() throws {
+        _ = NSApplication.shared
         let previousMain = NSApp.mainMenu, previousWindows = NSApp.windowsMenu
         defer { NSApp.mainMenu = previousMain; NSApp.windowsMenu = previousWindows }
         AppDelegate().setupMainMenu()
