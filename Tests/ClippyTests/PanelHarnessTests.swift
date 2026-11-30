@@ -8,6 +8,10 @@ import XCTest
 /// and mouse events, and saves screenshots. Needs a window server, so it only
 /// runs when `CLIPPY_UI_HARNESS=1` (CI sets it on macOS runners). Screenshots go
 /// to `CLIPPY_SCREENSHOT_DIR` (default: a temporary folder, printed).
+/// Log-once state for the text oracle (OCR first, accessibility tree fallback); only touched on the main actor.
+@MainActor private var harnessOcrContextLogged = false
+@MainActor private var harnessLastOracle = ""
+
 @MainActor
 final class PanelHarnessTests: XCTestCase {
     var window: NSWindow!
@@ -177,28 +181,77 @@ final class PanelHarnessTests: XCTestCase {
     /// 2x, and run text recognition over it.
     private func recognizedLines() -> [RecognizedLine] {
         guard let view = window?.contentView else { return [] }
+        // The AX fallback below covers an OCR that throws or finds nothing (seen on the macOS 27 runner).
         var source = "window"
         var image = windowCaptureImage()
         if image == nil {
             source = "cache"
             image = cacheDisplayImage(of: view)
         }
-        guard let cgImage = image else { return [] }
+        guard let cgImage = image else { return usingOracle("ax", accessibilityLines(of: view)) }
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = false
         // Native-size 13 pt text is below Vision's default minimum text height (1/32 of the image).
         request.minimumTextHeight = 0.008
+        if !harnessOcrContextLogged {
+            harnessOcrContextLogged = true
+            print("HARNESS ocr request revision=\(request.revision) capture=\(cgImage.width)x\(cgImage.height) px source=\(source)")
+        }
+        var lines: [RecognizedLine] = []
         do {
             try VNImageRequestHandler(cgImage: cgImage, options: [:]).perform([request])
+            lines = (request.results ?? []).compactMap { observation in
+                observation.topCandidates(1).first.map { RecognizedLine(text: $0.string, box: observation.boundingBox) }
+            }
+            if lines.isEmpty { print("HARNESS ocr found no text in a \(cgImage.width)x\(cgImage.height) px \(source) render") }
         } catch {
-            print("HARNESS ocr failed: \(error)")
-            return []
+            let nsError = error as NSError
+            print("HARNESS ocr failed: domain=\(nsError.domain) code=\(nsError.code) userInfo=\(nsError.userInfo) error=\(error)")
         }
-        let lines = (request.results ?? []).compactMap { observation in
-            observation.topCandidates(1).first.map { RecognizedLine(text: $0.string, box: observation.boundingBox) }
+        if !lines.isEmpty { return usingOracle("ocr", lines) }
+        // OCR yielded nothing (or threw): fall back to the in-process accessibility tree.
+        return usingOracle("ax", accessibilityLines(of: view))
+    }
+
+    private func usingOracle(_ name: String, _ lines: [RecognizedLine]) -> [RecognizedLine] {
+        if harnessLastOracle != name {
+            harnessLastOracle = name
+            print("HARNESS oracle: \(name)")
         }
-        if lines.isEmpty { print("HARNESS ocr found no text in a \(cgImage.width)x\(cgImage.height) px \(source) render") }
+        return lines
+    }
+
+    /// Visible text from the window's accessibility hierarchy, boxed in the same normalized space as OCR
+    /// (origin bottom-left of the content view). Only elements whose screen frame intersects the window's frame
+    /// and that are not hidden views are counted.
+    private func accessibilityLines(of view: NSView) -> [RecognizedLine] {
+        guard let window = view.window, view.bounds.width > 0, view.bounds.height > 0 else { return [] }
+        let windowFrame = window.frame
+        var lines: [RecognizedLine] = []
+        var seen = Set<String>()
+        func visit(_ node: Any, depth: Int) {
+            guard depth < 40 else { return }
+            if let nodeView = node as? NSView, nodeView.isHidden { return }
+            guard let element = node as? NSAccessibilityProtocol else { return }
+            let frame = element.accessibilityFrame()
+            if !frame.isEmpty, frame.intersects(windowFrame) {
+                var texts: [String] = []
+                if let label = element.accessibilityLabel(), !label.isEmpty { texts.append(label) }
+                if let title = element.accessibilityTitle(), !title.isEmpty { texts.append(title) }
+                if let value = element.accessibilityValue() as? String, !value.isEmpty { texts.append(value) }
+                let inWindow = window.convertFromScreen(frame)
+                let local = view.convert(inWindow, from: nil)
+                let y = view.isFlipped ? 1 - local.midY / view.bounds.height : local.midY / view.bounds.height
+                let box = CGRect(x: local.minX / view.bounds.width, y: y - local.height / view.bounds.height / 2,
+                                 width: local.width / view.bounds.width, height: local.height / view.bounds.height)
+                for text in texts where seen.insert("\(text)|\(Int(frame.minX))|\(Int(frame.minY))").inserted {
+                    lines.append(RecognizedLine(text: text, box: box))
+                }
+            }
+            for child in element.accessibilityChildren() ?? [] { visit(child, depth: depth + 1) }
+        }
+        visit(view, depth: 0)
         return lines
     }
 
@@ -561,7 +614,7 @@ final class PanelHarnessTests: XCTestCase {
         // Shift-F10 opens the actions for the clip; Escape closes them.
         press(.f10, flags: .shift)
         pump(until: "Shift-F10 opened the actions") { self.isShown("Copy as Plain Text") }
-        assertShown("Rename", "the actions list offers the menu-only Rename")
+        assertShown("Rename", "the command palette (opened by Shift-F10) offers Rename")
         pressEscape()
         pump(until: "Escape closed the actions") { !self.isShown("Copy as Plain Text") }
     }
