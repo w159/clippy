@@ -91,6 +91,13 @@ jobs:
                   grep -E ': error: ' "$RUNNER_TEMP/harness.log" | sort -u | head -10 | while IFS= read -r line; do echo "::error::$line"; done || true
                   exit $status
 
+            # Does the app's own OCR (OCRService) work on this runner's Vision? Diagnostic only.
+            - name: Real Vision OCR on this runner
+              if: always()
+              continue-on-error: true
+              run: |
+                  CLIPPY_REAL_VISION=1 swift test --filter OCRRealVisionTests 2>&1 | tail -40
+
             # Sizes in points measured on the real laid-out panel, Settings and onboarding windows
             # (PanelHarnessTests+Measure.swift). The test also writes measurements.txt into the
             # screenshot folder, which the clippy-screenshots artifact carries.

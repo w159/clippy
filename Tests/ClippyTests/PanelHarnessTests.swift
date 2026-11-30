@@ -30,6 +30,7 @@ final class PanelHarnessTests: XCTestCase {
             ?? FileManager.default.temporaryDirectory.appendingPathComponent("clippy-shots")
         try FileManager.default.createDirectory(at: shotDirectory, withIntermediateDirectories: true)
         print("HARNESS screenshots: \(shotDirectory.path)")
+        harnessLastOracle = ""  // so each test logs which OCR path it used
         NSApplication.shared.setActivationPolicy(.regular)
         forceActivate()
     }
@@ -181,14 +182,13 @@ final class PanelHarnessTests: XCTestCase {
     /// 2x, and run text recognition over it.
     private func recognizedLines() -> [RecognizedLine] {
         guard let view = window?.contentView else { return [] }
-        // The AX fallback below covers an OCR that throws or finds nothing (seen on the macOS 27 runner).
         var source = "window"
         var image = windowCaptureImage()
         if image == nil {
             source = "cache"
             image = cacheDisplayImage(of: view)
         }
-        guard let cgImage = image else { return usingOracle("ax", accessibilityLines(of: view)) }
+        guard let cgImage = image else { return [] }
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = false
@@ -209,9 +209,50 @@ final class PanelHarnessTests: XCTestCase {
             let nsError = error as NSError
             print("HARNESS ocr failed: domain=\(nsError.domain) code=\(nsError.code) userInfo=\(nsError.userInfo) error=\(error)")
         }
-        if !lines.isEmpty { return usingOracle("ocr", lines) }
-        // OCR yielded nothing (or threw): fall back to the in-process accessibility tree.
-        return usingOracle("ax", accessibilityLines(of: view))
+        if !lines.isEmpty { return usingOracle("vn", lines) }
+        // The VN request threw or found nothing (seen on the macOS 27 runner): try the Swift Vision API.
+        return usingOracle("swift-vision", swiftVisionLines(cgImage))
+    }
+
+    /// Result slot shared with the detached task; the semaphore orders the write before the read.
+    private final class VisionResultBox: @unchecked Sendable {
+        var lines: [RecognizedLine] = []
+        var error: Error?
+    }
+
+    /// Swift Vision API (`RecognizeTextRequest`, macOS 15+) mapped into `RecognizedLine`.
+    /// The tests run on the main actor and this helper is synchronous. `RecognizeTextRequest.perform` does not
+    /// need the main actor, so a detached task can run it while this thread waits on a semaphore without
+    /// deadlocking; the timeout keeps a hung request from hanging the whole run.
+    private func swiftVisionLines(_ cgImage: CGImage) -> [RecognizedLine] {
+        let box = VisionResultBox()
+        let done = DispatchSemaphore(value: 0)
+        Task.detached {
+            do {
+                var request = RecognizeTextRequest()
+                request.recognitionLevel = .accurate
+                request.usesLanguageCorrection = false
+                request.minimumTextHeightFraction = 0.008
+                let observations = try await request.perform(on: cgImage)
+                box.lines = observations.compactMap { observation in
+                    observation.topCandidates(1).first.map { RecognizedLine(text: $0.string, box: observation.boundingBox.cgRect) }
+                }
+            } catch {
+                box.error = error
+            }
+            done.signal()
+        }
+        guard done.wait(timeout: .now() + 60) == .success else {
+            print("HARNESS swift-vision timed out after 60 s")
+            return []
+        }
+        if let error = box.error {
+            let nsError = error as NSError
+            print("HARNESS swift-vision failed: domain=\(nsError.domain) code=\(nsError.code) userInfo=\(nsError.userInfo) error=\(error)")
+        } else if box.lines.isEmpty {
+            print("HARNESS swift-vision found no text in a \(cgImage.width)x\(cgImage.height) px render")
+        }
+        return box.lines
     }
 
     private func usingOracle(_ name: String, _ lines: [RecognizedLine]) -> [RecognizedLine] {
@@ -219,39 +260,6 @@ final class PanelHarnessTests: XCTestCase {
             harnessLastOracle = name
             print("HARNESS oracle: \(name)")
         }
-        return lines
-    }
-
-    /// Visible text from the window's accessibility hierarchy, boxed in the same normalized space as OCR
-    /// (origin bottom-left of the content view). Only elements whose screen frame intersects the window's frame
-    /// and that are not hidden views are counted.
-    private func accessibilityLines(of view: NSView) -> [RecognizedLine] {
-        guard let window = view.window, view.bounds.width > 0, view.bounds.height > 0 else { return [] }
-        let windowFrame = window.frame
-        var lines: [RecognizedLine] = []
-        var seen = Set<String>()
-        func visit(_ node: Any, depth: Int) {
-            guard depth < 40 else { return }
-            if let nodeView = node as? NSView, nodeView.isHidden { return }
-            guard let element = node as? NSAccessibilityProtocol else { return }
-            let frame = element.accessibilityFrame()
-            if !frame.isEmpty, frame.intersects(windowFrame) {
-                var texts: [String] = []
-                if let label = element.accessibilityLabel(), !label.isEmpty { texts.append(label) }
-                if let title = element.accessibilityTitle(), !title.isEmpty { texts.append(title) }
-                if let value = element.accessibilityValue() as? String, !value.isEmpty { texts.append(value) }
-                let inWindow = window.convertFromScreen(frame)
-                let local = view.convert(inWindow, from: nil)
-                let y = view.isFlipped ? 1 - local.midY / view.bounds.height : local.midY / view.bounds.height
-                let box = CGRect(x: local.minX / view.bounds.width, y: y - local.height / view.bounds.height / 2,
-                                 width: local.width / view.bounds.width, height: local.height / view.bounds.height)
-                for text in texts where seen.insert("\(text)|\(Int(frame.minX))|\(Int(frame.minY))").inserted {
-                    lines.append(RecognizedLine(text: text, box: box))
-                }
-            }
-            for child in element.accessibilityChildren() ?? [] { visit(child, depth: depth + 1) }
-        }
-        visit(view, depth: 0)
         return lines
     }
 
