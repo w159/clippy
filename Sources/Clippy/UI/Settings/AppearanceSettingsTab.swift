@@ -80,7 +80,7 @@ struct AppearanceSettingsTab: View {
                 customColorRow("Footer bar", $settings.customFooterHex, resolved.footerBar)
                 customColorRow("Category sidebar", $settings.customSidebarHex, resolved.sidebar)
                 HStack {
-                    Button("Reset all overrides") { settings.clearColorOverrides() }
+                    Button("Reset All Overrides") { settings.clearColorOverrides() }
                     Spacer()
                 }
                 .padding(.top, 2)

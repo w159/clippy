@@ -25,7 +25,7 @@ struct AutomationSettingsPane: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Command line tool") {
-                Button("Install command line tool") { installMessage = install() }
+                Button("Install Command Line Tool") { installMessage = install() }
                 if let installMessage { Text(installMessage).font(.caption).textSelection(.enabled) }
                 Text("Links clippy into /usr/local/bin, or ~/.local/bin when that is not writable. "
                     + "Reads are read-only and never show sensitive clips; writes go through this app.")

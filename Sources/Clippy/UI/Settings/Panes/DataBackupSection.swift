@@ -24,7 +24,7 @@ struct DataBackupSection: View {
                     } label: { Image(systemName: "folder") }
                         .help("Show the Backups folder in Finder")
                         .accessibilityLabel("Show Folder")
-                    Button("Copy To\u{2026}") { chooseFolder() }.disabled(working)
+                    Button("Copy to\u{2026}") { chooseFolder() }.disabled(working)
                         .help("Create a backup and copy it to a folder you choose")
                     Button(working ? "Working\u{2026}" : "Back Up Now") { create(copyTo: nil) }
                         .buttonStyle(.accent).disabled(working)

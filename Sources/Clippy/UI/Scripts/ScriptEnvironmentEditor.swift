@@ -25,7 +25,7 @@ struct ScriptEnvironmentEditor: View {
                 Text("Environment").font(.headline)
                 Spacer()
                 Button { rows.append(Row(key: "", value: "")) } label: {
-                    Label("Add row", systemImage: "plus")
+                    Label("Add Row", systemImage: "plus")
                 }
                 .labelStyle(.iconOnly)
                 .buttonStyle(.glass).tint(nil)

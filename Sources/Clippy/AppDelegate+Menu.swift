@@ -87,10 +87,10 @@ extension AppDelegate {
         let findItem = NSMenuItem(title: "Find", action: nil, keyEquivalent: "")
         let findMenu = NSMenu(title: "Find")
         let findActions: [(String, String, NSTextFinder.Action)] = [
-            ("Find...", "f", .showFindInterface),
+            ("Find\u{2026}", "f", .showFindInterface),
             ("Find Next", "g", .nextMatch),
             ("Find Previous", "G", .previousMatch),
-            ("Find and Replace...", "F", .showReplaceInterface)
+            ("Find and Replace\u{2026}", "F", .showReplaceInterface)
         ]
         for (title, key, action) in findActions {
             let item = NSMenuItem(
@@ -109,6 +109,17 @@ extension AppDelegate {
 
         editItem.submenu = editMenu
         mainMenu.addItem(editItem)
+
+        // Window menu (HIG the-menu-bar: provide one even with a single window).
+        let windowItem = NSMenuItem(title: "Window", action: nil, keyEquivalent: "")
+        let windowMenu = NSMenu(title: "Window")
+        windowMenu.addItem(NSMenuItem(title: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m"))
+        windowMenu.addItem(NSMenuItem(title: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: ""))
+        windowMenu.addItem(.separator())
+        windowMenu.addItem(NSMenuItem(title: "Bring All to Front", action: #selector(NSApplication.arrangeInFront(_:)), keyEquivalent: ""))
+        windowItem.submenu = windowMenu
+        mainMenu.addItem(windowItem)
+        NSApp.windowsMenu = windowMenu
 
         // Help menu: reopens the first-run walkthrough.
         let helpItem = NSMenuItem(title: "Help", action: nil, keyEquivalent: "")
@@ -162,7 +173,7 @@ extension AppDelegate {
             .joined(separator: "\n--- stderr ---\n")
         alert.informativeText = String(body.prefix(1500)).isEmpty ? "No output." : String(body.prefix(1500))
         alert.alertStyle = result.succeeded ? .informational : .warning
-        // NSApp.activate(ignoringOtherApps:) deprecated in macOS 14; use activate().
+        // NSApp.activate(ignoringOtherApps:) is deprecated (macOS 27.0); use activate().
         NSApp.activate()
         alert.runModal()
     }

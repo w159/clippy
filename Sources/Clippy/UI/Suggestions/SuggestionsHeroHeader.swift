@@ -63,7 +63,7 @@ struct SuggestionDiagnosticsPopover: View {
                 .font(.callout)
                 .accessibilityElement(children: .combine)
             }
-            Button("Copy diagnostics") {
+            Button("Copy Diagnostics") {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(diagnostics.copyText, forType: .string)
             }

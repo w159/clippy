@@ -42,7 +42,7 @@ struct PreviewSettingsPane: View {
                 HStack {
                     Text("Cache: \(Self.cacheLabel(cacheBytes))")
                     Spacer()
-                    Button("Clear cache") {
+                    Button("Clear Cache") {
                         LinkPreviewService.shared.clearCache()
                         cacheBytes = LinkPreviewService.shared.cacheBytes
                     }

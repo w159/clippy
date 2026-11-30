@@ -93,21 +93,31 @@ extension AppDelegate {
         // opened behind it (PNL-07).
         panelController.hide()
         if settingsWindow == nil {
+            let model = SettingsShellModel()
             let window = NSWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 715, height: 540),
-                styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
                 backing: .buffered,
                 defer: false
             )
-            window.title = "Clippy Settings"
-            window.isReleasedWhenClosed = false
-            window.contentView = NSHostingView(rootView: SettingsView())
+            Self.configureSettingsWindow(window, model: model)
+            window.contentView = NSHostingView(rootView: SettingsView(model: model))
             window.center()
             settingsWindow = window
         }
-        // NSApp.activate(ignoringOtherApps:) deprecated in macOS 14; use activate().
+        // NSApp.activate(ignoringOtherApps:) is deprecated (macOS 27.0); use activate().
         NSApp.activate()
         settingsWindow?.makeKeyAndOrderFront(nil)
+    }
+
+    /// HIG settings: dim the minimize and zoom buttons and keep the title equal to
+    /// the visible pane. Also strips `.miniaturizable` in case the caller left it in.
+    static func configureSettingsWindow(_ window: NSWindow, model: SettingsShellModel) {
+        window.styleMask.remove(.miniaturizable)
+        window.standardWindowButton(.zoomButton)?.isEnabled = false
+        window.isReleasedWhenClosed = false
+        window.title = model.selection.title
+        model.onSelectionChange = { [weak window] pane in window?.title = pane.title }
     }
 
     @objc func clearHistory() {
@@ -117,7 +127,7 @@ extension AppDelegate {
         alert.addButton(withTitle: "Clear")
         alert.addButton(withTitle: "Cancel")
         alert.alertStyle = .warning
-        // NSApp.activate(ignoringOtherApps:) deprecated in macOS 14; use activate().
+        // NSApp.activate(ignoringOtherApps:) is deprecated (macOS 27.0); use activate().
         NSApp.activate()
         if alert.runModal() == .alertFirstButtonReturn {
             do {

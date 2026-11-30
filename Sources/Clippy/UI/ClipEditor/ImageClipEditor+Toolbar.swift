@@ -84,7 +84,7 @@ extension ImageClipEditor {
             }
             .labelsHidden().pickerStyle(.menu).fixedSize()
             .accessibilityLabel("Crop aspect ratio")
-            Button("Apply crop") { applyCrop() }
+            Button("Apply Crop") { applyCrop() }
                 .buttonStyle(.glass).tint(nil).controlSize(.small)
                 .disabled(selection == nil)
                 .keyboardShortcut(.return, modifiers: .command)

@@ -79,7 +79,7 @@ struct TranslateClipSheet: View {
                 .foregroundStyle(tokens.textSecondary)
             HStack {
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Translate anyway") { confirmed = true }.buttonStyle(.glassProminent).keyboardShortcut(.defaultAction)
+                Button("Translate Anyway") { confirmed = true }.buttonStyle(.glassProminent).keyboardShortcut(.defaultAction)
             }
         }
     }

@@ -58,7 +58,6 @@ struct OnboardingView: View {
                     Button("Back") { viewModel.back() }
                         .buttonStyle(.glass).tint(nil)
                         .disabled(viewModel.model.isFirst)
-                        .keyboardShortcut(.leftArrow, modifiers: .command)
                     Button("Skip for now") { viewModel.skipAll() }
                         .buttonStyle(.glass).tint(nil)
                         .keyboardShortcut(.cancelAction)

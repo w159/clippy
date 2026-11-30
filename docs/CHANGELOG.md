@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Clip context menu: reduced to three groups (frequent actions, a "More" submenu, Delete). AI, transform, translate, find similar, quick look and paste stack items moved into "More"; every action is still available.
+- Footer key hints and the "selected" count badge no longer use Liquid Glass; the floating batch action bar keeps glass and now honors Reduce Transparency and Increase Contrast.
+
+- The window refresh query no longer sorts its id list on macOS 27.
+- Alerts and confirmations: the Snippets and AI Actions alerts now have titles that say what happened (for example "Couldn't Import Actions"), the Settings import preview confirms with "Import" instead of "Apply", and clearing an AI provider API key asks first with a "Delete Key" button.
+- Buttons and menu items now use the same title-style capitalization everywhere (for example "Rotate Token", "Save as New Clip", "Copy Diagnostics"), as Apple's guidelines ask.
+- Settings window: the minimize and zoom buttons are dimmed, the title follows the visible pane, and Settings reopens on the pane you last viewed.
+- Welcome walkthrough: Back no longer uses Command-Left Arrow, which macOS reserves for keyboard layout.
+- Global hotkey recorder now also refuses Command-Comma, Command-Period, Option-Command-H, Option-Command-D, Control-Command-F and Shift-Command-Q.
+- Menus: Find and Find and Replace use the ellipsis character, and there is now a standard Window menu (Minimize, Zoom, Bring All to Front).
 - Clippy is now built and tested with Xcode 27 and Swift 6.4, and GRDB and Sparkle are updated to 7.12.1 and 2.10.1.
 - Faster arrow keys in long lists: row menus are built only when they can open, content keys and the external editor lookup are computed faster, and rows that did not change are no longer redrawn on each press.
 - Search fixes: a row no longer drops its hover buttons (Paste, Pin, Delete) when the list changes width, for example when search results make the scroll bar appear, so they stay clickable.

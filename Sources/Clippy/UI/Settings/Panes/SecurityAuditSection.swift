@@ -35,7 +35,7 @@ struct SecurityAuditSection: View {
         guard let report = verification else { return Text("Checks every entry's hash chain for tampering.") }
         if report.isValid { return Text(CountCopy.tamperingNotFound(entries: report.entriesChecked, files: report.filesChecked)) }
         return Text("Tampering detected: \(report.failures.count) problem\(report.failures.count == 1 ? "" : "s") in \(CopyFormat.counted(Set(report.failures.map(\.file)).count, "file")).")
-            .foregroundColor(tokens.danger)
+            .foregroundStyle(tokens.danger)
     }
 
     private func verify() {

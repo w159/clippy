@@ -33,7 +33,7 @@ struct DescribeImageSheet: View {
                     .foregroundStyle(tokens.textSecondary)
                 HStack {
                     Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                    Button("Analyze anyway") {
+                    Button("Analyze Anyway") {
                         confirmed = true
                         startAnalysis()
                     }
@@ -77,7 +77,7 @@ struct DescribeImageSheet: View {
             HStack {
                 Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
                 Spacer()
-                Button("Try again") { startAnalysis() }.buttonStyle(.glassProminent).keyboardShortcut(.defaultAction)
+                Button("Try Again") { startAnalysis() }.buttonStyle(.glassProminent).keyboardShortcut(.defaultAction)
             }
         }
         if let result {

@@ -46,7 +46,7 @@ struct AIProviderHeadersEditor: View {
                     if let issue = issues[header.id] { SettingsStatusLine(kind: .failure, text: issue) }
                 }
             }
-            Button("Add header") { draft.headers.append(HeaderEntry()) }
+            Button("Add Header") { draft.headers.append(HeaderEntry()) }
             ForEach(AIProviderSettingsLogic.unusedSuggestions(descriptor, headers: draft.headers), id: \.name) { hint in
                 Button { draft.headers = AIProviderSettingsLogic.adding(hint, to: draft.headers) } label: {
                     Label(hint.name, systemImage: "plus")

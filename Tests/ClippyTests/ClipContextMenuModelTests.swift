@@ -1,0 +1,60 @@
+import XCTest
+@testable import Clippy
+
+final class ClipContextMenuModelTests: XCTestCase {
+    private func context(_ kind: ClipContentKind, imageLike: Bool = false, timeline: Bool = true,
+                         suggestions: Bool = true, sensitive: Bool = false) -> ClipContextMenuContext {
+        let clip = Clip(id: 1, contentText: "hello", contentRTF: nil, contentHTML: nil, typeIdentifier: "public.utf8-plain-text",
+                        sourceAppBundleID: nil, sourceAppName: nil, createdAt: Date(), contentKind: kind)
+        return ClipContextMenuContext(kind: kind, isImageLike: imageLike, offersShowInTimeline: timeline,
+                                      suggestionsEnabled: suggestions,
+                                      features: ClipFeatureMenuPolicy.items(for: clip, isSensitive: sensitive))
+    }
+
+    func testAtMostThreeGroupsForEveryKind() {
+        for kind in [ClipContentKind.text, .image, .file] {
+            for sensitive in [false, true] {
+                let model = ClipContextMenuModel(context(kind, imageLike: kind == .image, sensitive: sensitive))
+                XCTAssertLessThanOrEqual(model.groups.count, 3, "\(kind) sensitive=\(sensitive)")
+            }
+        }
+    }
+
+    func testTextClipKeepsEveryPreviousAction() {
+        let actions = Set(ClipContextMenuModel(context(.text)).allActions)
+        let expected: Set<ClipContextMenuAction> = [
+            .paste, .pasteAlternate, .edit, .externalEditor, .rename, .togglePin, .categories, .showInTimeline,
+            .aiActions, .findSimilar, .quickLook, .pasteStack, .appendClipboard, .transform, .semantic, .delete
+        ]
+        XCTAssertEqual(actions, expected)
+    }
+
+    func testImageAndFileActions() {
+        let image = Set(ClipContextMenuModel(context(.image, imageLike: true)).allActions)
+        XCTAssertTrue(image.isSuperset(of: [.paste, .extractText, .quickLook, .pasteStack, .semantic, .rename, .delete]))
+        XCTAssertFalse(image.contains(.edit))
+        let file = Set(ClipContextMenuModel(context(.file)).allActions)
+        XCTAssertTrue(file.isSuperset(of: [.paste, .moveHere, .quickLook, .pasteStack, .delete]))
+    }
+
+    func testConditionalItemsDropOut() {
+        let actions = Set(ClipContextMenuModel(context(.text, timeline: false, suggestions: false)).allActions)
+        XCTAssertFalse(actions.contains(.showInTimeline))
+        XCTAssertFalse(actions.contains(.findSimilar))
+    }
+
+    func testSensitiveClipGetsNoFeatureItems() {
+        let actions = Set(ClipContextMenuModel(context(.text, sensitive: true)).allActions)
+        XCTAssertTrue(actions.isDisjoint(with: [.quickLook, .pasteStack, .appendClipboard, .transform, .semantic]))
+    }
+
+    func testDeleteIsLastAndSubmenusAreOneLevel() {
+        let model = ClipContextMenuModel(context(.text))
+        XCTAssertEqual(model.groups.last, [.action(.delete)])
+        let submenus = model.groups.flatMap { $0 }.filter { if case .submenu = $0 { return true } else { return false } }
+        XCTAssertEqual(submenus.count, 1)
+        XCTAssertTrue(model.groups.first?.contains(.action(.paste)) == true)
+        XCTAssertTrue(model.groups.first?.contains(.action(.togglePin)) == true)
+        XCTAssertTrue(model.groups.first?.contains(.action(.edit)) == true)
+    }
+}

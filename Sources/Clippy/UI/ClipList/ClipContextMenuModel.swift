@@ -1,0 +1,82 @@
+import Foundation
+
+/// Every action the single-clip context menu can offer. The view maps each case
+/// to its button or helper; the model only decides what appears and where.
+enum ClipContextMenuAction: Hashable {
+    case paste, pasteAlternate, moveHere, edit, togglePin, categories
+    case rename, externalEditor, extractText, showInTimeline
+    case aiActions, findSimilar
+    case quickLook, pasteStack, appendClipboard
+    /// "Transform" items plus "Save as snippet".
+    case transform
+    /// Translate / Describe Image / Suggest Category.
+    case semantic
+    case delete
+}
+
+/// One entry in a context-menu group: a plain action, or a one-level submenu.
+enum ClipContextMenuItem: Equatable {
+    case action(ClipContextMenuAction)
+    case submenu(title: String, actions: [ClipContextMenuAction])
+}
+
+/// Inputs that decide which items the single-clip menu gets.
+struct ClipContextMenuContext {
+    var kind: ClipContentKind
+    var isImageLike: Bool
+    /// False in the History timeline with no query: there is nowhere to jump.
+    var offersShowInTimeline: Bool
+    var suggestionsEnabled: Bool
+    var features: Set<ClipFeatureMenuItem>
+}
+
+/// Pure model of the single-clip context menu. HIG context menus: no more than
+/// about three groups, a small number of items, one level of submenu, and
+/// destructive items last. Groups: frequent actions, a "More" submenu, Delete.
+struct ClipContextMenuModel: Equatable {
+    static let moreTitle = "More"
+
+    let groups: [[ClipContextMenuItem]]
+
+    /// Every action reachable in the menu, including those inside submenus.
+    var allActions: [ClipContextMenuAction] {
+        groups.flatMap { $0 }.flatMap { item -> [ClipContextMenuAction] in
+            switch item {
+            case .action(let action): return [action]
+            case .submenu(_, let actions): return actions
+            }
+        }
+    }
+
+    init(_ context: ClipContextMenuContext) {
+        let isText = context.kind == .text
+        let features = context.features
+
+        var primary: [ClipContextMenuItem] = [.action(.paste)]
+        if isText { primary.append(.action(.pasteAlternate)) }
+        if context.kind == .file { primary.append(.action(.moveHere)) }
+        if isText { primary.append(.action(.edit)) }
+        primary.append(.action(.togglePin))
+        primary.append(.action(.categories))
+
+        var more: [ClipContextMenuAction] = []
+        if isText { more.append(.externalEditor) }
+        more.append(.rename)
+        if context.isImageLike { more.append(.extractText) }
+        if context.offersShowInTimeline { more.append(.showInTimeline) }
+        if isText {
+            more.append(.aiActions)
+            if context.suggestionsEnabled { more.append(.findSimilar) }
+        }
+        if features.contains(.quickLook) { more.append(.quickLook) }
+        if features.contains(.pasteStack) { more.append(.pasteStack) }
+        if features.contains(.appendClipboard) { more.append(.appendClipboard) }
+        if features.contains(.transform) { more.append(.transform) }
+        if features.contains(.translate) || features.contains(.describeImage) { more.append(.semantic) }
+
+        var built: [[ClipContextMenuItem]] = [primary]
+        if !more.isEmpty { built.append([.submenu(title: Self.moreTitle, actions: more)]) }
+        built.append([.action(.delete)])
+        groups = built
+    }
+}

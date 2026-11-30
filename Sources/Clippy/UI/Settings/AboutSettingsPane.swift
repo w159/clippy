@@ -46,7 +46,7 @@ struct AboutSettingsPane: View {
             Section("Diagnostics") {
                 Text(Self.diagnosticsText()).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
                 HStack {
-                    Button("Copy diagnostics") {
+                    Button("Copy Diagnostics") {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(Self.diagnosticsText(), forType: .string)
                         copied = true

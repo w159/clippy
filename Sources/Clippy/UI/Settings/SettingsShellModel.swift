@@ -31,16 +31,43 @@ final class SettingsShellModel {
     /// Security-relevant keys the user explicitly ticked in the import sheet.
     var confirmedKeys: Set<String> = []
 
+    /// UserDefaults key holding the last viewed pane (HIG settings: restore it on reopen).
+    static let selectedPaneKey = "settings.selectedPane"
+
+    /// Called on the main actor after `selection` changes (window title sync).
+    @ObservationIgnored var onSelectionChange: ((SettingsPaneID) -> Void)?
+
     private let settings: AppSettings
+    private let paneDefaults: UserDefaults
     private let porter = SettingsPreferencesPorter(knownKeys: SettingsPaneID.allExportableKeys)
     @ObservationIgnored private var flashTask: Task<Void, Never>?
 
     init(settings: AppSettings = .shared,
-         requestedSection: String = ProcessInfo.processInfo.environment["CLIPPY_SETTINGS_SECTION"] ?? "") {
+         requestedSection: String = ProcessInfo.processInfo.environment["CLIPPY_SETTINGS_SECTION"] ?? "",
+         paneDefaults: UserDefaults? = nil) {
         self.settings = settings
-        let initial = SettingsPaneID(rawValue: requestedSection) ?? .general
-        selection = initial
+        let store = paneDefaults ?? settings.defaults
+        self.paneDefaults = store
+        let stored = store.string(forKey: Self.selectedPaneKey).flatMap { SettingsPaneID(rawValue: $0) }
+        selection = SettingsPaneID(rawValue: requestedSection) ?? stored ?? .general
         query = ProcessInfo.processInfo.environment["CLIPPY_SETTINGS_QUERY"] ?? ""
+        trackSelection()
+    }
+
+    /// Re-armed on every change: `onChange` fires before the new value lands, so
+    /// the handler hops to the next main-actor turn to read it.
+    private func trackSelection() {
+        withObservationTracking {
+            _ = selection
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in self?.selectionDidChange() }
+        }
+    }
+
+    private func selectionDidChange() {
+        paneDefaults.set(selection.rawValue, forKey: Self.selectedPaneKey)
+        onSelectionChange?(selection)
+        trackSelection()
     }
 
     /// Ranked search results for the current query.

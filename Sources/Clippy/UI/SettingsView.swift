@@ -330,7 +330,7 @@ private struct ImportSummarySheet: View {
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel, action: onCancel).keyboardShortcut(.cancelAction)
-                Button("Apply", action: onApply).buttonStyle(.accent).keyboardShortcut(.defaultAction)
+                Button("Import", action: onApply).buttonStyle(.accent).keyboardShortcut(.defaultAction)
                     .disabled(pending.plan.changes.isEmpty && confirmed.isEmpty)
             }
         }

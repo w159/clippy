@@ -31,7 +31,7 @@ struct SmartCollectionsSidebarSection: View {
                 Text(errorText).font(.caption).foregroundStyle(tokens.danger).lineLimit(2)
             }
             Button { editing = EditTarget(collection: nil) } label: {
-                Label("New smart collection", systemImage: "plus")
+                Label("New Smart Collection", systemImage: "plus")
             }
             .buttonStyle(.plain).foregroundStyle(tokens.accentText).font(.callout)
         }

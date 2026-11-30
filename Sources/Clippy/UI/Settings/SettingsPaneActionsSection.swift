@@ -22,7 +22,7 @@ struct SettingsPaneActionsSection: View {
         if let shell {
             Section {
                 HStack(spacing: 8) {
-                    Button("Reset this pane") { shell.showResetConfirmation = true }
+                    Button("Reset This Pane") { shell.showResetConfirmation = true }
                         .disabled(!shell.selection.isResettable)
                     Button("Export\u{2026}") { shell.exportPreferences() }
                     Button("Import\u{2026}") { shell.beginImport() }

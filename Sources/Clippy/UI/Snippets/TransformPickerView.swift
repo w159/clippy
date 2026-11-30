@@ -54,8 +54,8 @@ struct TransformPickerView: View {
                 Text("Runs on this Mac only. Nothing is sent anywhere.").font(.caption).foregroundStyle(tokens.textSecondary)
                 Spacer()
                 Button("Close", role: .cancel, action: onClose).keyboardShortcut(.cancelAction)
-                Button("Copy result") { request(sink.copyResult) }.disabled(!canApply(preview))
-                Button("Replace text") { requestReplace(sink.replaceText) }
+                Button("Copy Result") { request(sink.copyResult) }.disabled(!canApply(preview))
+                Button("Replace Text") { requestReplace(sink.replaceText) }
                     .disabled(!canApply(preview))
                     .confirmationDialog("Replace the original text?", isPresented: $confirmReplace, titleVisibility: .visible) {
                         Button("Replace", role: .destructive) { runPending() }
@@ -63,7 +63,7 @@ struct TransformPickerView: View {
                     } message: {
                         Text("This replaces the source clip. Save as a new clip to keep the original.")
                     }
-                Button("Save as new clip") { request(sink.saveAsNewClip) }
+                Button("Save as New Clip") { request(sink.saveAsNewClip) }
                     .buttonStyle(.glassProminent)
                     .keyboardShortcut(.defaultAction).disabled(!canApply(preview))
             }
@@ -71,7 +71,7 @@ struct TransformPickerView: View {
         .frame(minWidth: 620, idealWidth: 660, minHeight: 380)
         .onAppear { searchFocused = true; query = ""; chainIDs = []; regexPattern = ""; regexTemplate = ""; pendingAction = nil; confirmSensitive = false; confirmReplace = false; didApply = false }
         .confirmationDialog("This clip looks sensitive", isPresented: $confirmSensitive, titleVisibility: .visible) {
-            Button("Transform anyway", role: .destructive) { runPending() }
+            Button("Transform Anyway", role: .destructive) { runPending() }
             Button("Cancel", role: .cancel) { pendingAction = nil }
         } message: {
             Text("The clip may contain a password, key or personal data. The result would be stored or copied as plain text.")

@@ -71,7 +71,7 @@ struct SearchChipsRow: View {
             }
             if active {
                 Divider()
-                Button("Any date") { query = editor.setting(date: nil, in: query) }
+                Button("Any Date") { query = editor.setting(date: nil, in: query) }
             }
         }
     }

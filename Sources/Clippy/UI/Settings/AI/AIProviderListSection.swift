@@ -110,7 +110,7 @@ struct AIProviderListSection: View {
                 }
             }
         } label: {
-            ChromeMenuLabel("Add provider", systemImage: "plus")
+            ChromeMenuLabel("Add Provider", systemImage: "plus")
         }
         .chromeMenuStyle().fixedSize()
         .accessibilityLabel("Add provider")

@@ -197,33 +197,6 @@ extension ClipListView {
 
     // MARK: - Context menu
 
-    /// Feature items for a single clip; empty for sensitive clips.
-    @ViewBuilder
-    func featureMenuItems(for clip: Clip) -> some View {
-        let allowed = ClipFeatureMenuPolicy.items(for: clip)
-        if !allowed.isEmpty {
-            Divider()
-            if allowed.contains(.quickLook) {
-                Button { QuickLookController.shared.toggle(for: clip) } label: { Label("Quick Look", systemImage: "eye") }
-            }
-            if allowed.contains(.pasteStack) {
-                pasteStackMenuItems(for: clip, selection: actionableClips, database: store.database)
-            }
-            if allowed.contains(.appendClipboard) {
-                Button("Append Clipboard to Clip") { ClipMergeActions.appendClipboard(to: clip, database: store.database) }
-            }
-            if allowed.contains(.transform) {
-                SnippetTransformIntegration.menuItems(
-                    for: clip, openPicker: presentTransform, quick: quickTransform, saveAsSnippet: saveAsSnippet)
-            }
-            if allowed.contains(.translate) || allowed.contains(.describeImage) {
-                SemanticIntegration.menuItems(
-                    for: clip, translate: { features.translateClip = clip }, describe: { features.describeClip = clip },
-                    suggestCategory: { requestAutoFile(clip) })
-            }
-        }
-    }
-
     /// Extra batch items: merge and add-to-stack over the non-sensitive part of the selection.
     @ViewBuilder
     func batchFeatureMenuItems() -> some View {

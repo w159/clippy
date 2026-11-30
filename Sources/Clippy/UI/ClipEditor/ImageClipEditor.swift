@@ -151,7 +151,7 @@ struct ImageClipEditor: View {
             }
             GlassEffectContainer(spacing: 10) {
                 HStack(spacing: 10) {
-                    Button("Save a copy\u{2026}") { saveCopy() }
+                    Button("Save a Copy\u{2026}") { saveCopy() }
                         .buttonStyle(.glass).tint(nil)
                         .fixedSize()
                         .disabled(model.working == nil)
