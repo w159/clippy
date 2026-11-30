@@ -8,9 +8,10 @@ import XCTest
 /// and mouse events, and saves screenshots. Needs a window server, so it only
 /// runs when `CLIPPY_UI_HARNESS=1` (CI sets it on macOS runners). Screenshots go
 /// to `CLIPPY_SCREENSHOT_DIR` (default: a temporary folder, printed).
-/// Log-once state for the text oracle (OCR first, accessibility tree fallback); only touched on the main actor.
+/// Log-once and probe state for the OCR text oracle; only touched on the main actor.
 @MainActor private var harnessOcrContextLogged = false
-@MainActor private var harnessLastOracle = ""
+/// nil: not probed yet; empty: Vision works; otherwise why it does not.
+@MainActor private var harnessVisionProbe: String?
 
 @MainActor
 final class PanelHarnessTests: XCTestCase {
@@ -30,7 +31,6 @@ final class PanelHarnessTests: XCTestCase {
             ?? FileManager.default.temporaryDirectory.appendingPathComponent("clippy-shots")
         try FileManager.default.createDirectory(at: shotDirectory, withIntermediateDirectories: true)
         print("HARNESS screenshots: \(shotDirectory.path)")
-        harnessLastOracle = ""  // so each test logs which OCR path it used
         NSApplication.shared.setActivationPolicy(.regular)
         forceActivate()
     }
@@ -209,58 +209,47 @@ final class PanelHarnessTests: XCTestCase {
             let nsError = error as NSError
             print("HARNESS ocr failed: domain=\(nsError.domain) code=\(nsError.code) userInfo=\(nsError.userInfo) error=\(error)")
         }
-        if !lines.isEmpty { return usingOracle("vn", lines) }
-        // The VN request threw or found nothing (seen on the macOS 27 runner): try the Swift Vision API.
-        return usingOracle("swift-vision", swiftVisionLines(cgImage))
-    }
-
-    /// Result slot shared with the detached task; the semaphore orders the write before the read.
-    private final class VisionResultBox: @unchecked Sendable {
-        var lines: [RecognizedLine] = []
-        var error: Error?
-    }
-
-    /// Swift Vision API (`RecognizeTextRequest`, macOS 15+) mapped into `RecognizedLine`.
-    /// The tests run on the main actor and this helper is synchronous. `RecognizeTextRequest.perform` does not
-    /// need the main actor, so a detached task can run it while this thread waits on a semaphore without
-    /// deadlocking; the timeout keeps a hung request from hanging the whole run.
-    private func swiftVisionLines(_ cgImage: CGImage) -> [RecognizedLine] {
-        let box = VisionResultBox()
-        let done = DispatchSemaphore(value: 0)
-        Task.detached {
-            do {
-                var request = RecognizeTextRequest()
-                request.recognitionLevel = .accurate
-                request.usesLanguageCorrection = false
-                request.minimumTextHeightFraction = 0.008
-                let observations = try await request.perform(on: cgImage)
-                box.lines = observations.compactMap { observation in
-                    observation.topCandidates(1).first.map { RecognizedLine(text: $0.string, box: observation.boundingBox.cgRect) }
-                }
-            } catch {
-                box.error = error
-            }
-            done.signal()
-        }
-        guard done.wait(timeout: .now() + 60) == .success else {
-            print("HARNESS swift-vision timed out after 60 s")
-            return []
-        }
-        if let error = box.error {
-            let nsError = error as NSError
-            print("HARNESS swift-vision failed: domain=\(nsError.domain) code=\(nsError.code) userInfo=\(nsError.userInfo) error=\(error)")
-        } else if box.lines.isEmpty {
-            print("HARNESS swift-vision found no text in a \(cgImage.width)x\(cgImage.height) px render")
-        }
-        return box.lines
-    }
-
-    private func usingOracle(_ name: String, _ lines: [RecognizedLine]) -> [RecognizedLine] {
-        if harnessLastOracle != name {
-            harnessLastOracle = name
-            print("HARNESS oracle: \(name)")
-        }
         return lines
+    }
+
+    /// Once per process: can Apple's text recognition read a small rendered image of known text at all?
+    /// It cannot on the macOS 27 runner (VNRecognizeTextRequest and the Swift request both fail inside Vision),
+    /// and the OCR assertions there would only report that. Returns nil when it works, else why not.
+    private func visionUnavailableReason() -> String? {
+        if let cached = harnessVisionProbe { return cached.isEmpty ? nil : cached }
+        let size = NSSize(width: 600, height: 160)
+        let image = NSImage(size: size)
+        image.lockFocus()
+        NSColor.white.setFill()
+        NSRect(origin: .zero, size: size).fill()
+        NSString(string: "Hello probe").draw(at: NSPoint(x: 20, y: 50), withAttributes: [
+            .font: NSFont.systemFont(ofSize: 64), .foregroundColor: NSColor.black])
+        image.unlockFocus()
+        var reason = ""
+        if let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+            let request = VNRecognizeTextRequest()
+            request.recognitionLevel = .accurate
+            request.usesLanguageCorrection = false
+            do {
+                try VNImageRequestHandler(cgImage: cgImage, options: [:]).perform([request])
+                let text = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
+                if !text.localizedCaseInsensitiveContains("hello") { reason = "the probe image read back as '\(text)'" }
+            } catch {
+                let nsError = error as NSError
+                reason = "\(nsError.domain) code \(nsError.code): \(error)"
+            }
+        } else {
+            reason = "could not render the probe image"
+        }
+        harnessVisionProbe = reason
+        print("HARNESS vision probe: \(reason.isEmpty ? "ok" : "unavailable (\(reason))")")
+        return reason.isEmpty ? nil : reason
+    }
+
+    private func skipUnlessVisionWorks() throws {
+        if let reason = visionUnavailableReason() {
+            throw XCTSkip("Apple text recognition is unavailable on this runner: \(reason)")
+        }
     }
 
     private func windowCaptureImage() -> CGImage? {
@@ -409,6 +398,7 @@ final class PanelHarnessTests: XCTestCase {
         try openPanel(appearance: .aqua)
         screenshot("01-panel-light")
         screenshot("panel-history-detail")
+        try skipUnlessVisionWorks()
         assertNotShown("Quarterly invoice", "a filed clip stays out of History while browsing")
 
         // 1. Typing searches, and a filed clip is found from History.
@@ -495,6 +485,7 @@ final class PanelHarnessTests: XCTestCase {
         typeText("invoice")
         pump(until: "two hits") { !self.store.hasPendingSearch && self.store.clips.count == 2 }
         pump(seconds: 0.5)
+        try skipUnlessVisionWorks()
         let second = try XCTUnwrap(centerOfText("Quarterly invoice"), "the second hit is on screen")
         click(at: second)
         pump(seconds: 0.7)
@@ -620,6 +611,7 @@ final class PanelHarnessTests: XCTestCase {
         XCTAssertEqual(pastedMany.count, 1, "no second multi-clip paste after the toggle")
 
         // Shift-F10 opens the actions for the clip; Escape closes them.
+        try skipUnlessVisionWorks()
         press(.f10, flags: .shift)
         pump(until: "Shift-F10 opened the actions") { self.isShown("Copy as Plain Text") }
         assertShown("Rename", "the command palette (opened by Shift-F10) offers Rename")

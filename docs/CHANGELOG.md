@@ -13,7 +13,7 @@
 - Welcome walkthrough: Back no longer uses Command-Left Arrow, which macOS reserves for keyboard layout.
 - Global hotkey recorder now also refuses Command-Comma, Command-Period, Option-Command-H, Option-Command-D, Control-Command-F and Shift-Command-Q.
 - Menus: Find and Find and Replace use the ellipsis character, and there is now a standard Window menu (Minimize, Zoom, Bring All to Front).
-- Clippy is now built and tested with Xcode 27 and Swift 6.4, and GRDB and Sparkle are updated to 7.12.1 and 2.10.1.
+- Clippy builds with Swift 6.3 or later; CI and releases now use Xcode 27 and Swift 6.4, and GRDB and Sparkle are updated to 7.12.1 and 2.10.1.
 - Faster arrow keys in long lists: row menus are built only when they can open, content keys and the external editor lookup are computed faster, and rows that did not change are no longer redrawn on each press.
 - Search fixes: a row no longer drops its hover buttons (Paste, Pin, Delete) when the list changes width, for example when search results make the scroll bar appear, so they stay clickable.
 - Search results now stay in relevance order, with no date headers while a query is active, so the first row, the keyboard cursor and Return all agree on the best match.

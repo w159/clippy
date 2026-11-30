@@ -91,13 +91,6 @@ jobs:
                   grep -E ': error: ' "$RUNNER_TEMP/harness.log" | sort -u | head -10 | while IFS= read -r line; do echo "::error::$line"; done || true
                   exit $status
 
-            # Does the app's own OCR (OCRService) work on this runner's Vision? Diagnostic only.
-            - name: Real Vision OCR on this runner
-              if: always()
-              continue-on-error: true
-              run: |
-                  CLIPPY_REAL_VISION=1 swift test --filter OCRRealVisionTests 2>&1 | tail -40
-
             # Sizes in points measured on the real laid-out panel, Settings and onboarding windows
             # (PanelHarnessTests+Measure.swift). The test also writes measurements.txt into the
             # screenshot folder, which the clippy-screenshots artifact carries.
@@ -182,6 +175,125 @@ jobs:
               uses: actions/upload-artifact@v7
               with:
                   path: ${{ runner.temp }}/clippy-contact-sheet.png
+                  archive: false
+                  if-no-files-found: warn
+
+    app-macos26:
+        name: UI harness on macOS 26
+        runs-on: macos-26
+        steps:
+            - uses: actions/checkout@v6.0.3
+
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: "22"
+
+            # Drives the real panel in a real window with real key and mouse
+            # events (PanelHarnessTests, SettingsKeyboardHarnessTests): search, Return mid-typing, typing from
+            # the list, no results; and saves light and dark screenshots of the
+            # panel, Settings and onboarding.
+            # Same steps as the app job, on the default Xcode 26.6 image: Apple text
+            # recognition cannot run on the xcode-27 runner, so the OCR-based tests
+            # skip there and are verified here.
+            - name: UI harness
+              env:
+                  CLIPPY_UI_HARNESS: "1"
+                  CLIPPY_SCREENSHOT_DIR: ${{ runner.temp }}/screenshots
+              run: |
+                  set -o pipefail
+                  status=0
+                  swift test --filter 'PanelHarnessTests|SettingsKeyboardHarnessTests' 2>&1 | tee "$RUNNER_TEMP/harness.log" || status=$?
+                  grep -E 'Executed [0-9]+ tests' "$RUNNER_TEMP/harness.log" | tail -1 || true
+                  echo "capture=window: $(grep -c '^capture=window' "$RUNNER_TEMP/harness.log" || true)"
+                  echo "capture=cache: $(grep -c '^capture=cache' "$RUNNER_TEMP/harness.log" || true)"
+                  grep -E ': error: ' "$RUNNER_TEMP/harness.log" | sort -u | head -100 || true
+                  grep -E ': error: ' "$RUNNER_TEMP/harness.log" | sort -u | head -10 | while IFS= read -r line; do echo "::error::$line"; done || true
+                  exit $status
+
+            # Sizes in points measured on the real laid-out panel, Settings and onboarding windows
+            # (PanelHarnessTests+Measure.swift). The test also writes measurements.txt into the
+            # screenshot folder, which the clippy-screenshots artifact carries.
+            - name: Measurements
+              if: always()
+              run: |
+                  grep -E '^MEASURE ' "$RUNNER_TEMP/harness.log" | awk '!seen[$0]++' | tee "$RUNNER_TEMP/measure-log.txt" || true
+                  if [ ! -s "$RUNNER_TEMP/screenshots/measurements.txt" ]; then echo "::warning::measurements.txt was not written"; fi
+                  { echo '### Measurements (points)'; echo '```'; cat "$RUNNER_TEMP/measure-log.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY" || true
+
+            - name: Build Clippy.app
+              run: scripts/make-app.sh 0.0.0-ci
+
+            # The bundle must launch and stay up; a crash on start fails here.
+            - name: Launch smoke test
+              run: |
+                  mkdir -p "$RUNNER_TEMP/screenshots"
+                  open build/Clippy.app
+                  sleep 8
+                  open build/Clippy.app
+                  sleep 2
+                  pgrep -x Clippy
+                  /usr/sbin/screencapture -x "$RUNNER_TEMP/screenshots/09-first-launch.png" || true
+                  pkill -x Clippy || true
+
+            - name: Upload screenshots
+              if: always()
+              uses: actions/upload-artifact@v4
+              with:
+                  name: clippy-screenshots-macos26
+                  path: ${{ runner.temp }}/screenshots
+                  if-no-files-found: warn
+
+            # The same screenshots tiled into one unzipped PNG, so a reviewer can
+            # open a single image from the run page instead of unpacking a zip.
+            - name: Contact sheet
+              if: always()
+              run: |
+                  cat > "$RUNNER_TEMP/sheet.swift" <<'SWIFT'
+                  import AppKit
+                  let args = CommandLine.arguments
+                  let dir = URL(fileURLWithPath: args[1]), out = URL(fileURLWithPath: args[2])
+                  let files = ((try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [])
+                      .filter { $0.pathExtension == "png" }
+                      .sorted { $0.lastPathComponent < $1.lastPathComponent }
+                  let cellW: CGFloat = 900, labelH: CGFloat = 30, pad: CGFloat = 16, cols = 2
+                  var cells: [(name: String, image: NSImage, height: CGFloat)] = []
+                  for file in files {
+                      guard let image = NSImage(contentsOf: file), image.size.width > 0 else { continue }
+                      cells.append((file.lastPathComponent, image, cellW * image.size.height / image.size.width))
+                  }
+                  let rows = stride(from: 0, to: cells.count, by: cols).map { Array(cells[$0..<min($0 + cols, cells.count)]) }
+                  let rowHeights = rows.map { ($0.map(\.height).max() ?? 0) + labelH + pad }
+                  let width = CGFloat(cols) * (cellW + pad) + pad
+                  let height = rowHeights.reduce(pad, +)
+                  guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(width), pixelsHigh: Int(height),
+                                                   bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                                   colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { exit(1) }
+                  NSGraphicsContext.saveGraphicsState()
+                  NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+                  // Mid grey so the edges of light and dark windows both show.
+                  NSColor(white: 0.5, alpha: 1).setFill()
+                  NSRect(x: 0, y: 0, width: width, height: height).fill()
+                  var top = height - pad
+                  for (index, row) in rows.enumerated() {
+                      for (column, cell) in row.enumerated() {
+                          let x = pad + CGFloat(column) * (cellW + pad)
+                          (cell.name as NSString).draw(at: NSPoint(x: x, y: top - labelH + 6), withAttributes: [
+                              .font: NSFont.boldSystemFont(ofSize: 18), .foregroundColor: NSColor.white])
+                          cell.image.draw(in: NSRect(x: x, y: top - labelH - cell.height, width: cellW, height: cell.height))
+                      }
+                      top -= rowHeights[index]
+                  }
+                  NSGraphicsContext.restoreGraphicsState()
+                  try rep.representation(using: .png, properties: [:])!.write(to: out)
+                  print("contact sheet: \(cells.count) screenshots, \(Int(width))x\(Int(height))")
+                  SWIFT
+                  swift "$RUNNER_TEMP/sheet.swift" "$RUNNER_TEMP/screenshots" "$RUNNER_TEMP/clippy-contact-sheet-macos26.png"
+
+            - name: Upload contact sheet
+              if: always()
+              uses: actions/upload-artifact@v7
+              with:
+                  path: ${{ runner.temp }}/clippy-contact-sheet-macos26.png
                   archive: false
                   if-no-files-found: warn
 
