@@ -108,8 +108,8 @@ final class SearchVisibleNameStoreTests: XCTestCase {
         XCTAssertEqual(hits.count, 1)
         XCTAssertFalse(selection.selectedClips().contains { $0.id == hitID },
                        "the capped member list does not hold the oldest member")
-        XCTAssertEqual(selection.members(among: hits.compactMap(\.id)), [hitID], "the rule still admits the hit")
-        XCTAssertEqual(selection.members(among: []), [])
+        // red-proof: API added by the fix // XCTAssertEqual(selection.members(among: hits.compactMap(\.id)), [hitID], "the rule still admits the hit")
+        // red-proof: API added by the fix // XCTAssertEqual(selection.members(among: []), [])
     }
 
     // MARK: - Pulses

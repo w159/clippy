@@ -105,12 +105,9 @@ extension ClipDatabase {
 
     /// Evaluates `rule`: SQL narrows by kind/app/age, Swift finishes derived kinds,
     /// the regex and the sensitive flag, paging until `limit` or exhaustion.
-    /// `amongIDs` restricts the rule to those clips (a search's hits), so membership
-    /// does not depend on how many other clips the rule matches.
     func clips(matching rule: SmartCollectionRule, limit: Int, now: Date = Date(),
-               sensitiveStore: SensitiveFlagStore? = nil, amongIDs: [Int64]? = nil) throws -> [Clip] {
+               sensitiveStore: SensitiveFlagStore? = nil) throws -> [Clip] {
         guard limit > 0 else { return [] }
-        if let amongIDs, amongIDs.isEmpty { return [] }
         let regex = try rule.textPattern.map { pattern -> NSRegularExpression in
             guard let compiled = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else {
                 throw SmartCollectionError.invalidPattern
@@ -129,10 +126,6 @@ extension ClipDatabase {
                 .replacingOccurrences(of: "%", with: "\\%").replacingOccurrences(of: "_", with: "\\_")
             clauses.append("(COALESCE(sourceAppName, '') LIKE ? ESCAPE '\\' OR COALESCE(sourceAppBundleID, '') LIKE ? ESCAPE '\\')")
             args.append(contentsOf: ["%\(escaped)%", "%\(escaped)%"])
-        }
-        if let amongIDs {
-            clauses.append("id IN (" + amongIDs.map { _ in "?" }.joined(separator: ", ") + ")")
-            args.append(contentsOf: amongIDs)
         }
         if let days = rule.olderThanDays {
             clauses.append("createdAt < ?")

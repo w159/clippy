@@ -9,17 +9,13 @@ import GRDB
 /// # Grammar
 /// Tokens are separated by whitespace and combine with AND unless noted.
 ///
-///     word            free text found anywhere in what a card shows or holds: the
-///                     text, title, OCR text, source app name or bundle id, or file
-///                     path. "inv" finds "invoice", "hub" finds "github", "safari"
-///                     finds clips copied from Safari, "@" finds "@";
+///     word            free text found anywhere in the text, title or OCR text:
+///                     "inv" finds "invoice", "hub" finds "github", "@" finds "@";
 ///                     word-start matches rank above fragment matches
 ///     "exact phrase"  contiguous phrase; `\"` and `\\` escape inside quotes
 ///     -word  -"phrase"  exclude clips containing it
 ///     kind:image      content kind (also `kind:image,link`); same names as `#kind`
-///     app:chrome      only clips whose source app name or bundle id contains it
-///                     (substring, case-insensitive); free text matches those too,
-///                     `app:` just restricts to them
+///     app:chrome      source app name or bundle id (substring, case-insensitive)
 ///     app:"Visual Studio Code"
 ///     in:Work         member of the category with that name (case-insensitive)
 ///     after:2025-06-01   created on or after that day
@@ -29,9 +25,7 @@ import GRDB
 ///     size:>10kb  size:<=1mb  size:500  size:10kb..1mb   (units b/kb/mb/gb, 1024-based)
 ///     #image #text #file #link #email #color #path   legacy kind tokens
 ///     #today #yesterday #2weeks #3d #1m #1y #week      legacy duration tokens
-///     #anything-else  text or source app: "#4521" finds "Invoice #4521" (the `#`
-///                     is part of the text needle) and clips copied from an app
-///                     named like it; `-#anything-else` excludes both
+///     #anything-else  legacy source-app token
 ///
 /// Date values for `after:`/`before:` may also be `today`, `yesterday` or a
 /// relative duration (`2w`, `3d`, `1m`, `1y`). Date semantics: `since` is
@@ -48,21 +42,14 @@ import GRDB
 /// Malformed input never throws: the offending token is dropped and a
 /// `QueryWarning` is appended to `ParsedQuery.warnings` so the UI can show it.
 ///
-/// Precedence of `#tokens`: duration, then kind, then text-or-app. Multiple kind
-/// tokens OR together, as do multiple app tokens (`app:` and plain `#word`) and
-/// multiple `in:` categories.
+/// Precedence of `#tokens`: duration, then kind, then app. Multiple kind tokens
+/// OR together, as do multiple app tokens and multiple `in:` categories.
 ///
 /// Example: `invoice #edge #2weeks` -> text "invoice", app "edge", since two weeks ago.
 /// Example: `"wire transfer" -draft kind:text after:2025-01-01 size:>1kb`.
 struct ParsedQuery: Equatable {
     var text: String
-    /// Every positive app token, `app:x` and the app side of plain `#x`.
     var sourceApps: [String]
-    /// Bodies of plain `#word` tokens (also listed in `sourceApps`): each matches
-    /// as the text `#word` or as an app.
-    var hashTerms: [String] = []
-    /// Bodies of negated `-#word` tokens (also listed in `excludedApps`).
-    var excludedHashTerms: [String] = []
     /// Inclusive lower bound on `createdAt`.
     var since: Date?
     var kinds: Set<ClipKindToken> = []
@@ -88,18 +75,6 @@ struct ParsedQuery: Equatable {
             && kinds.isEmpty && excludedTerms.isEmpty && excludedPhrases.isEmpty && excludedKinds.isEmpty
             && excludedApps.isEmpty && categories.isEmpty && excludedCategories.isEmpty
             && sizeConstraints.isEmpty
-    }
-
-    /// `app:` filters only: `sourceApps` without the `#word` entries.
-    var exactSourceApps: [String] { Self.removing(hashTerms, from: sourceApps) }
-    var exactExcludedApps: [String] { Self.removing(excludedHashTerms, from: excludedApps) }
-
-    private static func removing(_ drop: [String], from list: [String]) -> [String] {
-        var remaining = list
-        for item in drop {
-            if let index = remaining.firstIndex(of: item) { remaining.remove(at: index) }
-        }
-        return remaining
     }
 
     /// Positive free-text needles (words then phrases), for highlighting and match location.
@@ -262,11 +237,9 @@ enum ClipQueryParser {
                 }
             } else if token.negated {
                 query.excludedApps.append(body)
-                query.excludedHashTerms.append(body)
                 residual.append(token.source)
             } else {
                 query.sourceApps.append(body)
-                query.hashTerms.append(body)
             }
         }
 

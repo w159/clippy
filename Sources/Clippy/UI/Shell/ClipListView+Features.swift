@@ -134,10 +134,8 @@ extension ClipListView {
     func smartFiltered(_ base: [Clip]) -> [Clip] {
         guard let smart = features.smartClips else { return base }
         if !HistoryPanePolicy.isSearching(store.query) { return smart.filter { !store.isPinned($0) } }
-        // Search hits are checked against the rule itself, not against the newest
-        // `selectedClips` members: a match older than that cap must still show.
-        let members = smartCollections.members(among: base.compactMap(\.id))
-        return base.filter { $0.id.map(members.contains) ?? false }
+        let ids = Set(smart.compactMap(\.id))
+        return base.filter { $0.id.map(ids.contains) ?? false }
     }
 
     // MARK: - Keyboard
