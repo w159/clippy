@@ -1,50 +1,40 @@
 import AppKit
-import SwiftUI
 import UniformTypeIdentifiers
 
-extension IntegrationsSettingsTab {
-    /// True when the iCloud service has reported a sync write failure. The
-    /// service surfaces failures by setting `status` to a "Sync failed:" string,
-    /// so match that prefix rather than adding a property to that service.
-    var syncStatusFailed: Bool {
-        cloud.isAvailable && cloud.status.hasPrefix("Sync failed")
-    }
-
-    /// Shared NSSavePanel scaffold. Returns the result string to display, or nil
-    /// when the user cancelled (so the caller leaves the prior message intact).
-    func runSavePanel(name: String, types: [UTType],
-                              _ body: (URL) throws -> String) -> String? {
+/// Save and open panel scaffolds and the file exports behind the History and Backup & Data panes.
+/// Each function returns the result line to show, or nil when the user cancelled (the prior message stays).
+@MainActor
+enum SettingsFileExport {
+    /// Shared NSSavePanel scaffold.
+    static func runSavePanel(name: String, types: [UTType], _ body: (URL) throws -> String) -> String? {
         let panel = NSSavePanel()
         panel.allowedContentTypes = types
         panel.nameFieldStringValue = name
         guard panel.runModal() == .OK, let url = panel.url else { return nil }
-        do { return try body(url) }
-        catch { return "Export failed: \(error.localizedDescription)" }
+        do { return try body(url) } catch { return "Export failed: \(error.localizedDescription)" }
     }
 
-    /// Shared NSOpenPanel scaffold. Same cancel semantics as runSavePanel.
-    func runOpenPanel(types: [UTType],
-                              _ body: (URL) throws -> String) -> String? {
+    /// Shared NSOpenPanel scaffold. Same cancel semantics as `runSavePanel`.
+    static func runOpenPanel(types: [UTType], _ body: (URL) throws -> String) -> String? {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = types
         panel.allowsMultipleSelection = false
         guard panel.runModal() == .OK, let url = panel.url else { return nil }
-        do { return try body(url) }
-        catch { return "Import failed: \(error.localizedDescription)" }
+        do { return try body(url) } catch { return "Import failed: \(error.localizedDescription)" }
     }
 
-    func exportTOML() {
-        let result = runSavePanel(name: "clippy.toml",
-                                  types: [UTType(filenameExtension: "toml") ?? .plainText]) { url in
+    /// Exports categories and pinned clips as clippy.toml.
+    static func exportTOML() -> String? {
+        runSavePanel(name: "clippy.toml", types: [UTType(filenameExtension: "toml") ?? .plainText]) { url in
             let toml = try ClippyArchive.exportTOML(from: ClipDatabase.shared)
             try toml.write(to: url, atomically: true, encoding: .utf8)
             return "Exported categories and pinned clips to \(url.lastPathComponent)."
         }
-        if let result { archiveResult = result }
     }
 
-    func importTOML() {
-        let result = runOpenPanel(types: [UTType(filenameExtension: "toml") ?? .plainText, .plainText, .text]) { url in
+    /// Imports a clippy.toml (adds and updates, never clears).
+    static func importTOML() -> String? {
+        runOpenPanel(types: [UTType(filenameExtension: "toml") ?? .plainText, .plainText, .text]) { url in
             let text = try String(contentsOf: url, encoding: .utf8)
             let summary = try ClippyArchive.importTOML(text, into: ClipDatabase.shared)
             var message = "Imported \(CopyFormat.counted(summary.categories, "category", plural: "categories")) and \(CopyFormat.counted(summary.clips, "clip"))."
@@ -53,10 +43,10 @@ extension IntegrationsSettingsTab {
             }
             return message
         }
-        if let result { archiveResult = result }
     }
 
-    func exportJSON() {
+    /// Exports the whole history as readable JSON.
+    static func exportJSON() -> String? {
         struct ExportClip: Encodable {
             let text: String
             let kind: String
@@ -71,7 +61,7 @@ extension IntegrationsSettingsTab {
             let clips: [ExportClip]
         }
 
-        let result = runSavePanel(name: "clippy-export.json", types: [.json]) { url in
+        return runSavePanel(name: "clippy-export.json", types: [.json]) { url in
             let database = ClipDatabase.shared
             let categories = try database.categories()
             let membership = try database.membershipMap()
@@ -103,6 +93,5 @@ extension IntegrationsSettingsTab {
             try encoder.encode(document).write(to: url)
             return "Exported \(CopyFormat.counted(clips.count, "clip")) to \(url.lastPathComponent)."
         }
-        if let result { exportResult = result }
     }
 }

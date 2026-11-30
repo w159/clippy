@@ -104,26 +104,3 @@ extension View {
         modifier(SettingsManagedModifier(state: SettingsForcedState(key: key)))
     }
 }
-
-/// Collapsed "Advanced" group for rarely used rows. It opens itself when a settings
-/// search jump targets one of its `anchors`, so search never lands on a hidden row.
-struct SettingsAdvanced<Content: View>: View {
-    @Environment(\.settingsFlashRow) private var flashRow
-    @State private var expanded = false
-    let anchors: Set<String>
-    let content: Content
-
-    init(anchors: Set<String>, @ViewBuilder content: () -> Content) {
-        self.anchors = anchors
-        self.content = content()
-    }
-
-    var body: some View {
-        Section {
-            DisclosureGroup("Advanced", isExpanded: $expanded) { content }
-        }
-        .onChange(of: flashRow) { _, row in
-            if let row, anchors.contains(row) { expanded = true }
-        }
-    }
-}

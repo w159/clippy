@@ -97,9 +97,9 @@ extension AppDelegate {
 
     // MARK: - Settings shortcuts
 
-    /// Help > Command Line Tool...: opens Settings on the Automation pane.
+    /// Help > Command Line Tool...: opens Settings on the Integrations pane, which holds the command line tool.
     @objc func openAutomationSettings() {
-        setenv("CLIPPY_SETTINGS_SECTION", SettingsPaneID.automation.rawValue, 1)
+        setenv("CLIPPY_SETTINGS_SECTION", SettingsPaneID.integrations.rawValue, 1)
         settingsWindow?.close()
         settingsWindow = nil
         openSettings()

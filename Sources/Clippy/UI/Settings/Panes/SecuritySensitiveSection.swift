@@ -1,8 +1,10 @@
 import SwiftUI
 
-/// Sensitive-content overrides and the auto-clear delay. Counts only; clip text never appears here.
+/// Sensitive-content overrides and the auto-clear delay (the single home for sensitive-clip handling).
+/// Counts only; clip text never appears here.
 struct SecuritySensitiveSection: View {
     @Binding var notice: PaneNotice?
+    private let settings = AppSettings.shared
     @State private var overrideCount = 0
     @State private var loaded = false
     @State private var autoClear = CapturePreferences.sensitiveAutoClearSeconds
@@ -21,12 +23,19 @@ struct SecuritySensitiveSection: View {
                 Stepper("Auto-clear sensitive clips", value: $autoClear, in: 0...600, step: 5).labelsHidden()
                     .onChange(of: autoClear) { _, value in CapturePreferences.sensitiveAutoClearSeconds = value }
             }
+            .settingsRow("capture.sensitiveClear")
             SettingsRow(title: "Also delete from history", detail: Text("Otherwise the secret stays in history after the clipboard clears."), enabled: autoClear > 0) {
                 Toggle("Also delete from history", isOn: $deletesHistory).labelsHidden()
                     .onChange(of: deletesHistory) { _, value in CapturePreferences.autoClearDeletesHistory = value }
             }
         }
         .task { await countOverrides() }
+        // A pane reset or import only rewrites storage; re-read the local copies.
+        .onChange(of: settings.storageRevision) { _, _ in
+            let stored = CapturePolicySnapshot.load()
+            if autoClear != stored.clearSeconds { autoClear = stored.clearSeconds }
+            if deletesHistory != stored.deletesHistory { deletesHistory = stored.deletesHistory }
+        }
         .confirmationDialog("Clear all sensitive overrides?", isPresented: $confirmClear, titleVisibility: .visible) {
             Button("Clear Overrides", role: .destructive) { Task { await clearOverrides() } }
         } message: {

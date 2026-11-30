@@ -1,13 +1,14 @@
 import AppKit
 import SwiftUI
 
-// The Capture settings pane (monitoring, images, files, sounds, ignored apps).
-// Launch capture, blocklist, sensitive auto-clear and paste profiles live in CaptureSettingsTab+Policy.swift.
+// The Capture settings pane (monitoring, images, files, sounds, ignored apps and types, text recognition).
+// Launch capture and the type blocklist live in CaptureSettingsTab+Policy.swift.
 
 struct CaptureSettingsTab: View {
     @Bindable private var settings = AppSettings.shared
     @Environment(\.clippyTokens) private var tokens
     @State private var soundVolumeSlider: Double = Double(AppSettings.shared.captureSoundVolume)
+    @State private var notice: PaneNotice?
 
     /// Distinct catalog groups, in first-seen order, for the sectioned picker.
     private var soundGroups: [String] {
@@ -16,9 +17,15 @@ struct CaptureSettingsTab: View {
     }
 
     var body: some View {
-        Form {
+        PaneScroll(title: "Capture", notice: $notice) {
             Section("Monitoring") {
                 CaptureLaunchRow()
+                LabeledContent("Polling interval: \(Int(settings.pollingIntervalMs)) ms") {
+                    Slider(value: $settings.pollingIntervalMs, in: 100...1000, step: 50).accentTint()
+                }
+                .settingsRow("capture.polling")
+                SettingsNote("Lower is more responsive; higher uses less idle CPU.")
+                SettingsNote("Concealed items (password managers) and transient clipboard writes are always skipped.")
             }
             Section("Images and files") {
                 Toggle("Capture copied images", isOn: $settings.captureImages).settingsManaged(AppSettings.Keys.captureImages)
@@ -33,18 +40,9 @@ struct CaptureSettingsTab: View {
             }
             soundsSection
             IgnoredAppsSection(bundleIDs: $settings.ignoredBundleIDs)
-            CapturePolicySections()
-            SettingsAdvanced(anchors: ["capture.polling"]) {
-                LabeledContent("Polling interval: \(Int(settings.pollingIntervalMs)) ms") {
-                    Slider(value: $settings.pollingIntervalMs, in: 100...1000, step: 50).accentTint()
-                }
-                .settingsRow("capture.polling")
-                SettingsNote("Lower is more responsive; higher uses less idle CPU.")
-                SettingsNote("Concealed items (password managers) and transient clipboard writes are always skipped.")
-            }
-            SettingsPaneActionsSection()
+            CaptureTypeBlocklistSection()
+            OCRSettingsSections(notice: $notice)
         }
-        .formStyle(.grouped)
         .onChange(of: settings.captureSoundVolume) { _, newValue in
             if Double(newValue) != soundVolumeSlider { soundVolumeSlider = Double(newValue) }
         }

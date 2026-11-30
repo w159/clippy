@@ -1,22 +1,25 @@
 import SwiftUI
 
-/// OCR recognition settings: level, languages, PDF page limit, document recognition.
-struct OCRSettingsPane: View {
+/// Text recognition (OCR) sections for the Capture pane: quality, document recognition, PDF pages, the
+/// searchable text index with its delete-text confirmation, and the recognition languages.
+struct OCRSettingsSections: View {
     @Environment(\.clippyTokens) private var tokens
-    @State private var notice: PaneNotice?
+    @Binding var notice: PaneNotice?
     @State private var level = OCRPreferences.level
     @State private var languages = OCRPreferences.languages
     @State private var pdfPages = OCRPreferences.pdfMaxPages
     @State private var documentRecognition = OCRPreferences.useDocumentRecognition
     @State private var supported: [OCRLanguage] = []
     @State private var indexEnabled = OCRIndexPreferences.isEnabled
+    @State private var pending: Int?
+    @State private var confirmOff = false
 
-    /// Creates the pane.
-    init() {}
+    /// Creates the sections.
+    init(notice: Binding<PaneNotice?>) { self._notice = notice }
 
     var body: some View {
-        PaneScroll(title: "OCR", notice: $notice) {
-            PaneSection("Recognition", footer: "Accurate is slower but reads small or stylized text better. Everything runs on this Mac.") {
+        Group {
+            PaneSection("Text recognition", footer: Self.recognitionNote) {
                 SettingsRow(title: "Quality") {
                     ClippySegmentedPicker("Quality", selection: $level, options: [
                         SegmentOption(value: OCRPreferences.Level.fast, title: "Fast"),
@@ -32,8 +35,20 @@ struct OCRSettingsPane: View {
                     Stepper("PDF pages read", value: $pdfPages, in: 1...OCRPreferences.maxPDFMaxPages).labelsHidden()
                         .onChange(of: pdfPages) { _, value in OCRPreferences.pdfMaxPages = value }
                 }
+                SettingsRow(title: "Search text inside images", detail: Text(progressText)) {
+                    Toggle("Search text inside images", isOn: Binding(get: { indexEnabled }, set: { toggleIndex($0) })).labelsHidden()
+                }
             }
-            PaneSection("Languages", footer: OCRLanguageList.summary(languages)) {
+            // Task and dialog modifiers sit on one section: on a Group they would apply to each child.
+            .task(id: indexEnabled) { await refreshPending() }
+            .confirmationDialog("Turn off OCR indexing?", isPresented: $confirmOff, titleVisibility: .visible) {
+                Button("Turn Off and Delete Recognized Text", role: .destructive) { applyIndex(false, deleteText: true) }
+                Button("Turn Off, Keep Text") { applyIndex(false, deleteText: false) }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Deleting removes all recognized text; image search stops finding words inside images.")
+            }
+            PaneSection("Recognition languages", footer: OCRLanguageList.summary(languages)) {
                 SettingsRow(title: "Detect automatically") {
                     Toggle("Detect automatically", isOn: Binding(get: { languages.isEmpty }, set: { auto in setAutomatic(auto) })).labelsHidden()
                 }
@@ -41,21 +56,22 @@ struct OCRSettingsPane: View {
                     languageList
                 }
             }
-            PaneSection("Warm-up and index", footer: Self.warmupNote) {
-                SettingsRow(title: "Search text inside images", detail: Text(indexEnabled ? Self.indexOnNote : Self.indexOffNote)) {
-                    Image(systemName: indexEnabled ? "checkmark.circle.fill" : "circle").foregroundStyle(indexEnabled ? tokens.success : tokens.textSecondary)
-                        .accessibilityLabel(indexEnabled ? "Indexing on" : "Indexing off")
-                }
-            }
+            .task { supported = OCRLanguageList.supported() }
         }
-        .task { supported = OCRLanguageList.supported() }
-        .onAppear { indexEnabled = OCRIndexPreferences.isEnabled }
     }
 
-    private static let warmupNote = "Vision loads its models on first use, so the first recognition after launch can be slow. "
+    private static let recognitionNote = "Accurate is slower but reads small or stylized text better. Everything runs on this Mac. "
+        + "Indexing recognizes text in image clips in the background so it becomes searchable; the text is stored locally and "
+        + "sensitive clips are skipped. Vision loads its models on first use, so the first recognition after launch can be slow; "
         + "Clippy warms them up when the panel opens, and background indexing waits until they are ready."
-    private static let indexOnNote = "Indexing is on. Change it in Data \u{203A} OCR text index."
-    private static let indexOffNote = "Off. Turn it on in Data \u{203A} OCR text index."
+
+    private var progressText: String {
+        guard indexEnabled else { return "Off" }
+        guard let pending else { return "Counting\u{2026}" }
+        return pending == 0 ? "Up to date" : "\(pending)\(pending >= Self.sampleLimit ? "+" : "") image\(pending == 1 ? "" : "s") waiting"
+    }
+
+    private nonisolated static let sampleLimit = 1000
 
     private var languageList: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -83,8 +99,22 @@ struct OCRSettingsPane: View {
         languages = next
         OCRPreferences.languages = next
     }
-}
 
-#Preview("OCR settings") {
-    OCRSettingsPane().frame(width: 560, height: 620)
+    private func toggleIndex(_ value: Bool) {
+        if value { applyIndex(true, deleteText: false) } else { confirmOff = true }
+    }
+
+    private func applyIndex(_ value: Bool, deleteText: Bool) {
+        OCRIndexer.setIndexingEnabled(value, deleteText: deleteText)
+        indexEnabled = value
+        notice = .success(value ? "OCR indexing turned on." : (deleteText ? "OCR indexing off; recognized text deleted." : "OCR indexing turned off."))
+    }
+
+    private func refreshPending() async {
+        guard indexEnabled else { pending = nil; return }
+        while !Task.isCancelled && indexEnabled {
+            pending = await Task.detached { (try? ClipDatabase.shared.clipsNeedingOCR(limit: OCRSettingsSections.sampleLimit).count) ?? 0 }.value
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
+        }
+    }
 }

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Data settings: storage, backups, maintenance, import/export, OCR index, smart collections.
+/// Backup & Data settings: backups, import and export, iCloud sync, maintenance.
 struct DataSettingsPane: View {
     @State private var notice: PaneNotice?
 
@@ -8,17 +8,15 @@ struct DataSettingsPane: View {
     init() {}
 
     var body: some View {
-        PaneScroll(title: "Data", notice: $notice) {
-            DataStorageSection()
+        PaneScroll(title: "Backup & Data", notice: $notice) {
             DataBackupSection(notice: $notice)
-            DataMaintenanceSection(notice: $notice)
             DataArchiveSection(notice: $notice)
-            DataOCRIndexSection(notice: $notice)
-            DataSmartCollectionsSection(notice: $notice)
+            DataICloudSection()
+            DataMaintenanceSection(notice: $notice)
         }
     }
 }
 
-#Preview("Data settings") {
+#Preview("Backup & Data settings") {
     DataSettingsPane().frame(width: 640, height: 800)
 }

@@ -28,7 +28,10 @@ extension PanelHarnessTests {
 
     func testSettingsPaneScreenshots() throws {
         defer { unsetenv("CLIPPY_SETTINGS_SECTION") }
-        for pane in SettingsPaneID.allCases {
+        // Every sidebar pane, in sidebar order (the redesign's 14 panes); files are 10-settings-<paneid>-<light|dark>.png.
+        let sidebarPanes = SettingsPaneSection.all.flatMap(\.panes)
+        XCTAssertEqual(Set(sidebarPanes), Set(SettingsPaneID.allCases), "every pane is reachable from the sidebar")
+        for pane in sidebarPanes {
             for (appearance, suffix) in Self.appearances {
                 setenv("CLIPPY_SETTINGS_SECTION", pane.rawValue, 1)
                 // cacheDisplay cannot draw the split view's sidebar material.

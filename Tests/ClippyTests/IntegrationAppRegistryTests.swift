@@ -2,13 +2,14 @@ import XCTest
 @testable import Clippy
 
 final class IntegrationAppRegistryTests: XCTestCase {
-    private let feature: [SettingsPaneID] = [.preview, .pasteStack, .snippets, .semantic, .automation]
+    // The redesign folded preview, pasteStack, semantic, automation and ocr into other panes and added paste and history.
+    private let feature: [SettingsPaneID] = [.paste, .history, .snippets]
 
-    func testFeaturePanesAreRegisteredAfterExistingPanesKeepOrder() {
+    func testPanesAreRegisteredInSidebarOrder() {
         let all = SettingsPaneID.allCases
-        let existing: [SettingsPaneID] = [.general, .appearance, .capture, .ai, .intelligence, .security, .data,
-                                          .integrations, .scripts, .ocr, .editor, .about]
-        XCTAssertEqual(all.filter(existing.contains), existing)
+        let expected: [SettingsPaneID] = [.general, .appearance, .paste, .capture, .history, .data, .snippets, .editor,
+                                          .ai, .intelligence, .security, .integrations, .scripts, .about]
+        XCTAssertEqual(all, expected)
         for pane in feature { XCTAssertTrue(all.contains(pane)) }
         XCTAssertEqual(all.last, .about)
     }
@@ -24,9 +25,10 @@ final class IntegrationAppRegistryTests: XCTestCase {
     }
 
     func testSearchFindsFeaturePanesByKeyword() {
-        let cases: [(String, SettingsPaneID)] = [("text expansion", .snippets), ("quick look", .preview),
-                                                  ("paste next", .pasteStack), ("url scheme", .automation),
-                                                  ("translate", .semantic)]
+        // Searches for folded panes land on the pane that now holds them.
+        let cases: [(String, SettingsPaneID)] = [("text expansion", .snippets), ("quick look", .appearance),
+                                                  ("paste next", .paste), ("url scheme", .integrations),
+                                                  ("translate", .intelligence), ("text recognition", .capture)]
         for (query, pane) in cases {
             let hits = SettingsSearchIndex.search(query, in: SettingsSearchCatalog.entries)
             XCTAssertTrue(hits.contains { $0.entry.pane == pane.rawValue }, query)

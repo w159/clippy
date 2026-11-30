@@ -1,10 +1,12 @@
 import SwiftUI
 
-/// Editor settings: font size, line numbers, and code/prose behavior, with a live sample.
+/// Editor settings: font size, line numbers, code/prose behavior and the external editor, with a live sample.
 struct EditorSettingsPane: View {
     @Environment(\.clippyTokens) private var tokens
     @Bindable private var preferences = EditorPreferences.shared
     @State private var notice: PaneNotice?
+    @State private var editors: [ExternalEditorChoice] = []
+    @State private var editorID: String = ExternalEditorPreference.bundleID() ?? ""
 
     /// Creates the pane.
     init() {}
@@ -33,6 +35,21 @@ struct EditorSettingsPane: View {
             PaneSection("Live sample") {
                 sample.padding(.vertical, tokens.metrics.space.three)
             }
+            Section("External editor") {
+                Picker("External editor", selection: $editorID) {
+                    Text("Automatic").tag("")
+                    ForEach(editors) { Text($0.name).tag($0.bundleID) }
+                }
+                .settingsRow("general.externalEditor")
+                .onChange(of: editorID) { _, id in ExternalEditorPreference.setBundleID(id.isEmpty ? nil : id) }
+                SettingsNote("The app used by \"Edit in External Editor\". Automatic prefers Sublime Text, then the system default.")
+            }
+        }
+        .task { editors = ExternalEditorPreference.installedEditors() }
+        // A pane reset or import only rewrites storage; re-read the cached picker value.
+        .onChange(of: AppSettings.shared.storageRevision) { _, _ in
+            let stored = ExternalEditorPreference.bundleID() ?? ""
+            if stored != editorID { editorID = stored }
         }
     }
 

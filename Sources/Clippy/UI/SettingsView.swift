@@ -233,7 +233,7 @@ private struct SearchHitRow: View {
     let open: () -> Void
 
     var body: some View {
-        let pane = SettingsPaneID(rawValue: hit.entry.pane)
+        let pane = SettingsPaneID(legacyRawValue: hit.entry.pane)
         Button(action: open) {
             HStack(spacing: 10) {
                 if let pane { SettingsSidebarTile(pane: pane) }

@@ -5,6 +5,7 @@ import SwiftUI
 // About pane: version/build, update check, links, licenses, content-free diagnostics.
 
 struct AboutSettingsPane: View {
+    @Bindable private var settings = AppSettings.shared
     @Environment(\.clippyTokens) private var tokens
     @State private var copied = false
 
@@ -54,6 +55,13 @@ struct AboutSettingsPane: View {
                     if copied { SettingsStatusLine(kind: .success, text: "Copied") }
                 }
                 SettingsNote("Diagnostics contain versions and setting switches only, never clip content or keys.")
+                Picker("Log level", selection: $settings.logLevel) {
+                    ForEach(ClippyLog.LogLevel.allCases) { Text($0.label).tag($0) }
+                }
+                .settingsRow("general.logLevel")
+                .help("Minimum severity written to Console.app and the rotating log file.")
+                .onChange(of: settings.logLevel) { _, level in ClippyLog.threshold = level }
+                SettingsNote("Info is the default. Lower levels capture more detail for diagnosis.")
             }
             SettingsPaneActionsSection()
         }

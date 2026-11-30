@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// Settings for previews (FEAT-09/14): preview column, link previews (opt-in) and the link cache.
-struct PreviewSettingsPane: View {
+/// Settings sections for previews (FEAT-09/14): preview column, link previews (opt-in) and the link cache.
+/// Hosted by the Appearance pane's Form.
+struct PreviewSettingsSections: View {
     @Environment(\.clippyTokens) private var tokens
     @State private var columnOn = PreviewColumnPreferences.isEnabled()
     @State private var linksOn = LinkPreviewPreferences.isEnabled
@@ -9,11 +10,11 @@ struct PreviewSettingsPane: View {
     @State private var denyText = LinkPreviewPreferences.denyHosts.joined(separator: ", ")
     @State private var cacheBytes = LinkPreviewService.shared.cacheBytes
 
-    /// Creates the pane.
+    /// Creates the sections.
     init() {}
 
     var body: some View {
-        Form {
+        Group {
             Section("Preview column") {
                 Toggle("Show preview column when the panel is wide", isOn: $columnOn)
                     .onChange(of: columnOn) { _, value in PreviewColumnPreferences.setEnabled(value) }
@@ -48,9 +49,7 @@ struct PreviewSettingsPane: View {
                     }
                 }
             }
-            SettingsPaneActionsSection()
         }
-        .formStyle(.grouped)
         .onDisappear {
             LinkPreviewPreferences.allowHosts = Self.hosts(allowText)
             LinkPreviewPreferences.denyHosts = Self.hosts(denyText)

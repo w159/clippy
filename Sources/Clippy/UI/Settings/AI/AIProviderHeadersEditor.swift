@@ -14,7 +14,6 @@ struct AIProviderHeadersEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Request headers").font(.headline)
             ForEach($draft.headers) { $header in
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {

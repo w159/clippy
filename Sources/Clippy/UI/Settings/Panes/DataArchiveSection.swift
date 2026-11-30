@@ -1,11 +1,13 @@
 import AppKit
 import SwiftUI
 
-/// ClippyArchive package export and import with a result summary.
+/// The single home for exports: ClippyArchive package export and import with a result summary,
+/// the JSON history export, and a shortcut to the database file.
 struct DataArchiveSection: View {
     @Binding var notice: PaneNotice?
     @State private var busy = false
     @State private var summary: String?
+    @State private var jsonResult: String?
 
     /// Creates the section.
     init(notice: Binding<PaneNotice?>) { self._notice = notice }
@@ -19,6 +21,15 @@ struct DataArchiveSection: View {
                 HStack {
                     if busy { ProgressView().controlSize(.small) }
                     Button("Import\u{2026}") { importArchive() }.disabled(busy)
+                }
+            }
+            SettingsRow(title: "Export history", detail: Text(jsonResult ?? "A readable JSON file of every clip with its categories.")) {
+                Button("Export as JSON\u{2026}") { if let result = SettingsFileExport.exportJSON() { jsonResult = result } }
+            }
+            .settingsRow("integrations.history")
+            SettingsRow(title: "Database", detail: Text("Everything is stored locally in a SQLite file you can inspect or back up.")) {
+                Button("Reveal in Finder") {
+                    NSWorkspace.shared.activateFileViewerSelecting([ClipDatabase.shared.databaseURL])
                 }
             }
         }

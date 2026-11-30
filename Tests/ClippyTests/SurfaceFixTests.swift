@@ -114,8 +114,8 @@ final class SurfaceFixTests: XCTestCase {
 
     // MARK: Search anchors (finding 12)
 
-    /// Every dotted catalog id must be declared by a `.settingsRow("id")` call or a
-    /// `SettingsAdvanced(anchors: [...])` list, or the search jump has nothing to scroll to.
+    /// Every dotted catalog id must be declared by a `.settingsRow("id")` call (or a `sizePicker(... id:)` call),
+    /// or the search jump has nothing to scroll to. The `anchors:` list pattern is kept for any future anchor group.
     func testEveryCatalogRowHasAnAnchor() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let sources = root.appendingPathComponent("Sources/Clippy")
