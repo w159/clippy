@@ -8,6 +8,7 @@
 - Smart collections: searching inside a smart collection no longer drops matches older than the newest 300 members.
 - A search no longer gets cancelled by every capture or OCR update while it runs; one rerun follows it, so results land during steady clipboard activity.
 - The search help text now says words match the title, app name and file name.
+- Settings > History: the history limit and the total clip limit now sit together in one Limits section that explains how they differ.
 - Settings reorganized: 14 panes instead of 17, grouped as Clippy, Clipboard, Intelligence, and Privacy & Extensions. No setting is hidden in a collapsed "Advanced" group any more, including the AI provider's headers, request body and generation options.
 - Settings: every option now lives in one place. Paste options and per-app paste behavior are in the new Paste pane, history limits, categories, smart collections and retention in the new History pane, text recognition in Capture, sensitive clip clearing in Privacy & Security, the MCP token next to the MCP server in Integrations, iCloud sync and every export in Backup & Data, the external editor in Editor, and the log level in About.
 - Settings reopens on the right pane after the update even if it was last left on a pane that was merged away.

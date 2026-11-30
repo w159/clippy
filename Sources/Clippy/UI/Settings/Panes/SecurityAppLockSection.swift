@@ -19,7 +19,7 @@ struct SecurityAppLockSection: View {
 
     var body: some View {
         Group {
-            PaneSection("App lock", footer: "When on, the panel asks for Touch ID or your password every time it opens and after the idle time below.") {
+            PaneSection("App lock", footer: "When on, the panel asks for Touch ID or your password every time it opens and after the idle time set above.") {
                 SettingsRow(title: "Require authentication", detail: lockForced ? Text("Set by your organization.") : nil, enabled: !lockForced) {
                     Toggle("Require authentication", isOn: $enabled).labelsHidden()
                         .onChange(of: enabled) { _, value in

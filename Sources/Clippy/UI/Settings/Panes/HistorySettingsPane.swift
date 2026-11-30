@@ -10,7 +10,6 @@ struct HistorySettingsPane: View {
     var body: some View {
         PaneScroll(title: "History", notice: $notice) {
             HistoryLimitSection()
-            DataStorageSection()
             CategoriesPinsSection()
             DataSmartCollectionsSection(notice: $notice)
             SecurityRetentionSection(notice: $notice)
@@ -18,32 +17,38 @@ struct HistorySettingsPane: View {
     }
 }
 
-/// History size and the multiple-category rule.
+/// The history limit and the total-clips limit, explained together.
 struct HistoryLimitSection: View {
     @Bindable private var settings = AppSettings.shared
 
     var body: some View {
-        Section("History") {
+        PaneSection("Limits", footer: Self.limitsNote) {
             LabeledContent("Keep at most") {
                 Stepper(value: $settings.maxHistoryItems, in: 50...10000, step: 50) {
-                    Text("\(settings.maxHistoryItems) items").monospacedDigit().frame(minWidth: 110, alignment: .trailing)
+                    Text("\(settings.maxHistoryItems) clips").monospacedDigit().frame(minWidth: 110, alignment: .trailing)
                 }
             }
             .settingsRow("general.maxHistory")
-            SettingsNote("Clips in categories never count against the cap and survive Clear Unpinned History.")
-            Toggle("Allow a clip in multiple categories", isOn: $settings.allowMultipleCategories)
-                .settingsRow("general.multiCategory")
-                .help("Off: filing a clip into a category removes it from any other category.")
+            DataStorageSection()
         }
     }
+
+    private static let limitsNote = "History keeps the newest clips up to the first limit. Clips in categories do not count "
+        + "toward it and survive Clear Unpinned History. The total limit covers every clip; when it is reached, the oldest "
+        + "uncategorized clips are removed. Clippy warns at \(Int(StorageCeiling.warningFraction * 100))% so you can raise "
+        + "the limit or clean up first."
 }
 
 /// The clippy.toml archive of categories and pinned clips.
 struct CategoriesPinsSection: View {
+    @Bindable private var settings = AppSettings.shared
     @State private var archiveResult: String?
 
     var body: some View {
         Section("Categories and pins") {
+            Toggle("Allow a clip in multiple categories", isOn: $settings.allowMultipleCategories)
+                .settingsRow("general.multiCategory")
+                .help("Off: filing a clip into a category removes it from any other category.")
             LabeledContent("Pinned archive") {
                 HStack {
                     Button("Export\u{2026}") { if let result = SettingsFileExport.exportTOML() { archiveResult = result } }
