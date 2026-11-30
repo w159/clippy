@@ -11,9 +11,9 @@ private final class ScriptedRunner: OpCommandRunner {
     }
     private let state = Mutex(State())
     /// Main-actor bound so test closures can use the test case's helpers.
-    let handler: @MainActor ([String]) async -> Subprocess.Output
+    let handler: @MainActor @Sendable ([String]) async -> Subprocess.Output
 
-    init(_ handler: @escaping @MainActor ([String]) async -> Subprocess.Output) { self.handler = handler }
+    init(_ handler: @escaping @MainActor @Sendable ([String]) async -> Subprocess.Output) { self.handler = handler }
 
     var installed: Bool {
         get { state.withLock { $0.installed } }
