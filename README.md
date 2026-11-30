@@ -119,7 +119,7 @@ The original stack rationale lives in [`docs/clipboard-manager-stack-decision.md
 <details>
 <summary><strong>Build and run from source</strong></summary>
 
-Requires macOS 26+ and Swift 6.2 (Xcode 26 or current Command Line Tools).
+Requires macOS 26+ and Swift 6.4 (Xcode 27 or current Command Line Tools).
 
 Build the app bundle and open it:
 

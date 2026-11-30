@@ -6,7 +6,7 @@ name: CI
 # Line Tools: SwiftUI's @State and Foundation Models' @Generable are external
 # macros whose plugins ship with Xcode, so `swift build` fails locally with
 # "plugin for module 'SwiftUIMacros' not found". The release workflow already
-# runs `swift test` on macos-26, but only while cutting a release - which is too
+# runs `swift test` on xcode-27, but only while cutting a release - which is too
 # late to find out. This runs the same checks on every push.
 
 on:
@@ -23,7 +23,7 @@ concurrency:
 jobs:
     swift:
         name: Swift build and tests
-        runs-on: macos-26
+        runs-on: xcode-27
         steps:
             - uses: actions/checkout@v6.0.3
 
@@ -64,7 +64,7 @@ jobs:
 
     app:
         name: App bundle, UI harness and screenshots
-        runs-on: macos-26
+        runs-on: xcode-27
         steps:
             - uses: actions/checkout@v6.0.3
 
@@ -191,6 +191,7 @@ jobs:
         needs: app
         if: ${{ !cancelled() }}
         continue-on-error: true
+        # Stays on macos-26: it builds old tags (v2.4.0, 2.2.0) that may not compile with Swift 6.4.
         runs-on: macos-26
         steps:
             - uses: actions/checkout@v6.0.3
@@ -293,7 +294,7 @@ jobs:
 
     mcp:
         name: MCP server
-        runs-on: macos-26
+        runs-on: xcode-27
         steps:
             - uses: actions/checkout@v6.0.3
 

@@ -1,12 +1,12 @@
-// swift-tools-version: 6.3
+// swift-tools-version: 6.4
 import PackageDescription
 
 let package = Package(
     name: "Clippy",
     platforms: [.macOS(.v26)],
     dependencies: [
-        .package(url: "https://github.com/groue/GRDB.swift.git", from: "7.0.0"),
-        .package(url: "https://github.com/sparkle-project/Sparkle.git", from: "2.9.3"),
+        .package(url: "https://github.com/groue/GRDB.swift.git", from: "7.12.1"),
+        .package(url: "https://github.com/sparkle-project/Sparkle.git", from: "2.10.1"),
         .package(url: "https://github.com/LebJe/TOMLKit.git", from: "0.6.0"),
         .package(url: "https://github.com/gonzalezreal/swift-markdown-ui.git", from: "2.4.0"),
     ],
