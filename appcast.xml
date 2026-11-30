@@ -3,15 +3,15 @@
     <channel>
         <title>Clippy</title>
         <item>
-            <title>Version 2.4.1</title>
-            <pubDate>Thu, 05 Nov 2026 18:53:48 +0000</pubDate>
-            <sparkle:version>2.4.1</sparkle:version>
-            <sparkle:shortVersionString>2.4.1</sparkle:shortVersionString>
+            <title>Version 2.4.2</title>
+            <pubDate>Mon, 30 Nov 2026 19:24:33 +0000</pubDate>
+            <sparkle:version>2.4.2</sparkle:version>
+            <sparkle:shortVersionString>2.4.2</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <link>https://github.com/w159/clippy/releases/tag/v2.4.1</link>
+            <link>https://github.com/w159/clippy/releases/tag/v2.4.2</link>
             <enclosure
-                url="https://github.com/w159/clippy/releases/download/v2.4.1/Clippy-2.4.1.zip"
-                sparkle:edSignature="wY00vlFGt/lr8JtuHjEIGMFcOHbv3CzJSUVEMNYgtE0o+Su80DklmI23UEbc68eZJ51Dxpu3iGfCxdsVOtKUDg==" length="13458680"
+                url="https://github.com/w159/clippy/releases/download/v2.4.2/Clippy-2.4.2.zip"
+                sparkle:edSignature="VzL0TkohyxMxowGXht3Jg2G236VhmFOvtGodCl05TDffzQ7RLduPaTC9iG6aXxtAu+wXjuh55t3zyPWvuw0JCg==" length="13357194"
                 type="application/octet-stream" />
         </item>
     </channel>
