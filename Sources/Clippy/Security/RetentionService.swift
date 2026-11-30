@@ -1,5 +1,4 @@
 import Foundation
-import Synchronization
 
 /// Applies retention rules (FEAT-10): per-kind and per-app TTLs, "forget after
 /// N days", and auto-expiry of sensitive clips. Runs at launch and hourly.
@@ -28,8 +27,8 @@ final class RetentionService: Sendable {
     private let audit: AuditLog
     private let now: @Sendable () -> Date
     private let sensitive: @Sendable (Clip) -> Bool
-    /// Only touched from the main actor (`start`/`stop`); the mutex makes that visible to the compiler.
-    private let timer = Mutex<Timer?>(nil)
+    /// Only touched from the main actor (`start`/`stop`).
+    @MainActor private var timer: Timer?
 
     init(database: ClipDatabase,
          preferences: RetentionPreferences = RetentionPreferences(),
@@ -103,20 +102,17 @@ final class RetentionService: Sendable {
     /// Runs once now and then hourly. Idempotent.
     @MainActor
     func start() {
-        guard !timer.withLock({ $0 != nil }) else { return }
+        guard timer == nil else { return }
         runInBackground()
-        let scheduled = Timer.scheduledTimer(withTimeInterval: 3_600, repeats: true) { [weak self] _ in
+        timer = Timer.scheduledTimer(withTimeInterval: 3_600, repeats: true) { [weak self] _ in
             self?.runInBackground()
         }
-        timer.withLock { $0 = scheduled }
     }
 
     @MainActor
     func stop() {
-        timer.withLock {
-            $0?.invalidate()
-            $0 = nil
-        }
+        timer?.invalidate()
+        timer = nil
     }
 
     private func runInBackground() {
