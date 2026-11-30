@@ -110,6 +110,11 @@ final class ClipStore {
     @ObservationIgnored private var searchTask: Task<Void, Never>?
     /// The one pending pulse-driven refilter (see `refilterAfterPulse`).
     @ObservationIgnored private var pulseRefilter: Task<Void, Never>?
+    /// True from the moment a search is launched until it publishes or is invalidated.
+    @ObservationIgnored private var searchInFlight = false
+    /// A pulse arrived while the search for the current query was still running; run
+    /// it once more when that one publishes instead of cancelling it.
+    @ObservationIgnored private var searchRerunWanted = false
     /// Minimum spacing between pulse-driven searches while a query is active.
     @ObservationIgnored var pulseRefilterDelay: TimeInterval = 0.4
     /// Monotonic generation for the async FTS search. Incremented on every
@@ -448,7 +453,12 @@ final class ClipStore {
             try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
             guard !Task.isCancelled, let self else { return }
             self.pulseRefilter = nil
-            self.refilter()
+            // A search for this very query is still running: let it finish and
+            // publish (under steady capture/OCR churn a search slower than the
+            // pulse window would otherwise be cancelled every time and never land),
+            // then run once more over the newer window. A query change still
+            // cancels at once (`invalidateSearch`).
+            if self.searchInFlight { self.searchRerunWanted = true } else { self.refilter() }
         }
     }
 
@@ -458,6 +468,8 @@ final class ClipStore {
         refilterToken &+= 1
         searchTask?.cancel()
         searchTask = nil
+        searchInFlight = false
+        searchRerunWanted = false
         semanticTask?.cancel()
         semanticTask = nil
     }
@@ -479,6 +491,7 @@ final class ClipStore {
         let run = searchRunner
         // A cancellable task keyed by the generation: cancelled before the read
         // starts or before publishing, it does nothing.
+        searchInFlight = true
         searchTask = Task.detached(priority: .userInitiated) { [weak self] in
             guard !Task.isCancelled else { return }
             let outcome: Result<[Clip], Error>
@@ -504,6 +517,11 @@ final class ClipStore {
                     self.fusedQuery = nil
                     self.publishResults([], matches: [:])
                     self.completedQuery = trimmed
+                }
+                self.searchInFlight = false
+                if self.searchRerunWanted {
+                    self.searchRerunWanted = false
+                    self.refilter()
                 }
             }
         }
@@ -534,9 +552,9 @@ extension Clip {
     /// pane (the database search runs against the whole history). Understands
     /// the same grammar as ClipDatabase.search except `in:` (the pane already
     /// scopes the category), and matches free text the same way: anywhere in
-    /// the text, title or OCR text, case- and diacritic-insensitive. The source
-    /// app name is not free text in either place (`app:` filters it), so a
-    /// result never appears without a visible match.
+    /// the text, title, OCR text, source app name or bundle id, or file path,
+    /// case- and diacritic-insensitive. `app:` still restricts to an app, and a
+    /// plain `#word` is text-or-app.
     func matchesLocally(query: String) -> Bool {
         matchesLocally(ClipQueryParser.parse(query))
     }
@@ -548,12 +566,17 @@ extension Clip {
         if parsed.excludedKinds.contains(where: { $0.matches(self) }) { return false }
         let name = sourceAppName?.lowercased() ?? ""
         let bundle = sourceAppBundleID?.lowercased() ?? ""
-        if !parsed.sourceApps.isEmpty,
-            !parsed.sourceApps.contains(where: { name.contains($0) || bundle.contains($0) })
-        {
-            return false
+        let haystacks = freeTextHaystacks
+        func has(_ needle: String) -> Bool { haystacks.contains { SearchHighlight.contains($0, needle) } }
+        func isApp(_ app: String) -> Bool { name.contains(app) || bundle.contains(app) }
+        if !parsed.sourceApps.isEmpty {
+            let exact = parsed.exactSourceApps
+            let matched = exact.contains(where: isApp)
+                || parsed.hashTerms.contains(where: { has("#" + $0) || isApp($0) })
+            if !matched { return false }
         }
-        if parsed.excludedApps.contains(where: { name.contains($0) || bundle.contains($0) }) { return false }
+        if parsed.exactExcludedApps.contains(where: isApp) { return false }
+        if parsed.excludedHashTerms.contains(where: { has("#" + $0) || isApp($0) }) { return false }
         if let since = parsed.since, createdAt < since { return false }
         if let until = parsed.until, createdAt >= until { return false }
         if !parsed.sizeConstraints.isEmpty {
@@ -561,8 +584,6 @@ extension Clip {
             if !parsed.sizeConstraints.allSatisfy({ $0.matches(size) }) { return false }
         }
 
-        let haystacks = [contentText, userTitle ?? "", ocrText ?? ""]
-        func has(_ needle: String) -> Bool { haystacks.contains { SearchHighlight.contains($0, needle) } }
         if parsed.excludedTerms.contains(where: has) || parsed.excludedPhrases.contains(where: has) { return false }
         return parsed.highlightTerms.allSatisfy(has)
     }
