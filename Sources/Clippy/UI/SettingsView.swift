@@ -7,7 +7,7 @@ struct SettingsView: View {
     private let settings = AppSettings.shared
     @State private var model: SettingsShellModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var hostWindow: NSWindow?
+    @State private var windowRef = HostWindowRef()
     @State private var highlightedHit = 0
     @State private var searchFocusToken = 0
 
@@ -27,7 +27,7 @@ struct SettingsView: View {
         .environment(\.settingsFlashRow, model.flashRow)
         .background(WindowAppearanceApplier(appearance: Theme.nsAppearance(settings)))
         .background(SettingsWindowFrameSaver(name: "ClippySettingsWindow.v3"))
-        .background(SettingsWindowReader { hostWindow = $0 })
+        .background(SettingsWindowReader(ref: windowRef))
         .background(PaneShortcutButtons { paneSelection.wrappedValue = $0 })
         // Inside the sidebar search field, Esc is handled by the field's delegate, which clears the
         // query and then closes the window; `.onExitCommand` covers Esc from other focused controls.
@@ -117,7 +117,7 @@ struct SettingsView: View {
     }
 
     private func closeOrClearSearch() {
-        if model.query.isEmpty { hostWindow?.close() } else { model.query = "" }
+        if model.query.isEmpty { windowRef.window?.close() } else { model.query = "" }
     }
 
     /// Puts keyboard focus on the search field once the window is up, so arrows move panes at once.
@@ -217,7 +217,7 @@ struct SettingsView: View {
     @MainActor
     private func clearInitialTextFocus() async {
         try? await Task.sleep(for: .milliseconds(60))
-        guard model.query.isEmpty, let window = hostWindow ?? NSApp.keyWindow else { return }
+        guard model.query.isEmpty, let window = windowRef.window ?? NSApp.keyWindow else { return }
         // Swapping panes can leave the window itself as first responder when the focused view goes away.
         guard window.firstResponder is NSText || window.firstResponder === window else { return }
         if let editor = window.firstResponder as? NSTextView,
@@ -270,14 +270,34 @@ private struct PaneShortcutButtons: View {
     }
 }
 
-/// Hands the hosting window to `onWindow` (used to close it on Esc).
+/// Holds the hosting window outside SwiftUI state: a plain (not observed) class, so writing it
+/// never invalidates the view.
+@MainActor
+private final class HostWindowRef {
+    weak var window: NSWindow?
+}
+
+/// Records the hosting window in `ref` (used to close it on Esc) when the view joins or leaves a window.
 private struct SettingsWindowReader: NSViewRepresentable {
-    let onWindow: (NSWindow?) -> Void
+    let ref: HostWindowRef
 
-    func makeNSView(context: Context) -> NSView { NSView() }
+    final class ReaderView: NSView {
+        var ref: HostWindowRef?
 
-    func updateNSView(_ view: NSView, context: Context) {
-        Task { @MainActor in onWindow(view.window) }
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            ref?.window = window
+        }
+    }
+
+    func makeNSView(context: Context) -> ReaderView {
+        let view = ReaderView()
+        view.ref = ref
+        return view
+    }
+
+    func updateNSView(_ view: ReaderView, context: Context) {
+        view.ref = ref
     }
 }
 

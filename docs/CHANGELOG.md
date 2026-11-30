@@ -5,7 +5,7 @@
 - Fixed all compiler warnings on Xcode 27 and removed two unsynchronized globals.
 - Clip context menu: reduced to three groups (frequent actions, a "More" submenu, Delete). AI, transform, translate, find similar, quick look and paste stack items moved into "More"; every action is still available.
 - Footer key hints and the "selected" count badge no longer use Liquid Glass; the floating batch action bar keeps glass and now honors Reduce Transparency and Increase Contrast.
-
+- Settings window no longer writes view state during a view update (removes the SwiftUI runtime warning seen on macOS 27).
 - The window refresh query no longer sorts its id list on macOS 27.
 - Alerts and confirmations: the Snippets and AI Actions alerts now have titles that say what happened (for example "Couldn't Import Actions"), the Settings import preview confirms with "Import" instead of "Apply", and clearing an AI provider API key asks first with a "Delete Key" button.
 - Buttons and menu items now use the same title-style capitalization everywhere (for example "Rotate Token", "Save as New Clip", "Copy Diagnostics"), as Apple's guidelines ask.
