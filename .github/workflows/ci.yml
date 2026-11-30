@@ -101,30 +101,6 @@ jobs:
                   if [ ! -s "$RUNNER_TEMP/screenshots/measurements.txt" ]; then echo "::warning::measurements.txt was not written"; fi
                   { echo '### Measurements (points)'; echo '```'; cat "$RUNNER_TEMP/measure-log.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY" || true
 
-            # TEMPORARY, removed before merge: prints the light Settings screenshots of this
-            # commit and of v2.4.2 into the log, so they can be compared where artifacts cannot be downloaded.
-            - name: Print Settings screenshots
-              if: always()
-              env:
-                  CLIPPY_UI_HARNESS: "1"
-              run: |
-                  dump() {
-                      for f in "$1"/10-settings-*-light.png; do
-                          [ -f "$f" ] || continue
-                          n=$(basename "$f" .png)
-                          sips -Z 1000 -s format jpeg -s formatOptions 70 "$f" --out "$RUNNER_TEMP/$2-$n.jpg" >/dev/null
-                          echo "IMGBEGIN $2 $n"
-                          base64 -i "$RUNNER_TEMP/$2-$n.jpg" -b 0
-                          echo
-                          echo "IMGEND"
-                      done
-                  }
-                  dump "$RUNNER_TEMP/screenshots" after
-                  git fetch -q --depth 1 origin tag v2.4.2
-                  git worktree add -q "$RUNNER_TEMP/before" v2.4.2
-                  (cd "$RUNNER_TEMP/before" && CLIPPY_SCREENSHOT_DIR="$RUNNER_TEMP/before-shots" swift test --filter 'PanelHarnessTests/testSettingsPaneScreenshots' 2>&1 | tail -3)
-                  dump "$RUNNER_TEMP/before-shots" before
-
             - name: Build Clippy.app
               run: scripts/make-app.sh 0.0.0-ci
 
