@@ -11,14 +11,18 @@ struct DataStorageSection: View {
 
     var body: some View {
         Group {
-            SettingsRow(title: "Total clips, including categories", detail: Text("\(ceiling.formatted()) clips")) {
-                Stepper("Total clips, including categories", value: $ceiling, in: StorageCeiling.minimum...1_000_000, step: 500)
-                    .labelsHidden()
-                    .onChange(of: ceiling) { _, value in StorageCeiling.current = value; reloadUsage() }
+            LabeledContent("Total clips, including categories") {
+                Stepper(value: $ceiling, in: StorageCeiling.minimum...1_000_000, step: 500) {
+                    Text("\(ceiling.formatted()) clips").monospacedDigit().frame(minWidth: 110, alignment: .trailing)
+                }
+                .onChange(of: ceiling) { _, value in StorageCeiling.current = value; reloadUsage() }
             }
-            SettingsRow(title: "In use", detail: Text(usageDetail)) {
-                if usage?.isNearCeiling == true {
-                    Label("Near limit", systemImage: "exclamationmark.triangle.fill").foregroundStyle(tokens.warning)
+            LabeledContent("In use") {
+                HStack(spacing: 6) {
+                    if usage?.isNearCeiling == true {
+                        Label("Near limit", systemImage: "exclamationmark.triangle.fill").foregroundStyle(tokens.warning)
+                    }
+                    Text(usageDetail).monospacedDigit()
                 }
             }
         }

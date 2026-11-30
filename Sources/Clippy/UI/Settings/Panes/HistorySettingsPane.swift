@@ -25,7 +25,7 @@ struct HistoryLimitSection: View {
         PaneSection("Limits", footer: Self.limitsNote) {
             LabeledContent("Keep at most") {
                 Stepper(value: $settings.maxHistoryItems, in: 50...10000, step: 50) {
-                    Text("\(settings.maxHistoryItems) clips").monospacedDigit().frame(minWidth: 110, alignment: .trailing)
+                    Text("\(settings.maxHistoryItems.formatted()) clips").monospacedDigit().frame(minWidth: 110, alignment: .trailing)
                 }
             }
             .settingsRow("general.maxHistory")
