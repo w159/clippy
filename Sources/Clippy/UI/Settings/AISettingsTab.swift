@@ -36,7 +36,7 @@ struct AISettingsTab: View {
                 SettingsNote("The only action applied automatically. Titles can be edited or cleared anytime.")
             }
             PaneSection("AI actions") {
-                Button("Manage AI actions…") { showActions = true }
+                Button("Manage AI Actions…") { showActions = true }
                     .settingsRow("ai.actions").disabled(!settings.aiEnabled)
                 SettingsNote("Reusable prompts that appear on a clip's menu. Add, edit, reorder or import them.")
             }

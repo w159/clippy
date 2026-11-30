@@ -1,4 +1,5 @@
 import PDFKit
+import Synchronization
 import XCTest
 
 @testable import Clippy
@@ -98,11 +99,11 @@ final class PasteServiceTests: CaptureTestCase {
 
     func testActivationWaiterCompletesOnNotificationAndOnTimeout() {
         let center = NotificationCenter()
-        var ready = false
+        let ready = Mutex(false)
         let activated = expectation(description: "activated")
         var result: Bool?
-        ActivationWaiter.wait(until: { ready }, timeout: 5, center: center) { result = $0; activated.fulfill() }
-        ready = true
+        ActivationWaiter.wait(until: { ready.withLock { $0 } }, timeout: 5, center: center) { result = $0; activated.fulfill() }
+        ready.withLock { $0 = true }
         center.post(name: NSWorkspace.didActivateApplicationNotification, object: nil)
         wait(for: [activated], timeout: 2)
         XCTAssertEqual(result, true)

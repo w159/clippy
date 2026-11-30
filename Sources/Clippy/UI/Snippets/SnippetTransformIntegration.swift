@@ -25,19 +25,21 @@ enum SnippetTransformIntegration {
         ]
     }
 
-    /// Context-menu items: a "Transform" submenu of common transforms plus "Transform…" and "Save as snippet".
+    /// Context-menu items: a "Transform" section of common transforms plus "Transform…" and "Save as Snippet".
     @MainActor @ViewBuilder
     static func menuItems(for clip: Clip, openPicker: @escaping (Clip) -> Void, quick: @escaping (Clip, String) -> Void,
                           saveAsSnippet: @escaping (Clip) -> Void) -> some View {
         if clip.contentKind == .text, !clip.contentText.isEmpty {
-            Menu("Transform") {
+            // A Section, not a nested Menu: this renders inside the context menu's
+            // "More" submenu, and HIG keeps submenus to one level.
+            Section("Transform") {
                 ForEach(["case.upper", "case.lower", "case.title", "cleanup.trim", "json.pretty", "lines.sort.asc", "lines.dedupe"], id: \.self) { id in
                     if let item = TransformRegistry.transform(id: id) { Button(item.title) { quick(clip, id) } }
                 }
                 Divider()
                 Button("More…") { openPicker(clip) }
             }
-            if !SensitiveContent.isSensitive(clip: clip) { Button("Save as snippet") { saveAsSnippet(clip) } }
+            if !SensitiveContent.isSensitive(clip: clip) { Button("Save as Snippet") { saveAsSnippet(clip) } }
         }
     }
 }

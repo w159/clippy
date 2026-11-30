@@ -1,3 +1,4 @@
+import Synchronization
 import XCTest
 @testable import Clippy
 
@@ -10,16 +11,31 @@ final class ScriptedAgentProvider: AIAgentProvider {
         case text(String)
         case calls([AIToolCall])
     }
-    var steps: [Step]
-    private var index = 0
-    private(set) var callCount = 0
+    private struct State {
+        var steps: [Step]
+        var index = 0
+        var callCount = 0
+    }
+    private let state: Mutex<State>
 
-    init(steps: [Step]) { self.steps = steps }
+    var steps: [Step] {
+        get { state.withLock { $0.steps } }
+        set { state.withLock { $0.steps = newValue } }
+    }
+    var callCount: Int { state.withLock { $0.callCount } }
+
+    init(steps: [Step]) { state = Mutex(State(steps: steps)) }
+
+    /// The step for this call (nil once the script is exhausted); counts the call.
+    private func advance() -> Step? {
+        state.withLock { current in
+            defer { current.index += 1; current.callCount += 1 }
+            return current.index < current.steps.count ? current.steps[current.index] : nil
+        }
+    }
 
     func complete(_ messages: [AIMessage], options: AICompletionOptions) async throws -> String {
-        defer { index += 1; callCount += 1 }
-        guard index < steps.count else { return "done" }
-        if case .text(let t) = steps[index] { return t }
+        if case .text(let t)? = advance() { return t }
         return "done"
     }
 
@@ -28,11 +44,10 @@ final class ScriptedAgentProvider: AIAgentProvider {
         tools: [AITool],
         options: AICompletionOptions
     ) async throws -> AIAgentTurn {
-        defer { index += 1; callCount += 1 }
-        guard index < steps.count else { return .text("done") }
-        switch steps[index] {
-        case .text(let t):  return .text(t)
-        case .calls(let c): return .toolCalls(c)
+        switch advance() {
+        case nil:           return .text("done")
+        case .text(let t)?:  return .text(t)
+        case .calls(let c)?: return .toolCalls(c)
         }
     }
 
@@ -42,22 +57,16 @@ final class ScriptedAgentProvider: AIAgentProvider {
         options: AICompletionOptions
     ) -> AsyncThrowingStream<AIStreamEvent, Error> {
         AsyncThrowingStream { continuation in
+            let step = advance()
             Task {
-                defer {
-                    index += 1
-                    callCount += 1
-                    continuation.finish()
-                }
+                defer { continuation.finish() }
 
-                guard index < steps.count else {
-                    continuation.yield(.done)
-                    return
-                }
-
-                switch steps[index] {
-                case .text(let t):
+                switch step {
+                case nil:
+                    break
+                case .text(let t)?:
                     if !t.isEmpty { continuation.yield(.textDelta(t)) }
-                case .calls(let c):
+                case .calls(let c)?:
                     continuation.yield(.toolCalls(c))
                 }
 
@@ -532,19 +541,26 @@ final class AIAgentLoopTests: XCTestCase {
     // 5. Tool result is fed back to the model in subsequent messages.
     func testToolResultAppearsinNextMessages() async throws {
         final class CapturingProvider: AIAgentProvider {
-            var messages: [[AIMessage]] = []
-            var step = 0
+            private struct State {
+                var messages: [[AIMessage]] = []
+                var step = 0
+            }
+            private let state = Mutex(State())
+            var messages: [[AIMessage]] { state.withLock { $0.messages } }
             let toolCall = AIToolCall(id: "tc1", toolName: "spy", arguments: [:])
 
             func complete(_ m: [AIMessage], options: AICompletionOptions) async throws -> String {
-                messages.append(m); return "done"
+                state.withLock { $0.messages.append(m) }; return "done"
             }
             func completeWithTools(
                 _ m: [AIMessage], tools: [AITool], options: AICompletionOptions
             ) async throws -> AIAgentTurn {
-                messages.append(m)
-                defer { step += 1 }
-                return step == 0 ? .toolCalls([toolCall]) : .text("answer")
+                let currentStep = state.withLock { current -> Int in
+                    current.messages.append(m)
+                    defer { current.step += 1 }
+                    return current.step
+                }
+                return currentStep == 0 ? .toolCalls([toolCall]) : .text("answer")
             }
 
             func streamWithTools(
@@ -552,9 +568,11 @@ final class AIAgentLoopTests: XCTestCase {
                 tools: [AITool],
                 options: AICompletionOptions
             ) -> AsyncThrowingStream<AIStreamEvent, Error> {
-                messages.append(m)
-                let currentStep = step
-                step += 1
+                let currentStep = state.withLock { current -> Int in
+                    current.messages.append(m)
+                    defer { current.step += 1 }
+                    return current.step
+                }
 
                 return AsyncThrowingStream { continuation in
                     if currentStep == 0 {

@@ -37,7 +37,7 @@ extension IntegrationsSettingsTab {
                 await Task.detached { try? McpTokenProvider.shared.token() }.value
             }
             .settingsRow("integrations.mcpToken")
-            Button("Rotate token\u{2026}") { showRotateConfirmation = true }
+            Button("Rotate Token\u{2026}") { showRotateConfirmation = true }
             SettingsNote(tokenNote ?? "Stored in the Keychain and written into installed client configs. Rotating restarts the server " +
                 "and re-syncs installed clients; the old token stops working immediately.")
             HStack(spacing: 8) {

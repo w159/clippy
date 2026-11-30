@@ -1,6 +1,28 @@
 # Changelog
 
-## Unreleased
+## v2.4.2 - 2026-11-30 - Search fixes, speed and Apple guidelines
+
+- Fixed all compiler warnings on Xcode 27 and removed two unsynchronized globals.
+- Clip context menu: reduced to three groups (frequent actions, a "More" submenu, Delete). AI, transform, translate, find similar, quick look and paste stack items moved into "More"; every action is still available.
+- Footer key hints and the "selected" count badge no longer use Liquid Glass; the floating batch action bar keeps glass and now honors Reduce Transparency and Increase Contrast.
+- Settings window no longer writes view state during a view update (removes the SwiftUI runtime warning seen on macOS 27).
+- The window refresh query no longer sorts its id list on macOS 27.
+- Alerts and confirmations: the Snippets and AI Actions alerts now have titles that say what happened (for example "Couldn't Import Actions"), the Settings import preview confirms with "Import" instead of "Apply", and clearing an AI provider API key asks first with a "Delete Key" button.
+- Buttons and menu items now use the same title-style capitalization everywhere (for example "Rotate Token", "Save as New Clip", "Copy Diagnostics"), as Apple's guidelines ask.
+- Settings window: the minimize and zoom buttons are dimmed, the title follows the visible pane, and Settings reopens on the pane you last viewed.
+- Welcome walkthrough: Back no longer uses Command-Left Arrow, which macOS reserves for keyboard layout.
+- Global hotkey recorder now also refuses Command-Comma, Command-Period, Option-Command-H, Option-Command-D, Control-Command-F and Shift-Command-Q.
+- Menus: Find and Find and Replace use the ellipsis character, and there is now a standard Window menu (Minimize, Zoom, Bring All to Front).
+- Clippy builds with Swift 6.3 or later; CI and releases now use Xcode 27 and Swift 6.4, and GRDB and Sparkle are updated to 7.12.1 and 2.10.1.
+- Faster arrow keys in long lists: row menus are built only when they can open, content keys and the external editor lookup are computed faster, and rows that did not change are no longer redrawn on each press.
+- Search fixes: a row no longer drops its hover buttons (Paste, Pin, Delete) when the list changes width, for example when search results make the scroll bar appear, so they stay clickable.
+- Search results now stay in relevance order, with no date headers while a query is active, so the first row, the keyboard cursor and Return all agree on the best match.
+- Searching inside a category pane now finds the same clips as searching History (text, title and recognized image text), scoped to that category.
+- A clip id repeated in a capture or search window no longer crashes the app.
+- Faster Up and Down Arrow in a long list: the kind of each row (text, code, JSON, and so on) is now remembered instead of being worked out again for every row on every keypress.
+- Up and Down Arrow no longer regroup the list, rebuild category colors for every row, or reload the preview on each press: the date sections and card details are kept until the clips change, and the preview column reads images and link details off the main thread and reuses its work for the same clip.
+- Less lag while searching: new captures and text recognition writes re-run an active search at most about twice a second instead of on every write, and a newly captured match still appears.
+- Less lag in the panel: the list of visible clips is computed once per change instead of on every read during a redraw, and relative times ("2m ago") are no longer rebuilt for every row on every redraw. New PERFMEASURE test lines report search latency, keystroke latency, list filtering, pulse refilters, panel open, scroll and idle cost.
 
 ## v2.4.1 - 2026-11-05 - Native Mac density
 

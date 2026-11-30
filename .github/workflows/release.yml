@@ -33,7 +33,7 @@ env:
 
 jobs:
     release:
-        runs-on: macos-26
+        runs-on: xcode-27
         steps:
             - name: Derive VERSION
               # For a tag push, strip the leading "v" from the ref name.

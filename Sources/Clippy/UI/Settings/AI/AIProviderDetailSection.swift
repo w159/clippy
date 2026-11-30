@@ -13,6 +13,7 @@ struct AIProviderDetailSection: View {
     }
     @State private var keyStatus: AIProviderManagerModel.KeyStatus = .missing
     @State private var keyError = false
+    @State private var confirmDeleteKey = false
     private let gate = AIProviderSettingsLogic.ForcedGate()
 
     private var isActive: Bool { model.store.presentationInstance()?.id == draft.id }
@@ -57,7 +58,7 @@ struct AIProviderDetailSection: View {
                 SettingsNote(AIProviderSettingsLogic.effectiveURLText(descriptor: descriptor, instance: effectiveDraft)).padding(.vertical, 6)
             }
             if let url = URL(string: descriptor.docsURL), !descriptor.docsURL.isEmpty {
-                Button("Open provider docs") { openURL(url) }.buttonStyle(.plain).foregroundStyle(tokens.accentText).padding(.vertical, 6)
+                Button("Open Provider Docs") { openURL(url) }.buttonStyle(.plain).foregroundStyle(tokens.accentText).padding(.vertical, 6)
             }
             if let notes = descriptor.userFacingNotes { SettingsNote(notes).padding(.vertical, 8) }
         }
@@ -90,7 +91,7 @@ struct AIProviderDetailSection: View {
             AIInsetField(title: "Model", text: fieldBinding(.model, \.model), prompt: descriptor.defaultModel ?? "Model id")
                 .disabled(locked(.model))
                 .settingsRow("ai.model")
-            Button("Choose model\u{2026}") {
+            Button("Choose Model\u{2026}") {
                 ModelBrowserWindowController.shared.present(providerID: draft.id, currentModel: draft.model) { picked in
                     draft.model = picked
                 }
@@ -106,11 +107,8 @@ struct AIProviderDetailSection: View {
             SettingsSecretField(typeLabel: "API key", prompt: placeholder, text: keyBinding)
                 .settingsRow("ai.key")
             HStack(spacing: 8) {
-                Button("Save key") { saveKey() }.disabled(keyDraft.isEmpty)
-                Button("Clear") {
-                    if model.saveKey("", for: draft.id) { model.keyDrafts[draft.id] = nil }
-                    refreshKey()
-                }
+                Button("Save Key") { saveKey() }.disabled(keyDraft.isEmpty)
+                Button("Clear") { confirmDeleteKey = true }
                 keyLine
             }
             if descriptor.apiKeyOptional || !descriptor.requiresAPIKey {
@@ -118,6 +116,12 @@ struct AIProviderDetailSection: View {
             }
         }
         .padding(.vertical, 8)
+        .confirmationDialog("Delete the stored API key?", isPresented: $confirmDeleteKey, titleVisibility: .visible) {
+            Button("Delete Key", role: .destructive) {
+                if model.saveKey("", for: draft.id) { model.keyDrafts[draft.id] = nil }
+                refreshKey()
+            }
+        } message: { Text("This removes the key from your Keychain. You can paste it again later.") }
     }
 
     private var placeholder: String { keyStatus == .stored ? "Stored. Paste to replace" : "Paste, then Save" }

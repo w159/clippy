@@ -200,7 +200,7 @@ extension ScriptsView {
                 Button("Stop") { center.cancelBatch() }.buttonStyle(.glass).tint(nil).controlSize(.small)
             } else {
                 Text("\(selection.count) selected").font(.caption).foregroundStyle(.secondary)
-                Button("Select all") { batchSelection.selectAll(filteredScripts.map(\.id)) }
+                Button("Select All") { batchSelection.selectAll(filteredScripts.map(\.id)) }
                     .buttonStyle(.glass).tint(nil).controlSize(.small)
                 Button("Clear") { batchSelection.clear() }
                     .buttonStyle(.glass).tint(nil).controlSize(.small)

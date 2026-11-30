@@ -80,7 +80,7 @@ struct SnippetsView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: { Text("This can't be undone.") }
-        .alert("Snippets", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
+        .alert("Couldn't Complete Snippet Action", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
             Button("OK") { errorMessage = nil }
         } message: { Text(errorMessage ?? "") }
     }
@@ -131,8 +131,8 @@ struct SnippetsView: View {
             }.buttonStyle(.glass).tint(nil).accessibilityLabel("Delete").help("Delete snippet").disabled(selection == nil)
             Spacer()
             Menu {
-                Button("Import snippets\u{2026}", action: importJSON)
-                Button("Export snippets\u{2026}", action: exportJSON)
+                Button("Import Snippets\u{2026}", action: importJSON)
+                Button("Export Snippets\u{2026}", action: exportJSON)
             } label: { ChromeMenuLabel(systemImage: "square.and.arrow.up.on.square") }
                 .chromeMenuStyle()
                 .fixedSize()
@@ -233,7 +233,7 @@ struct SnippetEditor: View {
                 HStack {
                     Text("Body")
                     Spacer()
-                    Menu("Insert placeholder") {
+                    Menu("Insert Placeholder") {
                         ForEach(Self.placeholders, id: \.1) { item in Button(item.0) { snippet.body += item.1 } }
                     }
                 }

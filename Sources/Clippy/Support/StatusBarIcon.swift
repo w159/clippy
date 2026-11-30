@@ -84,6 +84,7 @@ enum StatusBarIcon {
 
     /// Squash-and-stretch hop on the status button, pivoting at its center.
     /// Called in sync with the capture sound so icon and sound fire together.
+    @MainActor
     static func bounce(_ button: NSStatusBarButton) {
         button.wantsLayer = true
         // Do NOT clip the layer bounds: the bounce overshoot (1.14x) is meant to

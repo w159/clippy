@@ -22,7 +22,7 @@ struct AIActionTestPanel: View {
                 if isTesting {
                     Button("Stop", action: onStop).buttonStyle(.glass).tint(nil).keyboardShortcut(.escape, modifiers: [])
                 } else {
-                    Button("Run test", action: onRun).disabled(!canRun).buttonStyle(.glassProminent)
+                    Button("Run Test", action: onRun).disabled(!canRun).buttonStyle(.glassProminent)
                 }
             }
             Picker("Clip", selection: $clipID) {

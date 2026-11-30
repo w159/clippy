@@ -34,7 +34,7 @@ struct GeneralSettingsTab: View {
                 .settingsRow("general.externalEditor")
                 .onChange(of: editorID) { _, id in ExternalEditorPreference.setBundleID(id.isEmpty ? nil : id) }
                 SettingsNote("The app used by \"Edit in External Editor\". Automatic prefers Sublime Text, then the system default.")
-                Button("Reset all settings to defaults\u{2026}", role: .destructive) { showResetConfirmation = true }
+                Button("Reset All Settings to Defaults\u{2026}", role: .destructive) { showResetConfirmation = true }
                     .settingsRow("general.reset")
                 SettingsNote("Restores every setting to its default. API keys in the keychain and your clip history are not affected.")
             }
@@ -51,7 +51,7 @@ struct GeneralSettingsTab: View {
             if stored != editorID { editorID = stored }
         }
         .confirmationDialog("Reset all settings to defaults?", isPresented: $showResetConfirmation, titleVisibility: .visible) {
-            Button("Reset all settings", role: .destructive) { settings.resetAllToDefaults() }
+            Button("Reset All Settings", role: .destructive) { settings.resetAllToDefaults() }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("This restores every Clippy setting to its default. Your API keys and clip history are not affected.")

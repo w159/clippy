@@ -15,6 +15,7 @@ struct AIActionsManagerView: View {
     @State private var draggingOverActionID: String?
     @State private var hoveredActionID: UUID?
     @State private var transferMessage: String?
+    @State private var transferTitle = "Actions Imported"
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -25,7 +26,7 @@ struct AIActionsManagerView: View {
                 actionList
             }
         }
-        .alert("Actions", isPresented: Binding(
+        .alert(transferTitle, isPresented: Binding(
             get: { transferMessage != nil }, set: { if !$0 { transferMessage = nil } }
         )) {
             Button("OK", role: .cancel) {}
@@ -60,6 +61,7 @@ struct AIActionsManagerView: View {
         do {
             try AIActionTransfer.export(store.actions).write(to: url, options: .atomic)
         } catch {
+            transferTitle = "Couldn't Export Actions"
             transferMessage = "Export failed: \(error.localizedDescription)"
         }
     }
@@ -74,8 +76,10 @@ struct AIActionsManagerView: View {
             result.actions.forEach { store.add($0) }
             var message = "Imported \(result.actions.count) action(s)."
             if !result.skipped.isEmpty { message += " Skipped: " + result.skipped.joined(separator: "; ") + "." }
+            transferTitle = "Actions Imported"
             transferMessage = message
         } catch {
+            transferTitle = "Couldn't Import Actions"
             transferMessage = "Import failed: \(error.localizedDescription)"
         }
     }
@@ -91,8 +95,8 @@ struct AIActionsManagerView: View {
             GlassEffectContainer(spacing: 8) {
                 HStack(spacing: 8) {
                     Menu {
-                        Button("Import actions\u{2026}", action: importActions)
-                        Button("Export actions\u{2026}", action: exportActions)
+                        Button("Import Actions\u{2026}", action: importActions)
+                        Button("Export Actions\u{2026}", action: exportActions)
                     } label: {
                         ChromeMenuLabel("Import / Export", systemImage: "square.and.arrow.up.on.square")
                     }

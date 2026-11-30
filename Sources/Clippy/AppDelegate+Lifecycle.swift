@@ -12,7 +12,9 @@ extension AppDelegate {
         // its DB reads and Vision warm-up from delaying panel usability.
         DispatchQueue.global(qos: .utility).async { OCRIndexer.startShared() }
         let monitor = self.monitor
-        ClipCopyBridge.wrapOwnWrite = { body in monitor.performOwnWrite(body) }
+        ClipCopyBridge.wrapOwnWrite.withLock { wrap in
+            wrap = { body in monitor.performOwnWrite(body) }
+        }
         let imageProbe = CachedImageClipProbe(database: ClipDatabase.shared)
         imageProbe.refresh()
         OCRWarmupPolicy.shared.hasImageClips = { imageProbe.current() }

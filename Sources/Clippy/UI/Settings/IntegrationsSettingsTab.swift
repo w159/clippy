@@ -149,7 +149,7 @@ struct IntegrationsSettingsTab: View {
             Task { @MainActor in mcpController.refreshPortStatus() }
         }
         .confirmationDialog("Rotate the MCP access token?", isPresented: $showRotateConfirmation, titleVisibility: .visible) {
-            Button("Rotate token", role: .destructive) { rotateToken() }
+            Button("Rotate Token", role: .destructive) { rotateToken() }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("The server restarts and installed clients are updated. Anything using the old token stops working.")
@@ -174,7 +174,7 @@ struct IntegrationsSettingsTab: View {
                 }
             if !cloud.isAvailable {
                 SettingsStatusLine(kind: .warning, text: "iCloud Drive is off on this Mac, so sync is unavailable.")
-                Button("Open iCloud settings\u{2026}") {
+                Button("Open iCloud Settings\u{2026}") {
                     if let url = URL(string: "x-apple.systempreferences:com.apple.systempreferences.AppleIDSettings") {
                         NSWorkspace.shared.open(url)
                     }

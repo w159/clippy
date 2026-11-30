@@ -60,9 +60,9 @@ extension ClipDatabase {
             }
             while found.count < limit {
                 let ids = try nextIDs(pageSize)
-                let byID = Dictionary(uniqueKeysWithValues: try Clip.fetchLight(db, ids: ids).compactMap { clip in
+                let byID = Dictionary(try Clip.fetchLight(db, ids: ids).compactMap { clip in
                     clip.id.map { ($0, clip) }
-                })
+                }, uniquingKeysWith: { first, _ in first })
                 let page = ids.compactMap { byID[$0] }
                 for clip in page where Self.passesKindFilter(clip, parsed) && Self.passesResidual(clip, plan.residual) {
                     found.append(clip)
@@ -128,9 +128,6 @@ extension ClipDatabase {
     }
 
     static func plan(_ parsed: ParsedQuery, db: Database, warnings: inout [QueryWarning]) throws -> SearchPlan {
-        var clauses: [String] = []
-        var args: [DatabaseValueConvertible] = []
-
         // Free text: every word and phrase must occur in the clip's text, title
         // or recognised text. A word matches as the start of a word through the
         // FTS5 index (case and diacritic insensitive, so "inv" finds "Invoice"

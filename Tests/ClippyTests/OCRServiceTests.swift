@@ -6,6 +6,7 @@ import AppKit
 
 /// Renders a known string into a PNG in memory, runs OCRService against the
 /// file on disk, and asserts the string comes back.
+@MainActor
 final class OCRServiceTests: XCTestCase {
 
     // MARK: Helpers

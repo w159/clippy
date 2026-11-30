@@ -130,7 +130,7 @@ final class DataLayerSyncTests: XCTestCase {
         XCTAssertEqual(outcome, .success(mergedConflicts: 0))
         let names = try FileManager.default.contentsOfDirectory(atPath: dir.path)
         XCTAssertTrue(names.contains { $0.contains(".unreadable-") }, "bad archive kept, not deleted")
-        let toml = try String(contentsOf: package.appendingPathComponent("clippy.toml"))
+        let toml = try String(contentsOf: package.appendingPathComponent("clippy.toml"), encoding: .utf8)
         XCTAssertTrue(toml.contains("local clip"))
     }
 

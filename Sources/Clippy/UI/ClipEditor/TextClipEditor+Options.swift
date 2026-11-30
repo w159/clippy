@@ -90,8 +90,8 @@ extension TextClipEditor {
                     Toggle("Show preview", isOn: Binding(get: { prefs.previewVisible },
                                                          set: { prefs.previewVisible = $0 }))
                 }
-                Button("Smaller text") { prefs.zoomOut(from: effectiveFontSize) }.disabled(richMode)
-                Button("Larger text") { prefs.zoomIn(from: effectiveFontSize) }.disabled(richMode)
+                Button("Smaller Text") { prefs.zoomOut(from: effectiveFontSize) }.disabled(richMode)
+                Button("Larger Text") { prefs.zoomIn(from: effectiveFontSize) }.disabled(richMode)
             }
             Section("Proofing") {
                 Toggle("Spell check", isOn: Binding(get: { prefs.checksSpelling(category) },

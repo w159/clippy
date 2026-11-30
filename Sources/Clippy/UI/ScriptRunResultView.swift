@@ -136,11 +136,11 @@ struct ScriptRunResultView: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
                 if !stdout.isEmpty {
-                    Button("Copy output") { copy(stdout) }
+                    Button("Copy Output") { copy(stdout) }
                         .controlSize(.small).buttonStyle(.glass).tint(nil)
                 }
                 if !stderr.isEmpty {
-                    Button("Copy stderr") { copy(stderr) }
+                    Button("Copy Stderr") { copy(stderr) }
                         .controlSize(.small).buttonStyle(.glass).tint(nil)
                 }
                 if run.result != nil, !stdout.isEmpty || !stderr.isEmpty { saveMenu }
@@ -166,10 +166,10 @@ struct ScriptRunResultView: View {
             if !stdout.isEmpty { Button("Output") { save(stdout) } }
             if !stderr.isEmpty { Button("Errors (stderr)") { save(stderr) } }
             if !stdout.isEmpty && !stderr.isEmpty {
-                Button("Output and errors") { save(stdout + "\n--- stderr ---\n" + stderr) }
+                Button("Output and Errors") { save(stdout + "\n--- stderr ---\n" + stderr) }
             }
         } label: {
-            ChromeMenuLabel("Save as clip")
+            ChromeMenuLabel("Save as Clip")
         }
         .chromeMenuStyle()
         .fixedSize()

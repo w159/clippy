@@ -52,7 +52,7 @@ struct AIProviderAdvancedSection: View {
                 timeout("First token timeout (seconds)", value: $draft.firstTokenTimeout)
                 timeout("Idle timeout (seconds)", value: $draft.idleTimeout)
                 timeout("Request timeout (seconds)", value: $draft.requestTimeout)
-                Button("Reset to defaults") {
+                Button("Reset to Defaults") {
                     draft.headers = []
                     draft.extraBodyJSON = ""
                     draft.params = GenerationParams()

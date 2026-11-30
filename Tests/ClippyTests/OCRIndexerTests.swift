@@ -32,7 +32,8 @@ final class OCRIndexerTests: XCTestCase {
                 probe.begin(url)
                 DispatchQueue.global().asyncAfter(deadline: .now() + 0.01) {
                     probe.end()
-                    done(.success(text(url)))
+                    let recognized = text(url)
+                    Task { @MainActor in done(.success(recognized)) }
                 }
             },
             isEnabled: enabled, isWarm: warm, requestWarmUp: { pauses.warmRequests += 1 },

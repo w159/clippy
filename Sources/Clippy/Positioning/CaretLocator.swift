@@ -41,7 +41,7 @@ enum CaretLocator {
         else { return nil }
         // Swift treats `as?` on CoreFoundation reference types as always
         // succeeding; the exact CF type check above makes this bridge safe.
-        let focused = unsafeBitCast(focusedRef, to: AXUIElement.self)
+        let focused = unsafeDowncast(focusedRef, to: AXUIElement.self)
 
         var rangeRef: CFTypeRef?
         guard AXUIElementCopyAttributeValue(
@@ -58,7 +58,7 @@ enum CaretLocator {
             let boundsRef,
             CFGetTypeID(boundsRef) == AXValueGetTypeID()
         else { return nil }
-        let bounds = unsafeBitCast(boundsRef, to: AXValue.self)
+        let bounds = unsafeDowncast(boundsRef, to: AXValue.self)
 
         var rect = CGRect.zero
         guard AXValueGetValue(bounds, .cgRect, &rect) else { return nil }

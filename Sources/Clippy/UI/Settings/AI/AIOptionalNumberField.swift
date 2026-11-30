@@ -21,9 +21,9 @@ struct AIOptionalNumberField: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                TextField(title, text: $text, prompt: Text("Provider default"))
+                TextField(title, text: $text, prompt: Text("Provider Default"))
                     .focused($focused)
-                Button("Provider default") { value = nil; text = "" }.controlSize(.small)
+                Button("Provider Default") { value = nil; text = "" }.controlSize(.small)
             }
             if let issue { SettingsStatusLine(kind: .failure, text: issue) }
         }

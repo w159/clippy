@@ -1,11 +1,12 @@
 import AppIntents
 import AppKit
 import Foundation
+import Synchronization
 
 /// App hooks the integrator sets at launch (paste needs the live `PasteService`).
 enum IntentHooks {
     /// Pastes `clip` into the frontmost app; returns false when it could not.
-    nonisolated(unsafe) static var paste: (Clip) -> Bool = { _ in false }
+    static let paste = Mutex<@Sendable (Clip) -> Bool>({ _ in false })
 }
 
 /// Failures surfaced to Shortcuts.
@@ -55,7 +56,7 @@ struct AddClipIntent: AppIntent {
     func perform() async throws -> some IntentResult & ReturnsValue<ClipEntity?> {
         guard !text.isEmpty else { throw ClippyIntentError.empty }
         guard text.utf8.count <= ClippyURL.maxTextBytes else { throw ClippyIntentError.tooLarge }
-        try await requestConfirmation(result: .result(dialog: "Add \(text.utf8.count) bytes of text to Clippy?"))
+        try await requestConfirmation(dialog: "Add \(text.utf8.count) bytes of text to Clippy?")
         let identifier = try ClipDatabase.shared.insertTextClip(text, sourceAppName: "Shortcuts")
         AuditLog.shared.record(actor: "intent", action: "add", detail: "bytes=\(text.utf8.count)", clipIDs: [identifier])
         let clip = try? await ClipDatabase.shared.dbQueue.read { try Clip.fetchOne($0, key: identifier) }
@@ -73,7 +74,8 @@ struct PasteClipIntent: AppIntent {
     func perform() async throws -> some IntentResult {
         guard let stored = try? await ClipDatabase.shared.dbQueue.read({ try Clip.fetchOne($0, key: clip.clipID) }),
               !SensitiveContent.isSensitive(clip: stored) else { throw ClippyIntentError.unavailable("Clip is unavailable.") }
-        guard IntentHooks.paste(stored) else { throw ClippyIntentError.unavailable("Clippy could not paste (Accessibility?).") }
+        let pasteHook = IntentHooks.paste.withLock { $0 }
+        guard pasteHook(stored) else { throw ClippyIntentError.unavailable("Clippy could not paste (Accessibility?).") }
         AuditLog.shared.record(actor: "intent", action: "paste", detail: "ok", clipIDs: [clip.clipID])
         return .result()
     }
@@ -114,7 +116,7 @@ struct RunScriptIntent: AppIntent {
         guard let stored = ScriptStore.shared.script(id: script.id), stored.isEnabled else {
             throw ClippyIntentError.unavailable("Script is disabled or missing.")
         }
-        try await requestConfirmation(result: .result(dialog: "Run script \"\(stored.name)\"?"))
+        try await requestConfirmation(dialog: "Run script \"\(stored.name)\"?")
         let result = await ScriptRunner.run(stored, input: input, sandbox: ScriptSandboxPolicy().sandbox(for: stored.id))
         return .result(value: result.stdout)
     }

@@ -5,6 +5,7 @@ import XCTest
 /// OCR-12: verifies `automaticallyDetectsLanguage` against REAL Vision with a
 /// synthetic multi-script image. Opt-in only: set `CLIPPY_REAL_VISION=1`.
 /// CI never runs it (cold Vision can take ~24s or lack models).
+@MainActor
 final class OCRRealVisionTests: XCTestCase {
     private func render(lines: [String]) throws -> URL {
         let size = NSSize(width: 900, height: 120 * CGFloat(lines.count) + 40)

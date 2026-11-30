@@ -28,7 +28,9 @@ extension OCRIndexer {
             shared.kick()
         } else {
             shared.stop()
-            if deleteText { try? ClipDatabase.shared.clearAllOCRText() }
+            if deleteText {
+                do { try ClipDatabase.shared.clearAllOCRText() } catch { /* best effort: stored text stays until the next clear */ }
+            }
         }
     }
 }

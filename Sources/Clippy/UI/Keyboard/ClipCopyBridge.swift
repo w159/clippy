@@ -1,4 +1,5 @@
 import AppKit
+import Synchronization
 
 /// Cmd+C "copy without paste" (KEY-11). Writes the clip to the general
 /// pasteboard without sending Cmd+V.
@@ -8,11 +9,12 @@ import AppKit
 /// clip; when unset the monitor sees an ordinary copy and dedupes it.
 enum ClipCopyBridge {
     /// Set once at launch to `{ body in monitor.performOwnWrite(body) }`.
-    nonisolated(unsafe) static var wrapOwnWrite: ((() -> Void) -> Void)?
+    /// Main-actor bound (`ClipboardMonitor` is), so `copy` is too; the mutex guards the slot itself.
+    static let wrapOwnWrite = Mutex<(@MainActor (() -> Void) -> Void)?>(nil)
 
     /// Copies `clips` (text joined by newline; the first image or file wins when
     /// mixed). `plainText` leaves out the RTF and HTML flavors. Returns false when nothing could be written.
-    @discardableResult
+    @MainActor @discardableResult
     static func copy(_ clips: [Clip], media: MediaStore, database: ClipDatabase? = nil,
                      plainText: Bool = false, pasteboard: NSPasteboard = .general) -> Bool {
         guard let first = clips.first.map({ clip in database.flatMap { try? $0.withRichContent(clip) } ?? clip })
@@ -44,7 +46,7 @@ enum ClipCopyBridge {
                 wrote = pasteboard.writeObjects([url as NSURL])
             }
         }
-        if let wrap = wrapOwnWrite { wrap(write) } else { write() }
+        if let wrap = wrapOwnWrite.withLock({ $0 }) { wrap(write) } else { write() }
         return wrote
     }
 }

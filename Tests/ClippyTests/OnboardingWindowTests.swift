@@ -14,6 +14,6 @@ final class OnboardingWindowTests: XCTestCase {
             XCTAssertEqual(window.standardWindowButton(button)?.isHidden ?? true, true)
         }
         XCTAssertFalse(window.isOpaque)
-        XCTAssertTrue(window.styleMask.contains(.closable), "Cmd-W and Skip for now still close it")
+        XCTAssertTrue(window.styleMask.contains(.closable), "Cmd-W and Skip for Now still close it")
     }
 }

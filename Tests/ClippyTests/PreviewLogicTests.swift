@@ -1,3 +1,4 @@
+import Synchronization
 import XCTest
 @testable import Clippy
 
@@ -144,9 +145,13 @@ final class PreviewLogicTests: XCTestCase {
 
 private struct FakeFetcher: LinkMetadataFetching {
     let counter: Counter
-    final class Counter { var calls = 0 }
+    final class Counter: Sendable {
+        private let value = Mutex(0)
+        var calls: Int { value.withLock { $0 } }
+        func increment() { value.withLock { $0 += 1 } }
+    }
     func fetch(_ url: URL, timeout: TimeInterval) async throws -> LinkPreviewMetadata {
-        counter.calls += 1
+        counter.increment()
         return LinkPreviewMetadata(url: url.absoluteString, title: "T", host: url.host ?? "", iconPNG: nil, fetchedAt: Date(timeIntervalSince1970: 1000))
     }
 }

@@ -335,7 +335,8 @@ final class AppearanceEpoch: NSObject {
     private override init() {
         super.init()
         observation = NSApplication.shared.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
-            self?.value += 1
+            guard let self else { return }
+            Task { @MainActor in self.value += 1 }
         }
     }
 }

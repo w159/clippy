@@ -82,8 +82,10 @@ final class ClipUndoBuffer {
     /// then category memberships (a category deleted meanwhile is skipped).
     /// Returns the number of clips restored. `onCategoryFailures` is called once,
     /// after all clips are restored, with the count of memberships that could not be re-applied.
+    /// `nonisolated`: it touches no buffer state, only the database and disk, and
+    /// runs on the store's serial write queue (never the main thread).
     @discardableResult
-    static func restore(
+    nonisolated static func restore(
         _ snapshots: [DeletedClipSnapshot], into database: ClipDatabase,
         onCategoryFailures: (@Sendable (Int) -> Void)? = nil
     ) throws -> Int {

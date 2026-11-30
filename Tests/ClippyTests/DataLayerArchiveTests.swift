@@ -58,7 +58,7 @@ final class DataLayerArchiveTests: XCTestCase {
         let result = try ClippyArchive.exportPackage(from: source, to: out)
         XCTAssertEqual(result.mediaFiles, 2)
         XCTAssertTrue(result.missingMedia.isEmpty)
-        let toml = try String(contentsOf: out.appendingPathComponent("clippy.toml"))
+        let toml = try String(contentsOf: out.appendingPathComponent("clippy.toml"), encoding: .utf8)
         XCTAssertFalse(toml.contains(source.media.directory.path), "no absolute local paths in the archive")
         XCTAssertTrue(toml.contains("media/\(fileMedia)"))
 

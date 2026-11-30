@@ -178,7 +178,18 @@ enum HotKeyConflicts {
             entry(kVK_ANSI_4, cmd | shift, "Screenshot selection"),
             entry(kVK_ANSI_5, cmd | shift, "Screenshot toolbar"),
             entry(kVK_ANSI_Grave, cmd, "Window switching"),
-            entry(kVK_Escape, cmd | opt, "Force Quit")
+            entry(kVK_Escape, cmd | opt, "Force Quit"),
+            // HIG keyboards table: "Command-Comma | Open the app's settings window",
+            // "Command-Period | Cancel an operation", "Option-Command-H | Hide the windows
+            // of all other running apps", "Option-Command-D | Show or hide the Dock",
+            // "Control-Command-F | Enter full screen", "Shift-Command-Q | Log out the
+            // person currently logged in."
+            entry(kVK_ANSI_Comma, cmd, "Settings"),
+            entry(kVK_ANSI_Period, cmd, "Cancel"),
+            entry(kVK_ANSI_H, cmd | opt, "Hide Others"),
+            entry(kVK_ANSI_D, cmd | opt, "Show or hide the Dock"),
+            entry(kVK_ANSI_F, cmd | ctrl, "Enter full screen"),
+            entry(kVK_ANSI_Q, cmd | shift, "Log Out")
         ]
     }()
 

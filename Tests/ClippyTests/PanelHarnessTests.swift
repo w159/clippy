@@ -8,6 +8,11 @@ import XCTest
 /// and mouse events, and saves screenshots. Needs a window server, so it only
 /// runs when `CLIPPY_UI_HARNESS=1` (CI sets it on macOS runners). Screenshots go
 /// to `CLIPPY_SCREENSHOT_DIR` (default: a temporary folder, printed).
+/// Log-once and probe state for the OCR text oracle; only touched on the main actor.
+@MainActor private var harnessOcrContextLogged = false
+/// nil: not probed yet; empty: Vision works; otherwise why it does not.
+@MainActor private var harnessVisionProbe: String?
+
 @MainActor
 final class PanelHarnessTests: XCTestCase {
     var window: NSWindow!
@@ -189,17 +194,62 @@ final class PanelHarnessTests: XCTestCase {
         request.usesLanguageCorrection = false
         // Native-size 13 pt text is below Vision's default minimum text height (1/32 of the image).
         request.minimumTextHeight = 0.008
+        if !harnessOcrContextLogged {
+            harnessOcrContextLogged = true
+            print("HARNESS ocr request revision=\(request.revision) capture=\(cgImage.width)x\(cgImage.height) px source=\(source)")
+        }
+        var lines: [RecognizedLine] = []
         do {
             try VNImageRequestHandler(cgImage: cgImage, options: [:]).perform([request])
+            lines = (request.results ?? []).compactMap { observation in
+                observation.topCandidates(1).first.map { RecognizedLine(text: $0.string, box: observation.boundingBox) }
+            }
+            if lines.isEmpty { print("HARNESS ocr found no text in a \(cgImage.width)x\(cgImage.height) px \(source) render") }
         } catch {
-            print("HARNESS ocr failed: \(error)")
-            return []
+            let nsError = error as NSError
+            print("HARNESS ocr failed: domain=\(nsError.domain) code=\(nsError.code) userInfo=\(nsError.userInfo) error=\(error)")
         }
-        let lines = (request.results ?? []).compactMap { observation in
-            observation.topCandidates(1).first.map { RecognizedLine(text: $0.string, box: observation.boundingBox) }
-        }
-        if lines.isEmpty { print("HARNESS ocr found no text in a \(cgImage.width)x\(cgImage.height) px \(source) render") }
         return lines
+    }
+
+    /// Once per process: can Apple's text recognition read a small rendered image of known text at all?
+    /// It cannot on the macOS 27 runner (VNRecognizeTextRequest and the Swift request both fail inside Vision),
+    /// and the OCR assertions there would only report that. Returns nil when it works, else why not.
+    private func visionUnavailableReason() -> String? {
+        if let cached = harnessVisionProbe { return cached.isEmpty ? nil : cached }
+        let size = NSSize(width: 600, height: 160)
+        let image = NSImage(size: size)
+        image.lockFocus()
+        NSColor.white.setFill()
+        NSRect(origin: .zero, size: size).fill()
+        NSString(string: "Hello probe").draw(at: NSPoint(x: 20, y: 50), withAttributes: [
+            .font: NSFont.systemFont(ofSize: 64), .foregroundColor: NSColor.black])
+        image.unlockFocus()
+        var reason = ""
+        if let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+            let request = VNRecognizeTextRequest()
+            request.recognitionLevel = .accurate
+            request.usesLanguageCorrection = false
+            do {
+                try VNImageRequestHandler(cgImage: cgImage, options: [:]).perform([request])
+                let text = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
+                if !text.localizedCaseInsensitiveContains("hello") { reason = "the probe image read back as '\(text)'" }
+            } catch {
+                let nsError = error as NSError
+                reason = "\(nsError.domain) code \(nsError.code): \(error)"
+            }
+        } else {
+            reason = "could not render the probe image"
+        }
+        harnessVisionProbe = reason
+        print("HARNESS vision probe: \(reason.isEmpty ? "ok" : "unavailable (\(reason))")")
+        return reason.isEmpty ? nil : reason
+    }
+
+    private func skipUnlessVisionWorks() throws {
+        if let reason = visionUnavailableReason() {
+            throw XCTSkip("Apple text recognition is unavailable on this runner: \(reason)")
+        }
     }
 
     private func windowCaptureImage() -> CGImage? {
@@ -348,6 +398,7 @@ final class PanelHarnessTests: XCTestCase {
         try openPanel(appearance: .aqua)
         screenshot("01-panel-light")
         screenshot("panel-history-detail")
+        try skipUnlessVisionWorks()
         assertNotShown("Quarterly invoice", "a filed clip stays out of History while browsing")
 
         // 1. Typing searches, and a filed clip is found from History.
@@ -395,6 +446,88 @@ final class PanelHarnessTests: XCTestCase {
         if store.query != "deck" { dumpDiagnostics("typing from the list") }
         pump(seconds: 0.8)
         XCTAssertEqual(store.clips.map(\.contentText), ["Send the deck to jo@example.com before the review"])
+    }
+
+    // MARK: - Search regressions (2.4.2)
+
+    /// Window-coordinate point for a point in the SwiftUI global space (origin top-left of the content).
+    private func windowPoint(fromGlobal point: CGPoint) -> NSPoint {
+        guard let view = window?.contentView else { return point }
+        let y = view.isFlipped ? point.y : view.bounds.height - point.y
+        return view.convert(NSPoint(x: point.x, y: y), to: nil)
+    }
+
+    /// Seeded fault: search results were regrouped by date bucket, so the best hit (a word-start match
+    /// from an older day) sat below a newer fragment match and Return pasted the wrong clip.
+    func testSearchKeepsRelevanceOrderForReturn() throws {
+        try openPanel(appearance: .aqua)
+        var older = makeTextClip("relevance notes", createdAt: Date().addingTimeInterval(-30 * 3600))
+        try store.database.saveCapturedClip(&older, cap: 1000)
+        var newer = makeTextClip("prerelevance", createdAt: Date())
+        try store.database.saveCapturedClip(&newer, cap: 1000)
+        pump(until: "new clips observed") { self.store.clips.count == 10 }
+
+        typeText("relevance")
+        pump(until: "search landed") { !self.store.hasPendingSearch && self.store.clips.count == 2 }
+        XCTAssertEqual(store.clips.map(\.contentText), ["relevance notes", "prerelevance"],
+                       "the store returns the word-start match first")
+        pressReturn()
+        pump(until: "Return pasted the top hit") { !self.pasted.isEmpty }
+        XCTAssertEqual(pasted, ["relevance notes"], "Return pastes the first row, which is the best match")
+    }
+
+    /// Seeded fault: a parent high-priority double-tap took presses from the row's hover Buttons, and the
+    /// row cleared its hover on any width change. Click a result to select it, then click its Paste button.
+    func testSearchResultRowIsClickableAndItsPasteButtonWorks() throws {
+        try openPanel(appearance: .aqua)
+
+        // Two hits; click the second one and Return pastes exactly that clip.
+        typeText("invoice")
+        pump(until: "two hits") { !self.store.hasPendingSearch && self.store.clips.count == 2 }
+        pump(seconds: 0.5)
+        try skipUnlessVisionWorks()
+        let second = try XCTUnwrap(centerOfText("Quarterly invoice"), "the second hit is on screen")
+        click(at: second)
+        pump(seconds: 0.7)
+        pump(until: "list focused after a row click") { !(self.window.firstResponder is NSTextView) }
+        pressReturn()
+        pump(until: "Return pasted the clicked row") { !self.pasted.isEmpty }
+        XCTAssertEqual(pasted, ["Quarterly invoice for Acme Corp, due Friday"])
+
+        // One hit; select it and click the Paste button of its action overlay.
+        pasted = []
+        clearQuery()
+        typeText("hub")
+        pump(until: "one hit") { !self.store.hasPendingSearch && self.store.clips.count == 1 }
+        pump(seconds: 0.5)
+        let text = try XCTUnwrap(centerOfText("github.com"), "the hit is on screen")
+        click(at: text)
+        pump(seconds: 0.7)
+        pasted = []
+        let row = try XCTUnwrap(LayoutProbe.shared.frames["row.comfortable"] ?? LayoutProbe.shared.frames["row.compact"],
+                                "row frame reported")
+        // The overlay is Paste, Pin, More, Delete: 4 x 24 pt, 3 x 2 pt apart, 8 pt in from the trailing edge.
+        let paste = windowPoint(fromGlobal: CGPoint(x: row.maxX - 8 - 102 + 12, y: row.midY))
+        click(at: paste)
+        pump(until: "the Paste button fired") { !self.pasted.isEmpty }
+        XCTAssertEqual(pasted.first, "https://github.com/w159/clippy/pull/42")
+    }
+
+    /// Punctuation and emoji queries must neither close nor break the panel.
+    func testPunctuationQueriesKeepThePanelAlive() throws {
+        try openPanel(appearance: .aqua)
+        for query in ["foo-bar", "\"", "*", "c++", "\u{1F600}"] {
+            clearQuery()
+            if query.unicodeScalars.allSatisfy(\.isASCII) { typeText(query) } else { store.query = query }
+            pump(until: "search for \(query) settled") { !self.store.hasPendingSearch }
+            pump(seconds: 0.3)
+            XCTAssertTrue(window.isVisible, "panel still on screen after \(query)")
+            XCTAssertNotNil(window.contentView, "panel content alive after \(query)")
+            XCTAssertEqual(store.query, query)
+        }
+        clearQuery()
+        typeText("invoice")
+        pump(until: "a normal search still works") { !self.store.hasPendingSearch && !self.store.clips.isEmpty }
     }
 
     // MARK: - Keyboard-only journeys
@@ -478,9 +611,10 @@ final class PanelHarnessTests: XCTestCase {
         XCTAssertEqual(pastedMany.count, 1, "no second multi-clip paste after the toggle")
 
         // Shift-F10 opens the actions for the clip; Escape closes them.
+        try skipUnlessVisionWorks()
         press(.f10, flags: .shift)
         pump(until: "Shift-F10 opened the actions") { self.isShown("Copy as Plain Text") }
-        assertShown("Rename", "the actions list offers the menu-only Rename")
+        assertShown("Rename", "the command palette (opened by Shift-F10) offers Rename")
         pressEscape()
         pump(until: "Escape closed the actions") { !self.isShown("Copy as Plain Text") }
     }
@@ -505,7 +639,10 @@ final class PanelHarnessTests: XCTestCase {
 
     func testSettingsAndOnboardingScreenshots() throws {
         for (appearance, suffix) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
-            show(SettingsView(), size: Self.settingsWindowSize, appearance: appearance)
+            let model = SettingsShellModel(
+                requestedSection: "",
+                paneDefaults: UserDefaults(suiteName: "clippy.tests.\(UUID().uuidString)")!)
+            show(SettingsView(model: model), size: Self.settingsWindowSize, appearance: appearance)
             pump(seconds: 0.8)
             // cacheDisplay cannot draw the split view's sidebar material.
             screenshot("07-settings-\(suffix)", compositedOnly: true)

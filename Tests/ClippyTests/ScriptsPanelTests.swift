@@ -36,12 +36,15 @@ final class ScriptsPanelTests: XCTestCase {
         let expectation = expectation(description: "clip appears in store")
         // The initial DB observation is asynchronous; poll until the inserted
         // clip is published to the store.
-        var fulfilled = false
+        // The timer is scheduled from this @MainActor test onto the main run loop, which
+        // `wait(for:)` spins, so the block always runs on the main thread. It
+        // invalidates itself on the first hit, so it fulfills the expectation once.
         let poller = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { timer in
-            if store.clips.contains(where: { $0.contentText == "from test" }), !fulfilled {
-                fulfilled = true
-                timer.invalidate()
-                expectation.fulfill()
+            MainActor.assumeIsolated {
+                if store.clips.contains(where: { $0.contentText == "from test" }) {
+                    timer.invalidate()
+                    expectation.fulfill()
+                }
             }
         }
 

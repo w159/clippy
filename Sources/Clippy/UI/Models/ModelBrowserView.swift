@@ -26,13 +26,13 @@ struct ModelBrowserView: View {
         .background(tokens.surface)
         .preferredColorScheme(tokens.legacy.isDark ? .dark : .light)
         .background {
-            Button("Focus filter") { searchFocused = true }.keyboardShortcut("f", modifiers: .command).hidden()
+            Button("Focus Filter") { searchFocused = true }.keyboardShortcut("f", modifiers: .command).hidden()
         }
         .onAppear { model.load() }
         .onChange(of: model.selection) { _, _ in model.selectionChanged() }
         .onExitCommand { model.onClose?() }
         .confirmationDialog("Measure this model's latency?", isPresented: $confirmMeasure) {
-            Button("Send a small inference request") { model.measure() }
+            Button("Send a Small Inference Request") { model.measure() }
         } message: {
             Text("This sends a short prompt to \(model.selectedID). Remote providers may charge for it. It measures TTFT on this Mac and throughput only when token usage is reported.")
         }
@@ -129,7 +129,7 @@ struct ModelBrowserView: View {
             ForEach(model.rows) { row in
                 TableRow(row).contextMenu {
                     Button("Select \(row.id)") { model.customModel = row.id; model.select() }
-                    Button("Measure latency…") { model.selection = row.id; model.customModel = row.id; confirmMeasure = true }
+                    Button("Measure Latency…") { model.selection = row.id; model.customModel = row.id; confirmMeasure = true }
                 }
             }
         }
@@ -144,7 +144,7 @@ struct ModelBrowserView: View {
             TextField("Custom model or Azure deployment id", text: $model.customModel)
                 .textFieldStyle(.roundedBorder).accessibilityLabel("Model identifier; custom ids are allowed")
                 .onSubmit { model.select() }
-            Button(model.measuring ? "Measuring…" : "Measure latency…") { confirmMeasure = true }
+            Button(model.measuring ? "Measuring…" : "Measure Latency…") { confirmMeasure = true }
                 .disabled(model.selectedID.isEmpty || model.measuring)
             Button("Cancel") { model.onClose?() }.keyboardShortcut(.cancelAction)
             Button("Select") { model.select() }.keyboardShortcut(.defaultAction)

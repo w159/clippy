@@ -6,7 +6,7 @@ import Foundation
 /// Deletion goes through `ClipDatabase.deleteClip(id:)` (which also removes
 /// media), and every run that deletes anything is audit-logged with clip ids
 /// only, never content.
-final class RetentionService {
+final class RetentionService: Sendable {
 
     /// A clip that a rule would delete. Carries no clip content.
     struct Candidate: Equatable {
@@ -25,15 +25,16 @@ final class RetentionService {
     private let database: ClipDatabase
     private let preferences: RetentionPreferences
     private let audit: AuditLog
-    private let now: () -> Date
-    private let sensitive: (Clip) -> Bool
-    private var timer: Timer?
+    private let now: @Sendable () -> Date
+    private let sensitive: @Sendable (Clip) -> Bool
+    /// Only touched from the main actor (`start`/`stop`).
+    @MainActor private var timer: Timer?
 
     init(database: ClipDatabase,
          preferences: RetentionPreferences = RetentionPreferences(),
          audit: AuditLog = .shared,
-         now: @escaping () -> Date = Date.init,
-         isSensitive: @escaping (Clip) -> Bool = { SensitiveContent.isSensitive(clip: $0) }) {
+         now: @escaping @Sendable () -> Date = Date.init,
+         isSensitive: @escaping @Sendable (Clip) -> Bool = { SensitiveContent.isSensitive(clip: $0) }) {
         self.database = database
         self.preferences = preferences
         self.audit = audit

@@ -59,23 +59,27 @@ extension ClipListView {
     /// after a divider, and reads in the danger color.
     var batchActionBar: some View {
         let space = designTokens.metrics.space
-        return HStack(spacing: space.three) {
-            batchButton("Paste in Order", "list.number",
-                        help: "Paste the selected clips one after another") {
-                onPasteMany(actionableClips, false, settings.pastePlainTextByDefault)
+        // The floating batch bar is a control layer, so it keeps glass, routed
+        // through GlassSurface so Reduce Transparency / Increase Contrast apply.
+        // The padding is the bar's original native-density inset (h three, v one).
+        return GlassSurface(in: Capsule(), padding: EdgeInsets(top: space.one, leading: space.three,
+                                                               bottom: space.one, trailing: space.three)) {
+            HStack(spacing: space.three) {
+                batchButton("Paste in Order", "list.number",
+                            help: "Paste the selected clips one after another") {
+                    onPasteMany(actionableClips, false, settings.pastePlainTextByDefault)
+                }
+                batchButton("Paste as One", "rectangle.compress.vertical",
+                            help: "Join the selected clips and paste them as a single clip") {
+                    onPasteMany(actionableClips, true, settings.pastePlainTextByDefault)
+                }
+                if settings.aiEnabled {
+                    batchButton("Generate Titles", "sparkles", help: "Name each selected clip with AI") { runBatchAITitles() }
+                }
+                batchButton("Delete", "trash", help: "Delete the selected clips", role: .destructive) { requestBatchDelete() }
+                Spacer()
             }
-            batchButton("Paste as One", "rectangle.compress.vertical",
-                        help: "Join the selected clips and paste them as a single clip") {
-                onPasteMany(actionableClips, true, settings.pastePlainTextByDefault)
-            }
-            if settings.aiEnabled {
-                batchButton("Generate Titles", "sparkles", help: "Name each selected clip with AI") { runBatchAITitles() }
-            }
-            batchButton("Delete", "trash", help: "Delete the selected clips", role: .destructive) { requestBatchDelete() }
-            Spacer()
         }
-        .padding(.horizontal, space.three).padding(.vertical, space.one)
-        .glassEffect(.regular, in: Capsule())
         .padding(.horizontal, space.two).padding(.bottom, space.one)
     }
 
@@ -91,29 +95,29 @@ extension ClipListView {
 
     var footer: some View {
         let space = designTokens.metrics.space
-        return GlassEffectContainer(spacing: space.two) {
-            HStack(spacing: space.two) {
-                if selectedClipIDs.count >= 2 {
-                    Text("\(selectedClipIDs.count) selected")
-                        .font(.caption.weight(.semibold))
-                        .padding(.horizontal, space.two).padding(.vertical, 2)
-                        .foregroundStyle(designTokens.onAccent)
-                        .glassEffect(.regular.tint(designTokens.accent), in: Capsule())
-                }
-                ForEach(PanelDisclosure.footerHints(selectedCount: selectedClipIDs.count, hasClips: !visibleClips.isEmpty,
-                                                    plainByDefault: settings.pastePlainTextByDefault,
-                                                    isPinnedPanel: settings.panelPinned, width: listWidth), id: \.key) { hint in
-                    keyHint(hint.key, hint.label)
-                }
-                Spacer()
+        // Footer text lives in the content layer: plain text and a solid badge
+        // fill, no Liquid Glass.
+        return HStack(spacing: space.two) {
+            if selectedClipIDs.count >= 2 {
+                Text("\(selectedClipIDs.count) selected")
+                    .font(.caption.weight(.semibold))
+                    .padding(.horizontal, space.two).padding(.vertical, 2)
+                    .foregroundStyle(designTokens.onAccent)
+                    .background(designTokens.accent, in: Capsule())
             }
+            ForEach(PanelDisclosure.footerHints(selectedCount: selectedClipIDs.count, hasClips: !visibleClips.isEmpty,
+                                                plainByDefault: settings.pastePlainTextByDefault,
+                                                isPinnedPanel: settings.panelPinned, width: listWidth), id: \.key) { hint in
+                keyHint(hint.key, hint.label)
+            }
+            Spacer()
         }
         .padding(.horizontal, space.three)
         .frame(height: PanelLayout.footerHeight)
         .layoutProbe("footer")
     }
 
-    /// One footer hint: a small glass capsule holding the key and its action.
+    /// One footer hint: the key and its action as plain text.
     func keyHint(_ key: String, _ action: String) -> some View {
         HStack(spacing: designTokens.metrics.space.one) {
             Text(key)
@@ -125,7 +129,6 @@ extension ClipListView {
         }
         .padding(.horizontal, designTokens.metrics.space.two)
         .padding(.vertical, 2)
-        .glassEffect(.regular, in: Capsule())
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(key), \(action)")
     }

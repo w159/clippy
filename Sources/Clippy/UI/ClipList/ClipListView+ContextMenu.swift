@@ -1,31 +1,13 @@
 import SwiftUI
 import AppKit
 
-// Context-menu content for `ClipListView`: the AI actions submenu and its
-// items, plus the categories submenu.
+// Context-menu content for `ClipListView`: the single-clip and batch menus,
+// the AI action items, and the categories submenu.
 
 extension ClipListView {
-    // MARK: - AI actions context submenu
+    // MARK: - AI actions
 
-    @ViewBuilder
-    func aiActionsMenu(for clip: Clip) -> some View {
-        if !settings.aiEnabled {
-            // A dead-end text row gave no way forward; offer the fix instead.
-            Menu {
-                Button("Set Up AI in Settings\u{2026}", action: onOpenSettings)
-            } label: {
-                Label("AI", systemImage: "sparkles")
-            }
-        } else {
-            Menu {
-                aiMenuItems(for: clip)
-            } label: {
-                Label("AI", systemImage: "sparkles")
-            }
-        }
-    }
-
-    /// The AI menu body, shared between the context-menu "AI" submenu and the
+    /// The AI menu body, shared between the context-menu "AI" section and the
     /// clip card's hover sparkles menu so both dispatch through the same paths.
     @ViewBuilder
     func aiMenuItems(for clip: Clip) -> some View {
@@ -116,51 +98,89 @@ extension ClipListView {
         Button("Delete \(selectedClipIDs.count) Clips", role: .destructive) { requestBatchDelete() }
     }
 
-    /// Menu for a single clip, grouped: paste, edit, organize, AI/analysis, delete.
+    /// Menu for a single clip. HIG context menus: about three groups, one level
+    /// of submenu, destructive last. The structure comes from
+    /// `ClipContextMenuModel`: frequent actions, a "More" submenu, then Delete.
     @ViewBuilder
     func singleClipContextMenu(for clip: Clip) -> some View {
-        // Paste group
+        let model = ClipContextMenuModel(ClipContextMenuContext(
+            kind: clip.contentKind,
+            isImageLike: clip.isImageLike,
+            // KEY-10: already in the History timeline (no query) there is nowhere to jump.
+            offersShowInTimeline: !(selection == .history && store.query.isEmpty),
+            suggestionsEnabled: settings.suggestionsEnabled,
+            features: ClipFeatureMenuPolicy.items(for: clip)))
+        ForEach(Array(model.groups.enumerated()), id: \.offset) { index, group in
+            if index > 0 { Divider() }
+            ForEach(Array(group.enumerated()), id: \.offset) { _, item in
+                switch item {
+                case .action(let action):
+                    contextMenuButton(action, for: clip)
+                case .submenu(let title, let actions):
+                    Menu(title) {
+                        ForEach(actions, id: \.self) { action in contextMenuButton(action, for: clip) }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Renders one model action. Items inside the "More" submenu stay flat
+    /// (Sections, not nested Menus) so the menu never goes deeper than one level.
+    @ViewBuilder
+    func contextMenuButton(_ action: ClipContextMenuAction, for clip: Clip) -> some View {
         let pasteMenu = PasteMenuPolicy.items(defaultPlain: settings.pastePlainTextByDefault)
-        Button { onPaste(clip, pasteMenu.primaryPlain) } label: { Label("Paste", systemImage: "arrow.down.doc") }
-        if clip.contentKind == .text {
+        switch action {
+        case .paste:
+            Button { onPaste(clip, pasteMenu.primaryPlain) } label: { Label("Paste", systemImage: "arrow.down.doc") }
+        case .pasteAlternate:
             Button { onPaste(clip, pasteMenu.alternate.plain) } label: { Label(pasteMenu.alternate.title, systemImage: "textformat") }
-        }
-        if clip.contentKind == .file {
+        case .moveHere:
             Button { onPasteFile(clip, true) } label: { Label("Move Here and Remove Original", systemImage: "folder") }
-        }
-        Divider()
-        // Edit group
-        if clip.contentKind == .text {
+        case .edit:
             Button { onEdit(clip) } label: { Label("Edit\u{2026}", systemImage: "pencil") }
+        case .externalEditor:
             Button {
                 ExternalEditorService.shared.edit(clip: clip, store: store)
             } label: { Label(ExternalEditorService.shared.menuTitle, systemImage: "square.and.pencil") }
-        }
-        Button { renamingClipID = clip.id } label: { Label("Rename\u{2026}", systemImage: "character.cursor.ibeam") }
-        if clip.isImageLike {
+        case .rename:
+            Button { renamingClipID = clip.id } label: { Label("Rename\u{2026}", systemImage: "character.cursor.ibeam") }
+        case .extractText:
             Button { runOCR(on: clip) } label: { Label("Extract Text", systemImage: "text.viewfinder") }
-        }
-        Divider()
-        // Organize group
-        Button { store.togglePin(clip) } label: {
-            Label(store.isPinned(clip) ? "Unpin" : "Pin", systemImage: store.isPinned(clip) ? "pin.slash" : "pin")
-        }
-        categoriesMenu(for: clip)
-        // KEY-10: already in the History timeline (no query) there is nowhere to jump.
-        if !(selection == .history && store.query.isEmpty) {
-            Button { revealInTimeline(clip) } label: { Label("Show in Timeline", systemImage: "clock.arrow.circlepath") }
-        }
-        if clip.contentKind == .text {
-            Divider()
-            aiActionsMenu(for: clip)
-            if settings.suggestionsEnabled {
-                Button {
-                    showSimilarClips(to: clip)
-                } label: { Label("Find Similar Clips", systemImage: "sparkle.magnifyingglass") }
+        case .togglePin:
+            Button { store.togglePin(clip) } label: {
+                Label(store.isPinned(clip) ? "Unpin" : "Pin", systemImage: store.isPinned(clip) ? "pin.slash" : "pin")
             }
+        case .categories:
+            categoriesMenu(for: clip)
+        case .showInTimeline:
+            Button { revealInTimeline(clip) } label: { Label("Show in Timeline", systemImage: "clock.arrow.circlepath") }
+        case .aiActions:
+            Divider()
+            if settings.aiEnabled {
+                SwiftUI.Section("AI") { aiMenuItems(for: clip) }
+            } else {
+                // A dead-end text row gave no way forward; offer the fix instead.
+                Button("Set Up AI in Settings\u{2026}", action: onOpenSettings)
+            }
+        case .findSimilar:
+            Button { showSimilarClips(to: clip) } label: { Label("Find Similar Clips", systemImage: "sparkle.magnifyingglass") }
+        case .quickLook:
+            Divider()
+            Button { QuickLookController.shared.toggle(for: clip) } label: { Label("Quick Look", systemImage: "eye") }
+        case .pasteStack:
+            pasteStackMenuItems(for: clip, selection: actionableClips, database: store.database)
+        case .appendClipboard:
+            Button("Append Clipboard to Clip") { ClipMergeActions.appendClipboard(to: clip, database: store.database) }
+        case .transform:
+            SnippetTransformIntegration.menuItems(
+                for: clip, openPicker: presentTransform, quick: quickTransform, saveAsSnippet: saveAsSnippet)
+        case .semantic:
+            SemanticIntegration.menuItems(
+                for: clip, translate: { features.translateClip = clip }, describe: { features.describeClip = clip },
+                suggestCategory: { requestAutoFile(clip) })
+        case .delete:
+            Button(role: .destructive) { requestDelete(clip) } label: { Label("Delete", systemImage: "trash") }
         }
-        featureMenuItems(for: clip)
-        Divider()
-        Button(role: .destructive) { requestDelete(clip) } label: { Label("Delete", systemImage: "trash") }
     }
 }
