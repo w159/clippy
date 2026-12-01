@@ -1,13 +1,13 @@
 import SwiftUI
 
-/// Settings pane for URL scheme, Spotlight and the command line tool.
-struct AutomationSettingsPane: View {
+/// Settings sections for URL scheme, Spotlight and the command line tool. Hosted by the Integrations pane's Form.
+struct AutomationSettingsSections: View {
     @State private var allowWrites = AutomationSettings().allowURLSchemeWrites
     @State private var spotlight = AutomationSettings().spotlightIndexingEnabled
     @State private var installMessage: String?
 
     var body: some View {
-        Form {
+        Group {
             Section("URL scheme") {
                 Toggle("Allow URL scheme writes", isOn: $allowWrites)
                     .onChange(of: allowWrites) { _, value in AutomationSettings().allowURLSchemeWrites = value }
@@ -31,9 +31,7 @@ struct AutomationSettingsPane: View {
                     + "Reads are read-only and never show sensitive clips; writes go through this app.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            SettingsPaneActionsSection()
         }
-        .formStyle(.grouped)
     }
 
     private func install() -> String {

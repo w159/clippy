@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// Settings for the paste stack and copy-twice-to-append (FEAT-06, FEAT-13).
-/// Reads and writes `AppendPreferences`; clip content never leaves the device.
-struct PasteStackSettingsPane: View {
+/// Reads and writes `AppendPreferences`; clip content never leaves the device. Hosted by the Paste pane's Form.
+struct PasteStackSettingsSections: View {
     @State private var order = AppendPreferences.stackOrder
     @State private var appendEnabled = AppendPreferences.isEnabled
     @State private var window = AppendPreferences.window
@@ -12,7 +12,7 @@ struct PasteStackSettingsPane: View {
     init() {}
 
     var body: some View {
-        Form {
+        Group {
             Section {
                 Picker("Paste order", selection: $order) {
                     ForEach(PasteStackOrder.allCases) { Text($0.label).tag($0) }
@@ -52,8 +52,6 @@ struct PasteStackSettingsPane: View {
                 }
                 .onChange(of: mergeSeparator) { _, value in AppendPreferences.mergeSeparator = value }
             }
-            SettingsPaneActionsSection()
         }
-        .formStyle(.grouped)
     }
 }

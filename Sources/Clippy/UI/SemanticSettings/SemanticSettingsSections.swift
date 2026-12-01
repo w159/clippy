@@ -2,8 +2,8 @@ import SwiftUI
 
 /// Settings for semantic search and auto-filing. Everything here runs on this
 /// Mac; no clip content is sent anywhere. Assets are downloaded only when the
-/// user presses the button.
-struct SemanticSettingsPane: View {
+/// user presses the button. Hosted by the Suggestions pane's Form.
+struct SemanticSettingsSections: View {
     @Environment(\.clippyTokens) private var tokens
     @State private var semanticOn = SemanticSearchPreferences.standard.isEnabled
     @State private var autoFileOn = SemanticSearchPreferences.standard.isAutoFileEnabled
@@ -11,11 +11,11 @@ struct SemanticSettingsPane: View {
     @State private var assetsReady = NLContextualTextEmbedder().hasAvailableAssets
     @State private var downloading = false
 
-    /// Creates the pane; state is read from `SemanticSearchPreferences.standard`.
+    /// Creates the sections; state is read from `SemanticSearchPreferences.standard`.
     init() {}
 
     var body: some View {
-        Form {
+        Group {
             Section("Semantic search") {
                 Toggle("Search by meaning", isOn: $semanticOn)
                     .onChange(of: semanticOn) { _, value in SemanticSearchPreferences.standard.isEnabled = value }
@@ -36,9 +36,7 @@ struct SemanticSettingsPane: View {
                 Text("Suggestions are never applied until you accept them. Only a short preview and category names reach the on-device model.")
                     .font(.caption).foregroundStyle(tokens.textSecondary)
             }
-            SettingsPaneActionsSection()
         }
-        .formStyle(.grouped)
     }
 
     private func download() {

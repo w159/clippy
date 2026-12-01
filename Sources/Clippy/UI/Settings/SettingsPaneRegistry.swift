@@ -5,30 +5,38 @@ import SwiftUI
 
 /// Identifies one settings pane, in sidebar order.
 enum SettingsPaneID: String, CaseIterable, Identifiable {
-    case general, appearance, capture, preview, pasteStack, snippets, ai, intelligence, semantic, security, data,
-         integrations, automation, scripts, ocr, editor, about
+    case general, appearance, paste, capture, history, data, snippets, editor, ai, intelligence, security,
+         integrations, scripts, about
 
     var id: String { rawValue }
+
+    /// Pane ids that were folded into another pane, for persisted selections and `CLIPPY_SETTINGS_SECTION`.
+    static let legacyRawValues: [String: SettingsPaneID] = [
+        "preview": .appearance, "pasteStack": .paste, "semantic": .intelligence,
+        "automation": .integrations, "ocr": .capture,
+    ]
+
+    /// Resolves a current raw value, or a legacy one to the pane that now holds its settings.
+    init?(legacyRawValue raw: String) {
+        if let pane = SettingsPaneID(rawValue: raw) ?? Self.legacyRawValues[raw] { self = pane } else { return nil }
+    }
 
     /// Sidebar and header title.
     var title: String {
         switch self {
         case .general: return "General"
         case .appearance: return "Appearance"
+        case .paste: return "Paste"
         case .capture: return "Capture"
-        case .preview: return "Preview"
-        case .pasteStack: return "Paste Stack"
+        case .history: return "History"
+        case .data: return "Backup & Data"
         case .snippets: return "Snippets"
-        case .semantic: return "Semantic Search"
-        case .automation: return "Automation"
+        case .editor: return "Editor"
         case .ai: return "AI"
         case .intelligence: return "Suggestions"
-        case .security: return "Security"
-        case .data: return "Data"
+        case .security: return "Privacy & Security"
         case .integrations: return "Integrations"
         case .scripts: return "Scripts"
-        case .ocr: return "OCR"
-        case .editor: return "Editor"
         case .about: return "About"
         }
     }
@@ -38,20 +46,17 @@ enum SettingsPaneID: String, CaseIterable, Identifiable {
         switch self {
         case .general: return "gearshape"
         case .appearance: return "paintpalette"
+        case .paste: return "doc.on.clipboard.fill"
         case .capture: return "doc.on.clipboard"
-        case .preview: return "eye"
-        case .pasteStack: return "square.stack.3d.up"
+        case .history: return "clock.arrow.circlepath"
+        case .data: return "externaldrive"
         case .snippets: return "text.append"
-        case .semantic: return "sparkle.magnifyingglass"
-        case .automation: return "command"
+        case .editor: return "square.and.pencil"
         case .ai: return "sparkles"
         case .intelligence: return "brain.head.profile"
         case .security: return "lock.shield"
-        case .data: return "externaldrive"
         case .integrations: return "puzzlepiece.extension"
         case .scripts: return "terminal"
-        case .ocr: return "text.viewfinder"
-        case .editor: return "square.and.pencil"
         case .about: return "info.circle"
         }
     }
@@ -63,44 +68,50 @@ enum SettingsPaneID: String, CaseIterable, Identifiable {
         typealias Capture = CapturePreferences.Key
         switch self {
         case .general:
-            return [Keys.pastePlainTextByDefault, Keys.movePastedItemToTop, Keys.clickCopyOnly, Keys.keystrokeSpeed,
-                    Keys.keystrokeWarnThreshold, Keys.maxHistoryItems, Keys.allowMultipleCategories, Keys.hideOnClickAway,
-                    Keys.hideAfterPaste, Keys.hideOnEscape, Keys.panelFloatLevel, Keys.panelPinned, Keys.logLevel,
-                    ExternalEditorPreference.defaultsKey, StatusItemPreferences.clickBehaviorKey]
+            return [Keys.hideOnClickAway, Keys.hideAfterPaste, Keys.hideOnEscape, Keys.panelFloatLevel, Keys.panelPinned,
+                    Keys.positionMode, Keys.panelWidth, Keys.panelHeight, Keys.rememberPanelSize,
+                    StatusItemPreferences.clickBehaviorKey]
                 + HotKeyAction.allCases.flatMap { [$0.defaultsKey, $0.disabledKey] }
         case .appearance:
             return [Keys.themePreset, Keys.appearanceMode, Keys.accentTheme, Keys.panelMaterial, Keys.panelOpacity,
                     Keys.customIsDark, Keys.cardStyle, Keys.cardColorMode, Keys.cardTintStrength,
                     Keys.highContrastCardText, Keys.showAppIcons, Keys.showSectionHeaders, Keys.fontFamily,
-                    Keys.fontSizeBase, Keys.positionMode, Keys.panelWidth, Keys.panelHeight, Keys.rememberPanelSize,
-                    GridPreferences.columnModeKey, GridPreferences.densityKey]
+                    Keys.fontSizeBase, GridPreferences.columnModeKey, GridPreferences.densityKey,
+                    PreviewColumnPreferences.enabledKey, PreviewColumnPreferences.widthKey, LinkPreviewPreferences.enabledKey,
+                    LinkPreviewPreferences.allowKey, LinkPreviewPreferences.denyKey]
                 + Self.colorOverrideKeys
+        case .paste:
+            return [Keys.pastePlainTextByDefault, Keys.movePastedItemToTop, Keys.clickCopyOnly, Keys.keystrokeSpeed,
+                    Keys.keystrokeWarnThreshold, Capture.pasteProfiles]
         case .capture:
             return [Keys.pollingIntervalMs, Keys.captureImages, Keys.maxImageSizeMB, Keys.captureFiles, Keys.maxFileSizeMB,
                     Keys.captureSoundEnabled, Keys.captureSoundName, Keys.captureSoundID, Keys.captureSoundVolume,
-                    Keys.ignoredBundleIDs, Capture.captureOnLaunch, Capture.typeBlocklist, Capture.sensitiveAutoClearSeconds,
-                    Capture.autoClearDeletesHistory, Capture.pasteProfiles]
+                    Keys.ignoredBundleIDs, Capture.captureOnLaunch, Capture.typeBlocklist, Capture.ocrLanguages]
+        case .history:
+            return [Keys.maxHistoryItems, Keys.allowMultipleCategories]
+        case .data:
+            return [Keys.iCloudSyncEnabled]
         case .ai:
             return [Keys.aiEnabled, AIProviderStore.Keys.instances, AIProviderStore.Keys.activeID,
                     Keys.aiProvider, Keys.aiModel, Keys.aiBaseURL, Keys.aiAzureAPIVersion,
                     Keys.aiAutoSuggestTitles, Keys.aiAgentAllowScripts, Keys.aiAgentAllowCodeExecution, Keys.aiAgentAllowWebSearch]
         case .intelligence:
-            return [Keys.suggestionsEnabled, Keys.suggestionsLimit, Keys.suggestionsUseWindowText, Keys.suggestionsAutoOpen]
+            return [Keys.suggestionsEnabled, Keys.suggestionsLimit, Keys.suggestionsUseWindowText, Keys.suggestionsAutoOpen,
+                    "clippy.semantic.enabled", "clippy.semantic.autoFile.enabled", "clippy.semantic.autoFile.foundationRefinement"]
+        case .security:
+            return [Capture.sensitiveAutoClearSeconds, Capture.autoClearDeletesHistory]
         case .integrations:
             return [Keys.onePasswordEnabled, Keys.onePasswordVault, Keys.onePasswordAutoClearClipboard,
-                    Keys.onePasswordAutoClearDelaySecs, Keys.iCloudSyncEnabled, Keys.mcpEnabled, Keys.mcpPort]
-        case .ocr: return [Capture.ocrLanguages]
-        case .preview:
-            return [PreviewColumnPreferences.enabledKey, PreviewColumnPreferences.widthKey, LinkPreviewPreferences.enabledKey,
-                    LinkPreviewPreferences.allowKey, LinkPreviewPreferences.denyKey]
+                    Keys.onePasswordAutoClearDelaySecs, Keys.mcpEnabled, Keys.mcpPort,
+                    AutomationSettings.urlSchemeWritesKey, AutomationSettings.spotlightIndexingKey]
         case .snippets:
             return ["clippy.snippets.expansionEnabled", "clippy.snippets.triggerMode", "clippy.snippets.caseSensitive",
                     "clippy.snippets.excludedBundleIDs", "clippy.snippets.allowEnvPlaceholder"]
-        case .semantic:
-            return ["clippy.semantic.enabled", "clippy.semantic.autoFile.enabled", "clippy.semantic.autoFile.foundationRefinement"]
-        case .automation:
-            return [AutomationSettings.urlSchemeWritesKey, AutomationSettings.spotlightIndexingKey]
-        case .pasteStack, .security, .data, .editor, .scripts, .about: return []
+        case .editor:
+            return [ExternalEditorPreference.defaultsKey]
+        case .about:
+            return [Keys.logLevel]
+        case .scripts: return []
         }
     }
 
@@ -123,10 +134,7 @@ enum SettingsPaneID: String, CaseIterable, Identifiable {
 
     /// True for the grouped-Form panes, which the shell constrains to the centered settings column.
     var usesFormColumn: Bool {
-        switch self {
-        case .general, .appearance, .capture, .ai, .integrations, .about: return true
-        default: return false
-        }
+        self != .scripts
     }
 
     /// Width of the centered settings column, shared by Form and scroll panes.
@@ -144,11 +152,10 @@ struct SettingsPaneSection: Identifiable {
 
     /// Every pane appears in exactly one section, in sidebar order.
     static let all: [SettingsPaneSection] = [
-        .init(title: "App", panes: [.general, .appearance, .about]),
-        .init(title: "Capture & Data", panes: [.capture, .pasteStack, .snippets, .preview, .editor, .ocr, .data]),
-        .init(title: "Intelligence", panes: [.ai, .intelligence, .semantic]),
-        .init(title: "Extend", panes: [.integrations, .automation, .scripts]),
-        .init(title: "Privacy", panes: [.security]),
+        .init(title: "Clippy", panes: [.general, .appearance, .paste]),
+        .init(title: "Clipboard", panes: [.capture, .history, .data, .snippets, .editor]),
+        .init(title: "Intelligence", panes: [.ai, .intelligence]),
+        .init(title: "Privacy & Extensions", panes: [.security, .integrations, .scripts, .about]),
     ]
 }
 
@@ -160,20 +167,17 @@ enum SettingsPaneRegistry {
         switch pane {
         case .general: GeneralSettingsTab()
         case .appearance: AppearanceSettingsTab()
+        case .paste: PasteSettingsPane()
         case .capture: CaptureSettingsTab()
-        case .ai: AISettingsTab()
-        case .preview: PreviewSettingsPane()
-        case .pasteStack: PasteStackSettingsPane()
+        case .history: HistorySettingsPane()
+        case .data: DataSettingsPane()
         case .snippets: SnippetsSettingsPane()
-        case .semantic: SemanticSettingsPane()
-        case .automation: AutomationSettingsPane()
+        case .editor: EditorSettingsPane()
+        case .ai: AISettingsTab()
         case .intelligence: IntelligenceSettingsPane()
         case .security: SecuritySettingsPane()
-        case .data: DataSettingsPane()
         case .integrations: IntegrationsSettingsTab()
         case .scripts: ScriptsView()
-        case .ocr: OCRSettingsPane()
-        case .editor: EditorSettingsPane()
         case .about: AboutSettingsPane()
         }
     }

@@ -2,15 +2,12 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-// The Integrations settings tab (1Password, iCloud, MCP, archive).
+// The Integrations settings tab (1Password, MCP server and token, client installs, URL scheme, Spotlight, command line tool).
 
 struct IntegrationsSettingsTab: View {
     @Bindable var settings = AppSettings.shared
-    var cloud = ICloudSyncService.shared
     var mcpController = McpServerController.shared
     @Environment(\.clippyTokens) var tokens
-    @State var exportResult: String?
-    @State var archiveResult: String?
     // Audit finding: MCP was filed under "AI". The MCP sections live here now.
     // Audit finding: isPortFree was called inline on every body render. Cache it
     // and recompute only when the port or the server status changes.
@@ -41,46 +38,6 @@ struct IntegrationsSettingsTab: View {
 
     var body: some View {
         Form {
-            Section("Categories and pins") {
-                LabeledContent("Pinned archive") {
-                    HStack {
-                        Button("Export\u{2026}") { exportTOML() }.help("Export clippy.toml")
-                        Button("Import\u{2026}") { importTOML() }.help("Import clippy.toml")
-                    }
-                }
-                .settingsRow("integrations.archive")
-                if let archiveResult {
-                    Text(archiveResult)
-                        .font(.caption)
-                        .foregroundStyle(tokens.textSecondary)
-                }
-                Text("clippy.toml is a human-readable file of every category (name, color, icon, order) and the clips pinned into " +
-                    "it. Edit it in any text editor and re-import to make bulk changes. Importing is non-destructive: it adds and " +
-                    "updates, never clears.")
-                    .font(.caption)
-                    .foregroundStyle(tokens.textSecondary)
-            }
-
-            Section("Data") {
-                LabeledContent("Export history") {
-                    Button("Export as JSON\u{2026}") { exportJSON() }
-                }
-                .settingsRow("integrations.history")
-                if let exportResult {
-                    Text(exportResult)
-                        .font(.caption)
-                        .foregroundStyle(tokens.textSecondary)
-                }
-                LabeledContent("Database") {
-                    Button("Reveal in Finder") {
-                        NSWorkspace.shared.activateFileViewerSelecting([ClipDatabase.shared.databaseURL])
-                    }
-                }
-                Text("Everything is stored locally in a SQLite file you can inspect or back up.")
-                    .font(.caption)
-                    .foregroundStyle(tokens.textSecondary)
-            }
-
             Section("1Password") {
                 Toggle("Show 1Password vault in the sidebar", isOn: $settings.onePasswordEnabled)
                     .settingsRow("integrations.onePassword")
@@ -129,9 +86,8 @@ struct IntegrationsSettingsTab: View {
                     .foregroundStyle(tokens.textSecondary)
             }
 
-            iCloudSection
-
             mcpSection
+            AutomationSettingsSections()
             SettingsPaneActionsSection()
         }
         .formStyle(.grouped)
@@ -159,41 +115,6 @@ struct IntegrationsSettingsTab: View {
         }
     }
 
-    // MARK: - iCloud
-
-    /// SET-04: the toggle is disabled with an explanation when iCloud Drive is off.
-    @ViewBuilder
-    private var iCloudSection: some View {
-        Section("iCloud sync") {
-            Toggle("Sync clips and categories through iCloud Drive", isOn: $settings.iCloudSyncEnabled)
-                .settingsManaged(AppSettings.Keys.iCloudSyncEnabled)
-                .disabled(!cloud.isAvailable)
-                .settingsRow("integrations.icloud")
-                .onChange(of: settings.iCloudSyncEnabled) { _, enabled in
-                    if enabled { ICloudSyncService.shared.startIfEnabled() }
-                }
-            if !cloud.isAvailable {
-                SettingsStatusLine(kind: .warning, text: "iCloud Drive is off on this Mac, so sync is unavailable.")
-                Button("Open iCloud Settings\u{2026}") {
-                    if let url = URL(string: "x-apple.systempreferences:com.apple.systempreferences.AppleIDSettings") {
-                        NSWorkspace.shared.open(url)
-                    }
-                }
-            } else {
-                HStack {
-                    Button(cloud.syncing ? "Syncing..." : "Sync now") { Task { await ICloudSyncService.shared.sync() } }
-                        .disabled(!settings.iCloudSyncEnabled || cloud.syncing)
-                    if syncStatusFailed {
-                        SettingsStatusLine(kind: .failure, text: cloud.status)
-                    } else {
-                        Text(cloud.status).font(.caption).foregroundStyle(tokens.textSecondary)
-                    }
-                }
-            }
-            SettingsNote("Writes your categories and pinned clips to an iCloud Drive file (iCloud Drive > Clippy) that your other Macs " +
-                "read on sync. Non-destructive: it merges, never clears. No CloudKit, no special entitlement.")
-        }
-    }
 }
 
 #Preview("Integrations") { IntegrationsSettingsTab().clippyDesignSystem().frame(width: 640, height: 700) }

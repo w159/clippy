@@ -58,6 +58,11 @@ final class PanelHarnessTests: XCTestCase {
         ]
         for (offset, text) in texts.enumerated() {
             var clip = makeTextClip(text, createdAt: base.addingTimeInterval(Double(offset) * 60))
+            if text.hasPrefix("let value") {
+                // Untitled, so its card is named after the app it came from.
+                clip.sourceAppName = "Visual Studio Code"
+                clip.sourceAppBundleID = "com.microsoft.VSCode"
+            }
             try db.saveCapturedClip(&clip, cap: 1000)
         }
         let filed = try XCTUnwrap(try db.allClips().first { $0.contentText.hasPrefix("Quarterly") }?.id)
@@ -446,6 +451,30 @@ final class PanelHarnessTests: XCTestCase {
         if store.query != "deck" { dumpDiagnostics("typing from the list") }
         pump(seconds: 0.8)
         XCTAssertEqual(store.clips.map(\.contentText), ["Send the deck to jo@example.com before the review"])
+
+        // 6. What the card shows is searchable: the source app of an untitled clip,
+        // the card's visible name, and a word from the middle of its contents.
+        let codeClip = "let value = getUserName(id)"
+        clearQuery()
+        typeText("studio")
+        pump(until: "source app name search landed") { !self.store.hasPendingSearch && !self.store.clips.isEmpty }
+        XCTAssertEqual(store.clips.map(\.contentText), [codeClip], "a source app name finds its untitled clip")
+        assertShown("getUserName", "the clip from the searched app is on screen")
+        assertNotShown("pad thai")
+
+        clearQuery()
+        typeText("Visual Studio Code")
+        pump(until: "visible card name search landed") { !self.store.hasPendingSearch && !self.store.clips.isEmpty }
+        XCTAssertEqual(store.clips.map(\.contentText), [codeClip], "the card's visible name finds the card")
+        assertShown("getUserName", "the card named by the search is on screen")
+
+        clearQuery()
+        typeText("before")
+        pump(until: "mid-content search landed") { !self.store.hasPendingSearch && !self.store.clips.isEmpty }
+        XCTAssertEqual(store.clips.map(\.contentText), ["Send the deck to jo@example.com before the review"],
+                       "a word from the middle of the contents finds the clip")
+        assertShown("Send the deck", "the clip holding the searched word is on screen")
+        assertNotShown("pad thai")
     }
 
     // MARK: - Search regressions (2.4.2)

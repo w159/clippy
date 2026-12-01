@@ -20,20 +20,20 @@ enum SettingsSearchCatalog {
         row("general.launchAtLogin", .general, "Launch Clippy at login", ["startup", "login item", "boot"]),
         row("general.hotkey", .general, "Shortcuts", ["hotkey", "keyboard", "paste plain", "paste stack", "open panel", "record"]),
         row("general.statusItem", .general, "Menu bar icon click", ["status item", "menu", "left click"]),
-        row("general.plainText", .general, "Paste as plain text by default", ["formatting", "rich text"]),
-        row("general.moveToTop", .general, "Move pasted item to top of history", ["reorder"]),
-        row("general.clickCopyOnly", .general, SettingsCopy.clickCopyOnlyTitle, ["click", "double-click", "return", "enter"]),
-        row("general.keystrokeSpeed", .general, "Keystroke typing speed", ["type", "send as keystrokes"]),
-        row("general.keystrokeWarn", .general, "Confirm before typing long clips", ["characters", "confirmation"]),
-        row("general.maxHistory", .general, "History size", ["keep", "limit", "items"]),
-        row("general.multiCategory", .general, "Allow a clip in multiple categories", ["categories"]),
+        row("general.plainText", .paste, "Paste as plain text by default", ["formatting", "rich text"]),
+        row("general.moveToTop", .paste, "Move pasted item to top of history", ["reorder"]),
+        row("general.clickCopyOnly", .paste, SettingsCopy.clickCopyOnlyTitle, ["click", "double-click", "return", "enter"]),
+        row("general.keystrokeSpeed", .paste, "Keystroke typing speed", ["type", "send as keystrokes"]),
+        row("general.keystrokeWarn", .paste, "Confirm before typing long clips", ["characters", "confirmation"]),
+        row("general.maxHistory", .history, "History size", ["keep", "limit", "items"]),
+        row("general.multiCategory", .history, "Allow a clip in multiple categories", ["categories"]),
         row("general.hideClickAway", .general, "Hide panel when clicking away", ["dismiss"]),
         row("general.hideAfterPaste", .general, "Hide panel after pasting", ["close"]),
         row("general.escape", .general, "Escape closes the panel", ["esc"]),
         row("general.windowLevel", .general, "Panel window level", ["always on top", "float"]),
         row("general.pin", .general, "Pin panel open", ["pinned"]),
-        row("general.logLevel", .general, "Log level", ["logging", "console", "verbose", "debug"]),
-        row("general.externalEditor", .general, "External editor", ["edit in", "sublime", "bbedit", "vscode"]),
+        row("general.logLevel", .about, "Log level", ["logging", "console", "verbose", "debug"]),
+        row("general.externalEditor", .editor, "External editor", ["edit in", "sublime", "bbedit", "vscode"]),
         row("general.reset", .general, "Reset all settings to defaults", ["restore", "factory"]),
     ]
 
@@ -52,8 +52,8 @@ enum SettingsSearchCatalog {
         row("appearance.sectionHeaders", .appearance, "Group clips under date headers", ["timeline", "today"]),
         row("appearance.font", .appearance, "Font", ["typography", "family"]),
         row("appearance.fontSize", .appearance, "Font size", ["text size", "typography"]),
-        row("appearance.position", .appearance, "Open panel at", ["position", "caret", "cursor"]),
-        row("appearance.size", .appearance, "Panel size", ["width", "height", "remember"]),
+        row("appearance.position", .general, "Open panel at", ["position", "caret", "cursor"]),
+        row("appearance.size", .general, "Panel size", ["width", "height", "remember"]),
     ]
 
     private static let capture: [SettingsSearchEntry] = [
@@ -66,14 +66,14 @@ enum SettingsSearchCatalog {
         row("capture.ignoredApps", .capture, "Ignored apps", ["blocklist", "bundle id", "exclude"]),
         row("capture.onLaunch", .capture, "Capture clipboard on launch", ["startup"]),
         row("capture.typeBlocklist", .capture, "Ignored pasteboard types", ["uti", "blocklist"]),
-        row("capture.sensitiveClear", .capture, "Auto-clear sensitive clips", ["password", "secret", "delete history"]),
-        row("capture.pasteProfiles", .capture, "Paste behavior per app", ["plain text", "terminal", "override"]),
+        row("capture.sensitiveClear", .security, "Auto-clear sensitive clips", ["password", "secret", "delete history"]),
+        row("capture.pasteProfiles", .paste, "Paste behavior per app", ["plain text", "terminal", "override"]),
     ]
 
     private static let ai: [SettingsSearchEntry] = [
         row("ai.enabled", .ai, "Enable AI and agentic features", ["llm"]),
         row("ai.provider", .ai, "Providers: add, select, duplicate or remove", ["openai", "anthropic", "ollama", "azure", "apple intelligence", "local", "cloud", "aggregator"]),
-        row("ai.advanced", .ai, "Advanced provider settings", ["headers", "temperature", "tokens", "reasoning", "timeouts"]),
+        row("ai.advanced", .ai, "Request headers and generation", ["headers", "temperature", "tokens", "reasoning", "timeouts"]),
         row("ai.body", .ai, "Extra body JSON"),
         row("ai.model", .ai, "Model"),
         row("ai.endpoint", .ai, "Endpoint URL", ["base url"]),
@@ -87,10 +87,10 @@ enum SettingsSearchCatalog {
     ]
 
     private static let integrations: [SettingsSearchEntry] = [
-        row("integrations.archive", .integrations, "Pinned archive", ["toml", "export", "import", "categories"]),
-        row("integrations.history", .integrations, "Export history", ["json"]),
+        row("integrations.archive", .history, "Pinned archive", ["toml", "export", "import", "categories"]),
+        row("integrations.history", .data, "Export history", ["json"]),
         row("integrations.onePassword", .integrations, "1Password", ["vault", "op cli"]),
-        row("integrations.icloud", .integrations, "iCloud sync", ["icloud drive", "sync now"]),
+        row("integrations.icloud", .data, "iCloud sync", ["icloud drive", "sync now"]),
         row("integrations.mcp", .integrations, "MCP server", ["model context protocol", "claude"]),
         row("integrations.mcpPort", .integrations, "MCP port", ["server"]),
         row("integrations.mcpToken", .integrations, "MCP token", ["rotate", "bearer", "authentication"]),
@@ -98,18 +98,20 @@ enum SettingsSearchCatalog {
     ]
 
     private static let features: [SettingsSearchEntry] = [
-        row("preview", .preview, "Preview", ["quick look", "space bar", "link preview", "code preview", "preview column", "collections"]),
-        row("pasteStack", .pasteStack, "Paste stack", ["queue", "collect", "paste next", "sequential", "multi paste"]),
+        row("preview", .appearance, "Preview", ["quick look", "space bar", "link preview", "code preview", "preview column", "collections"]),
+        row("pasteStack", .paste, "Paste stack", ["queue", "collect", "paste next", "sequential", "multi paste"]),
         row("snippets", .snippets, "Snippets", ["text expansion", "abbreviation", "trigger", "expander", "placeholders", "templates"]),
-        row("semantic", .semantic, "Semantic search", ["translate", "describe image", "auto file", "on-device", "meaning", "embeddings"]),
-        row("automation", .automation, "Automation", ["url scheme", "clippy://", "command line", "cli", "shortcuts", "spotlight", "app intents"]),
+        row("semantic", .intelligence, "Semantic search", ["translate", "describe image", "auto file", "on-device", "meaning", "embeddings"]),
+        row("automation", .integrations, "Automation", ["url scheme", "clippy://", "command line", "cli", "shortcuts", "spotlight", "app intents"]),
     ]
 
     private static let others: [SettingsSearchEntry] = [
-        row("security", .security, "Security", ["app lock", "audit log", "retention", "sensitive"]),
-        row("data", .data, "Data", ["backup", "database", "retention"]),
+        row("security", .security, "Privacy & Security", ["app lock", "audit log", "sensitive", "sandbox"]),
+        row("paste", .paste, "Paste", ["pasting", "plain text", "paste stack", "per app"]),
+        row("history", .history, "History", ["retention", "storage", "limit", "categories", "smart collections"]),
+        row("data", .data, "Backup & Data", ["backup", "database", "export", "import", "icloud", "maintenance"]),
         row("intelligence", .intelligence, "Smart suggestions", ["suggestions", "on-device"]),
-        row("ocr", .ocr, "OCR languages", ["text recognition", "vision"]),
+        row("ocr", .capture, "Text recognition (OCR)", ["text recognition", "vision"]),
         row("editor", .editor, "Editor", ["rich text", "code"]),
         row("scripts", .scripts, "Scripts", ["shell", "automation", "sandbox"]),
         row("about", .about, "About Clippy", ["version", "build", "licenses", "updates", "diagnostics"]),

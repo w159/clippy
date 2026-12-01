@@ -88,7 +88,7 @@ enum URLSchemeHandler {
         let alert = NSAlert()
         alert.messageText = "Allow a link to \(action == .add ? "add a clip" : "paste into the frontmost app")?"
         alert.informativeText = "Another app or web page opened a clippy:// link that changes data. "
-            + "You can permanently allow this in Settings > Automation."
+            + "You can permanently allow this in Settings > Integrations."
         alert.addButton(withTitle: "Allow Once")
         alert.addButton(withTitle: "Cancel")
         return alert.runModal() == .alertFirstButtonReturn

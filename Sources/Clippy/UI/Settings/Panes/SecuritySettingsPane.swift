@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Security settings: app lock, managed status, sensitive content, retention, audit log, MCP token, sandbox, capture guards.
+/// Privacy & Security settings: app lock, managed status, sensitive content, script sandbox, audit log.
 struct SecuritySettingsPane: View {
     @State private var notice: PaneNotice?
 
@@ -8,12 +8,11 @@ struct SecuritySettingsPane: View {
     init() {}
 
     var body: some View {
-        PaneScroll(title: "Security", notice: $notice) {
+        PaneScroll(title: "Privacy & Security", notice: $notice) {
             SecurityAppLockSection(notice: $notice)
             SecuritySensitiveSection(notice: $notice)
-            SecurityRetentionSection(notice: $notice)
+            SecuritySandboxSection()
             SecurityAuditSection(notice: $notice)
-            SecurityAccessSection(notice: $notice)
         }
     }
 }

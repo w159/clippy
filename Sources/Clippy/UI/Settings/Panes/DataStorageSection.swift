@@ -1,10 +1,8 @@
 import SwiftUI
 
-/// Storage ceiling with current usage, plus a read-only iCloud sync summary.
+/// The total-clips limit and current usage rows, placed inside the History "Limits" section.
 struct DataStorageSection: View {
     @Environment(\.clippyTokens) private var tokens
-    private let settings = AppSettings.shared
-    private let cloud = ICloudSyncService.shared
     @State private var ceiling = StorageCeiling.current
     @State private var usage: StorageUsage?
 
@@ -13,35 +11,22 @@ struct DataStorageSection: View {
 
     var body: some View {
         Group {
-            PaneSection("Storage", footer: Self.ceilingNote) {
-                SettingsRow(title: "Clip limit", detail: Text("\(ceiling.formatted()) clips")) {
-                    Stepper("Clip limit", value: $ceiling, in: StorageCeiling.minimum...1_000_000, step: 500).labelsHidden()
-                        .onChange(of: ceiling) { _, value in StorageCeiling.current = value; reloadUsage() }
+            LabeledContent("Total clips, including categories") {
+                Stepper(value: $ceiling, in: StorageCeiling.minimum...1_000_000, step: 500) {
+                    Text("\(ceiling.formatted()) clips").monospacedDigit().frame(minWidth: 110, alignment: .trailing)
                 }
-                SettingsRow(title: "Current usage", detail: Text(usageDetail)) {
+                .onChange(of: ceiling) { _, value in StorageCeiling.current = value; reloadUsage() }
+            }
+            LabeledContent("In use") {
+                HStack(spacing: 6) {
                     if usage?.isNearCeiling == true {
                         Label("Near limit", systemImage: "exclamationmark.triangle.fill").foregroundStyle(tokens.warning)
                     }
-                }
-            }
-            PaneSection("iCloud sync", footer: "Turn sync on or off in Integrations. This is a read-only summary.") {
-                SettingsRow(title: "Status", detail: Text(cloudDetail)) {
-                    Image(systemName: cloudOK ? "checkmark.icloud.fill" : "icloud.slash").foregroundStyle(cloudOK ? tokens.success : tokens.textSecondary)
-                        .accessibilityHidden(true)
+                    Text(usageDetail).monospacedDigit()
                 }
             }
         }
         .onAppear(perform: reloadUsage)
-    }
-
-    private static let ceilingNote = "When history reaches the limit, the oldest uncategorized clips are removed. "
-        + "Clippy warns at \(Int(StorageCeiling.warningFraction * 100))% so you can raise the limit or clean up first."
-
-    private var cloudOK: Bool { settings.iCloudSyncEnabled && cloud.isAvailable }
-
-    private var cloudDetail: String {
-        if !cloud.isAvailable { return "iCloud Drive is not available on this Mac." }
-        return settings.iCloudSyncEnabled ? "On. Syncing through iCloud Drive." : "Off."
     }
 
     private var usageDetail: String {

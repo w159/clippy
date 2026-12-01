@@ -22,8 +22,9 @@ extension ClipDatabase {
         try search(matching: query, limit: limit).clips
     }
 
-    /// Full search: free text and phrases match the clip text, title and OCR text
-    /// (FTS5 word prefixes plus LIKE fragments), everything else is SQL. Derived
+    /// Full search: free text and phrases match the clip text, title, OCR text,
+    /// source app name and bundle id, and file path (FTS5 word prefixes over the
+    /// text columns plus LIKE fragments over all of them), everything else is SQL. Derived
     /// kinds (`#link`...) and their negations finish in Swift, paging until
     /// `limit` results or exhaustion. Ordering: whole-word matches first, then
     /// fragment matches, newest first within each.
@@ -104,7 +105,7 @@ extension ClipDatabase {
 
     private static func passesResidual(_ clip: Clip, _ residual: ResidualTerms) -> Bool {
         guard !residual.isEmpty else { return true }
-        let haystacks = [clip.contentText, clip.userTitle ?? "", clip.ocrText ?? ""]
+        let haystacks = clip.freeTextHaystacks
         func has(_ needle: String) -> Bool { haystacks.contains { SearchHighlight.contains($0, needle) } }
         return residual.needed.allSatisfy(has) && !residual.forbidden.contains(where: has)
     }
@@ -128,8 +129,9 @@ extension ClipDatabase {
     }
 
     static func plan(_ parsed: ParsedQuery, db: Database, warnings: inout [QueryWarning]) throws -> SearchPlan {
-        // Free text: every word and phrase must occur in the clip's text, title
-        // or recognised text. A word matches as the start of a word through the
+        // Free text: every word and phrase must occur in the clip's text, title,
+        // recognised text, source app name or bundle id, or file path (what the
+        // card shows as its name). A word matches as the start of a word through the
         // FTS5 index (case and diacritic insensitive, so "inv" finds "Invoice"
         // and "cafe" finds its accented spelling) or anywhere as a fragment through LIKE, so
         // "hub" finds "github", "Name" finds "getUserName" and "@" or "c++" find
@@ -173,6 +175,11 @@ extension ClipDatabase {
         }
         for word in parsed.excludedTerms { addExcluded(word, wordPattern(word)) }
         for phrase in parsed.excludedPhrases { addExcluded(phrase, phrasePattern(phrase)) }
+        // `-#word`: neither text nor app may contain it.
+        for word in parsed.excludedHashTerms {
+            filterClauses.append("NOT (" + containsClause(nil, "#" + word, &filterArgs) + " OR " + appPredicate + ")")
+            filterArgs.append(contentsOf: [likePattern(word), likePattern(word)])
+        }
 
         if !parsed.kinds.isEmpty {
             let stored = Set(parsed.kinds.map { $0.storedContentKind.rawValue }).sorted()
@@ -185,11 +192,23 @@ extension ClipDatabase {
             filterArgs.append(contentsOf: excludedStored)
         }
 
-        if !parsed.sourceApps.isEmpty {
-            filterClauses.append("(" + parsed.sourceApps.map { _ in appPredicate }.joined(separator: " OR ") + ")")
-            for app in parsed.sourceApps { filterArgs.append(contentsOf: [likePattern(app), likePattern(app)]) }
+        // `app:` is an exact app filter; a plain `#word` is text-or-app (it may be
+        // part of the clip, "Invoice #4521", or name an app, "#edge"). Every
+        // positive one ORs together.
+        let exactApps = parsed.exactSourceApps
+        if !exactApps.isEmpty || !parsed.hashTerms.isEmpty {
+            var options: [String] = []
+            for app in exactApps {
+                options.append(appPredicate)
+                filterArgs.append(contentsOf: [likePattern(app), likePattern(app)])
+            }
+            for word in parsed.hashTerms {
+                options.append("(" + containsClause(nil, "#" + word, &filterArgs) + " OR " + appPredicate + ")")
+                filterArgs.append(contentsOf: [likePattern(word), likePattern(word)])
+            }
+            filterClauses.append("(" + options.joined(separator: " OR ") + ")")
         }
-        for app in parsed.excludedApps {
+        for app in parsed.exactExcludedApps {
             filterClauses.append("NOT \(appPredicate)")
             filterArgs.append(contentsOf: [likePattern(app), likePattern(app)])
         }
@@ -257,7 +276,7 @@ extension ClipDatabase {
 
     /// True when the clip contains `needle`: as a word prefix through the FTS5
     /// index when `pattern` exists, else (or also) as a LIKE fragment of the text,
-    /// title or OCR text. The IN subquery is uncorrelated, so SQLite builds it once
+    /// title, OCR text, source app name or bundle id, or file path. The IN subquery is uncorrelated, so SQLite builds it once
     /// per search and LIKE only runs on rows the index did not already match.
     private static func containsClause(_ pattern: FTS5Pattern?, _ needle: String,
                                        _ args: inout [DatabaseValueConvertible]) -> String {
@@ -270,7 +289,10 @@ extension ClipDatabase {
         options.append("clips.contentText LIKE ? ESCAPE '\\'")
         options.append("COALESCE(clips.userTitle, '') LIKE ? ESCAPE '\\'")
         options.append("COALESCE(clips.ocrText, '') LIKE ? ESCAPE '\\'")
-        args.append(contentsOf: [like, like, like])
+        options.append("COALESCE(clips.sourceAppName, '') LIKE ? ESCAPE '\\'")
+        options.append("COALESCE(clips.sourceAppBundleID, '') LIKE ? ESCAPE '\\'")
+        options.append("COALESCE(clips.filePath, '') LIKE ? ESCAPE '\\'")
+        args.append(contentsOf: [like, like, like, like, like, like])
         return "(" + options.joined(separator: " OR ") + ")"
     }
 
@@ -320,5 +342,13 @@ extension ClipDatabase {
             clauses.append("NOT " + member(excluded.count))
             args.append(contentsOf: excluded)
         }
+    }
+}
+
+extension Clip {
+    /// Every field free text matches: what the card shows (its title or source app
+    /// name) plus the content, recognised text, bundle id and file path.
+    var freeTextHaystacks: [String] {
+        [contentText, userTitle ?? "", ocrText ?? "", sourceAppName ?? "", sourceAppBundleID ?? "", filePath ?? ""]
     }
 }

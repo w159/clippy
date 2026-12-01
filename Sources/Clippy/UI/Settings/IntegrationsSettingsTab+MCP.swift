@@ -33,6 +33,13 @@ extension IntegrationsSettingsTab {
                     Text(mcpController.status.description).font(.caption).foregroundStyle(tokens.textSecondary).textSelection(.enabled)
                 }
             }
+            HStack(spacing: 8) {
+                Button(mcpTesting ? "Testing..." : "Test MCP server") { mcpTest() }
+                    .disabled(mcpTesting || !mcpController.status.isRunning)
+                if let mcpTestResult { StatusOutcomeLabel(outcome: mcpTestResult, successColor: tokens.success) }
+            }
+        }
+        Section("MCP token") {
             SettingsSecretField(typeLabel: "Access token") {
                 await Task.detached { try? McpTokenProvider.shared.token() }.value
             }
@@ -40,11 +47,6 @@ extension IntegrationsSettingsTab {
             Button("Rotate Token\u{2026}") { showRotateConfirmation = true }
             SettingsNote(tokenNote ?? "Stored in the Keychain and written into installed client configs. Rotating restarts the server " +
                 "and re-syncs installed clients; the old token stops working immediately.")
-            HStack(spacing: 8) {
-                Button(mcpTesting ? "Testing..." : "Test MCP server") { mcpTest() }
-                    .disabled(mcpTesting || !mcpController.status.isRunning)
-                if let mcpTestResult { StatusOutcomeLabel(outcome: mcpTestResult, successColor: tokens.success) }
-            }
         }
         Section("Install for\u{2026}") {
             ForEach(McpClient.allCases) { client in installRow(client) }
@@ -138,6 +140,7 @@ extension IntegrationsSettingsTab {
     func rotateToken() {
         tokenNote = nil
         McpServerController.shared.rotateToken { rotated in
+            if rotated { AuditLog.shared.record(actor: "settings", action: "rotate-mcp-token", detail: "token rotated", clipIDs: []) }
             tokenNote = rotated
                 ? "Token rotated. The server is restarting and installed clients are being re-synced."
                 : "Could not rotate the token. Check Keychain access."

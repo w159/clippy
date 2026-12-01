@@ -1,7 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// Smart Suggestions settings: behavior, Accessibility, on-device model, dismissals, diagnostics, cache.
+/// Suggestions settings: Smart Suggestions behavior, Accessibility, on-device model, semantic search,
+/// category suggestions, cache, dismissals and diagnostics.
 struct IntelligenceSettingsPane: View {
     @Environment(\.clippyTokens) private var tokens
     @Bindable private var settings = AppSettings.shared
@@ -20,9 +21,10 @@ struct IntelligenceSettingsPane: View {
             behaviorSection
             accessibilitySection
             modelSection
+            SemanticSettingsSections()
+            cacheSection
             IntelligenceDismissalsSection(notice: $notice)
             IntelligenceDiagnosticsSection()
-            cacheSection
         }
         .onAppear(perform: refresh)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in refresh() }

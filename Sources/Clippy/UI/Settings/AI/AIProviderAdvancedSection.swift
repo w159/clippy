@@ -1,33 +1,33 @@
 import SwiftUI
 
+/// The provider's request headers, extra request body and generation parameters, as ordinary sections.
 struct AIProviderAdvancedSection: View {
     var model: AIProviderManagerModel
     @Binding var draft: ProviderInstance
     let descriptor: ProviderDescriptor
     @Environment(\.clippyTokens) private var tokens
-    #if DEBUG
-    @State private var expanded = ProcessInfo.processInfo.environment["CLIPPY_AI_SHOW_ADVANCED"] == "1"
-    #else
-    @State private var expanded = false
-    #endif
 
     var body: some View {
-        PaneSection("Advanced") {
-            DisclosureGroup("Headers, request body and generation", isExpanded: $expanded) {
-                VStack(alignment: .leading, spacing: 10) {
+        Group {
+            PaneSection("Request headers") {
                 AIProviderHeadersEditor(model: model, draft: $draft, descriptor: descriptor)
-                Text("Extra body JSON").font(.headline)
+                    .settingsRow("ai.advanced")
+            }
+            PaneSection("Request body") {
                 TextEditor(text: $draft.extraBodyJSON)
                     .font(.system(.body, design: .monospaced)).frame(minHeight: 100)
                     .scrollContentBackground(.hidden)
                     .padding(6)
                     .background(tokens.surfaceInset, in: RoundedRectangle(cornerRadius: tokens.metrics.radius.sm, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: tokens.metrics.radius.sm, style: .continuous).stroke(tokens.stroke, lineWidth: 1))
+                    .accessibilityLabel("Extra body JSON")
                     .settingsRow("ai.body")
                 if let issue = AIProviderSettingsLogic.extraBodyIssue(draft.extraBodyJSON) {
                     SettingsStatusLine(kind: .failure, text: issue)
                 }
                 SettingsNote("A JSON object merged into the request body.")
+            }
+            PaneSection("Generation") {
                 if AIProviderSettingsLogic.supports(.temperature, for: descriptor) {
                     AIOptionalNumberField(title: "Temperature", value: $draft.params.temperature, range: 0...2)
                 }
@@ -60,10 +60,7 @@ struct AIProviderAdvancedSection: View {
                     draft.idleTimeout = ProviderInstance.defaultIdleTimeout
                     draft.requestTimeout = ProviderInstance.defaultRequestTimeout
                 }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.vertical, 8)
-            }.settingsRow("ai.advanced")
+            }
         }
     }
 

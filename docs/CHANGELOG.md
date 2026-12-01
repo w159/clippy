@@ -1,5 +1,18 @@
 # Changelog
 
+## v2.4.3 - 2026-12-01 - Search finds app and file names, Settings without Advanced sections
+
+- Search now finds what a card shows: free text also matches the source app name and bundle id (so "safari" or "studio code" finds clips from those apps, and an untitled card's visible name is searchable) and the file path of file clips. `app:` is still the exact app filter.
+- A `#word` that is not a time window or a kind (for example "#4521" or "#todo") now matches clip text as well as source apps, so "#4521" finds "Invoice #4521". `-#word` excludes both.
+- The same matching applies in category panes.
+- Smart collections: searching inside a smart collection no longer drops matches older than the newest 300 members.
+- A search no longer gets cancelled by every capture or OCR update while it runs; one rerun follows it, so results land during steady clipboard activity.
+- The search help text now says words match the title, app name and file name.
+- Settings > History: the history limit and the total clip limit now sit together in one Limits section that explains how they differ.
+- Settings reorganized: 14 panes instead of 17, grouped as Clippy, Clipboard, Intelligence, and Privacy & Extensions. No setting is hidden in a collapsed "Advanced" group any more, including the AI provider's headers, request body and generation options.
+- Settings: every option now lives in one place. Paste options and per-app paste behavior are in the new Paste pane, history limits, categories, smart collections and retention in the new History pane, text recognition in Capture, sensitive clip clearing in Privacy & Security, the MCP token next to the MCP server in Integrations, iCloud sync and every export in Backup & Data, the external editor in Editor, and the log level in About.
+- Settings reopens on the right pane after the update even if it was last left on a pane that was merged away.
+
 ## v2.4.2 - 2026-11-30 - Search fixes, speed and Apple guidelines
 
 - Fixed all compiler warnings on Xcode 27 and removed two unsynchronized globals.

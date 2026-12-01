@@ -9,8 +9,18 @@ protocol SmartCollectionSource {
     func count(matching rule: SmartCollectionRule, limit: Int) throws -> Int
     /// Clips matching the rule, newest first.
     func clips(matching rule: SmartCollectionRule, limit: Int) throws -> [Clip]
+    /// The clips among `ids` that match the rule, however many other clips match it.
+    func clips(matching rule: SmartCollectionRule, among ids: [Int64]) throws -> [Clip]
     /// Deletes the collection rule only.
     func delete(id: Int64) throws
+}
+
+extension SmartCollectionSource {
+    /// Fallback for sources without a direct membership query: the whole rule set, filtered.
+    func clips(matching rule: SmartCollectionRule, among ids: [Int64]) throws -> [Clip] {
+        let wanted = Set(ids)
+        return try clips(matching: rule, limit: Int.max).filter { $0.id.map(wanted.contains) ?? false }
+    }
 }
 
 /// `ClipDatabase`-backed source. Sensitive clips are excluded from counts and results by the caller's rule evaluation
@@ -29,6 +39,14 @@ struct DatabaseSmartCollectionSource: SmartCollectionSource {
     /// Matches with sensitive clips removed (they never appear in derived lists).
     func clips(matching rule: SmartCollectionRule, limit: Int) throws -> [Clip] {
         try database.clips(matching: rule, limit: limit, sensitiveStore: SensitiveFlagStore.current)
+            .filter { !SensitiveContent.isSensitive(clip: $0) }
+    }
+
+    /// Members among `ids` (sensitive clips removed), found by id so a rule with more
+    /// matches than any list cap still reports every searched clip that belongs.
+    func clips(matching rule: SmartCollectionRule, among ids: [Int64]) throws -> [Clip] {
+        try database.clips(matching: rule, limit: Swift.max(ids.count, 1), sensitiveStore: SensitiveFlagStore.current,
+                           amongIDs: ids)
             .filter { !SensitiveContent.isSensitive(clip: $0) }
     }
 
@@ -97,6 +115,13 @@ final class SmartCollectionSelection {
     func selectedClips(limit: Int = 300) -> [Clip] {
         guard let rule = activeRule else { return [] }
         return (try? source.clips(matching: rule, limit: limit)) ?? []
+    }
+
+    /// Ids among `ids` that belong to the selected collection (all of them when none is
+    /// selected). Used to apply the rule to search hits without the list cap.
+    func members(among ids: [Int64]) -> Set<Int64> {
+        guard let rule = activeRule else { return Set(ids) }
+        return Set(((try? source.clips(matching: rule, among: ids)) ?? []).compactMap(\.id))
     }
 
     /// Deletes a collection rule and refreshes.

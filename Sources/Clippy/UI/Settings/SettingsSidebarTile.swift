@@ -8,20 +8,17 @@ extension SettingsPaneID {
         switch self {
         case .general: return .gray
         case .appearance: return .blue
+        case .paste: return .indigo
         case .capture: return .orange
-        case .preview: return .teal
-        case .pasteStack: return .indigo
+        case .history: return .teal
+        case .data: return .brown
         case .snippets: return .pink
+        case .editor: return .cyan
         case .ai: return .purple
         case .intelligence: return .mint
-        case .semantic: return .cyan
         case .security: return .red
-        case .data: return .brown
         case .integrations: return .green
-        case .automation: return .yellow
-        case .scripts: return .gray
-        case .ocr: return .teal
-        case .editor: return .orange
+        case .scripts: return .yellow
         case .about: return .blue
         }
     }

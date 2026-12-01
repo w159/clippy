@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-// The Appearance settings tab (theme, colors, cards, typography, panel size), with its color-row and swatch helpers.
+// The Appearance settings tab (theme, colors, cards, typography, previews), with its color-row and swatch helpers.
 
 struct AppearanceSettingsTab: View {
     @Bindable private var settings = AppSettings.shared
@@ -167,23 +167,8 @@ struct AppearanceSettingsTab: View {
                     .foregroundStyle(tokens.textSecondary)
             }
 
-            // MARK: Panel size and position
-            SettingsAdvanced(anchors: ["appearance.position", "appearance.size"]) {
-                Picker("Open at", selection: $settings.positionMode) {
-                    ForEach(PanelPositionMode.allCases) { mode in
-                        Text(mode.label).tag(mode)
-                    }
-                }
-                .settingsRow("appearance.position")
-                LabeledContent("Width: \(Int(settings.panelWidth)) pt") {
-                    Slider(value: $settings.panelWidth, in: 300...800, step: 20).accentTint()
-                }
-                LabeledContent("Height: \(Int(settings.panelHeight)) pt") {
-                    Slider(value: $settings.panelHeight, in: 280...900, step: 20).accentTint()
-                }
-                Toggle("Remember last panel size", isOn: $settings.rememberPanelSize)
-                    .settingsRow("appearance.size")
-            }
+            // MARK: Preview column and link previews
+            PreviewSettingsSections()
             SettingsPaneActionsSection()
         }
         .formStyle(.grouped)

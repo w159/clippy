@@ -48,8 +48,9 @@ final class SettingsShellModel {
         self.settings = settings
         let store = paneDefaults ?? settings.defaults
         self.paneDefaults = store
-        let stored = store.string(forKey: Self.selectedPaneKey).flatMap { SettingsPaneID(rawValue: $0) }
-        selection = SettingsPaneID(rawValue: requestedSection) ?? stored ?? .general
+        // Raw values of panes that were folded into another one still resolve (older saved selections).
+        let stored = store.string(forKey: Self.selectedPaneKey).flatMap { SettingsPaneID(legacyRawValue: $0) }
+        selection = SettingsPaneID(legacyRawValue: requestedSection) ?? stored ?? .general
         query = ProcessInfo.processInfo.environment["CLIPPY_SETTINGS_QUERY"] ?? ""
         trackSelection()
     }
@@ -75,7 +76,7 @@ final class SettingsShellModel {
 
     /// Opens the pane containing `hit`, scrolls to the row and flashes it.
     func jump(to hit: SettingsSearchHit) {
-        guard let pane = SettingsPaneID(rawValue: hit.entry.pane) else { return }
+        guard let pane = SettingsPaneID(legacyRawValue: hit.entry.pane) else { return }
         selection = pane
         compactShowsPane = true
         query = ""
