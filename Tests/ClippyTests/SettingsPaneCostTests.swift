@@ -78,6 +78,17 @@ final class SettingsPaneCostTests: XCTestCase {
         XCTAssertTrue(SettingsPaneID.allCases.filter { $0 != .scripts }.allSatisfy(\.retainsView))
     }
 
+    func testDeckHoldsOnlyRetainedPanesInStableOrder() {
+        var visited = SettingsVisitedPanes()
+        visited.visit(.about)
+        visited.visit(.appearance)
+        visited.visit(.scripts)
+        XCTAssertEqual(visited.deck(selected: .scripts), [.appearance, .about], "Scripts renders in its own layer, not the deck")
+        XCTAssertEqual(visited.deck(selected: .capture), [.appearance, .capture, .about], "a retained selected pane is in the deck")
+        XCTAssertEqual(visited.deck(selected: .about), [.appearance, .about])
+        XCTAssertEqual(SettingsVisitedPanes().deck(selected: .scripts), [], "nothing in the deck before any retained visit")
+    }
+
     // MARK: - Activation hook
 
     /// A kept-alive pane runs `onSettingsPaneActivated` on its first appearance while active and again on every

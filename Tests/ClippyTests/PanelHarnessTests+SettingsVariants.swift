@@ -7,7 +7,7 @@ import XCTest
 /// The same pane switches run under three detail hosts, each in its own window and model:
 /// - plain: only the selected pane, as v2.4.3 showed it
 /// - stack: the real `SettingsPaneStack`
-/// - stack-enabled: a copy of the stack whose slots are not `.disabled(!isActive)`
+/// - old-stack: a copy of the previous ZStack-based stack (before `SettingsPaneDeck`)
 /// Same gate as the rest of the harness (`CLIPPY_UI_HARNESS=1`, from the class's setUp).
 extension SettingsLatencyHarnessTests {
     func testLatencySettingsDetailVariants() throws {
@@ -16,7 +16,7 @@ extension SettingsLatencyHarnessTests {
         let variants: [(name: String, make: (SettingsShellModel) -> AnyView)] = [
             ("plain", { AnyView(VariantPlainDetail(model: $0).clippyDesignSystem()) }),
             ("stack", { AnyView(VariantRealStackDetail(model: $0).clippyDesignSystem()) }),
-            ("stack-enabled", { AnyView(VariantEnabledStack(model: $0).clippyDesignSystem()) }),
+            ("old-stack", { AnyView(VariantOldStack(model: $0).clippyDesignSystem()) }),
         ]
 
         for variant in variants {
@@ -37,10 +37,12 @@ extension SettingsLatencyHarnessTests {
 
             // First visit to every pane (mounts them where the host keeps them).
             for pane in panes {
+                let start = ContinuousClock.now
                 model.selection = pane
                 RunLoop.main.run(mode: .default, before: Date())
                 window.contentView?.layoutSubtreeIfNeeded()
                 window.displayIfNeeded()
+                print("PERFMEASURE settings.variant.\(variant.name).first.\(pane.rawValue) \(String(format: "%.1f", Self.variantMilliseconds(since: start))) ms")
             }
             settle = Date().addingTimeInterval(0.5)
             while Date() < settle { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
@@ -92,8 +94,8 @@ private struct VariantRealStackDetail: View {
     }
 }
 
-/// Copy of `SettingsPaneStack` (SettingsPaneRegistry.swift) for the variant host.
-private struct VariantEnabledStack: View {
+/// Copy of the pre-`SettingsPaneDeck` `SettingsPaneStack` (ZStack of every mounted pane) for the variant host.
+private struct VariantOldStack: View {
     let model: SettingsShellModel
     @State private var visited = SettingsVisitedPanes()
 
@@ -104,7 +106,7 @@ private struct VariantEnabledStack: View {
             .overlay {
                 ZStack {
                     ForEach(visited.mounted(selected: selected)) { pane in
-                        VariantEnabledSlot(pane: pane, model: model, isActive: pane == selected, reduceMotion: false)
+                        VariantOldSlot(pane: pane, model: model, isActive: pane == selected, reduceMotion: false)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .zIndex(pane == selected ? 1 : 0)
                     }
@@ -117,8 +119,8 @@ private struct VariantEnabledStack: View {
     }
 }
 
-/// Copy of `SettingsPaneSlot` without `.disabled(!isActive)`.
-private struct VariantEnabledSlot: View {
+/// Copy of the pre-change `SettingsPaneSlot` (SettingsPaneRegistry.swift).
+private struct VariantOldSlot: View {
     let pane: SettingsPaneID
     let model: SettingsShellModel
     let isActive: Bool
@@ -133,6 +135,7 @@ private struct VariantEnabledSlot: View {
         .environment(\.settingsShell, model)
         .environment(\.settingsFlashRow, isActive ? model.flashRow : nil)
         .environment(\.settingsPaneActive, isActive)
+        .disabled(!isActive)
         .opacity(isActive ? 1 : 0)
         .allowsHitTesting(isActive)
         .accessibilityHidden(!isActive)

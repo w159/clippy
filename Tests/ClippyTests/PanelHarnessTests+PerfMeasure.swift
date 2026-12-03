@@ -129,7 +129,7 @@ func perfFinishSampler(_ sampler: PerfSampler?, outputPath: String, phase: Strin
 
     guard let graph = lines.firstIndex(where: { $0.hasPrefix("Call graph:") }),
           let mainStart = lines[graph...].firstIndex(where: {
-              $0.contains("Thread_") && $0.contains("com.apple.main-thread")
+              $0.contains("Thread_") && ($0.contains("com.apple.main-thread") || $0.contains(": Main Thread"))
           })
     else {
         print("SAMPLE[\(phase)] unavailable: main thread block not found")

@@ -171,6 +171,11 @@ struct SettingsVisitedPanes: Equatable {
     func mounted(selected: SettingsPaneID) -> [SettingsPaneID] {
         SettingsPaneID.allCases.filter { $0 == selected || visited.contains($0) }
     }
+
+    /// The kept-alive deck: `mounted(selected:)` minus panes that are not retained (those render in their own layer).
+    func deck(selected: SettingsPaneID) -> [SettingsPaneID] {
+        mounted(selected: selected).filter(\.retainsView)
+    }
 }
 
 /// A labeled group of panes in the sidebar.
@@ -258,6 +263,20 @@ extension View {
     }
 }
 
+/// Stacks every subview at the container's origin at the container's full size. Unlike ZStack it never measures
+/// its subviews, so adding or removing a kept-alive pane does not re-measure the others.
+private struct SettingsPaneDeck: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for subview in subviews {
+            subview.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(bounds.size))
+        }
+    }
+}
+
 /// The detail area: every visited pane stays mounted, only the selected one is visible and interactive.
 /// Panes mount lazily on first visit, so opening the window does not pay for panes never opened.
 struct SettingsPaneStack: View {
@@ -280,12 +299,20 @@ struct SettingsPaneStack: View {
         Color.clear
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay {
-                ZStack {
-                    ForEach(visited.mounted(selected: selected)) { pane in
+                SettingsPaneDeck {
+                    ForEach(visited.deck(selected: selected)) { pane in
                         SettingsPaneSlot(pane: pane, model: model, isActive: pane == selected, reduceMotion: reduceMotion)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .zIndex(pane == selected ? 1 : 0)
                     }
+                }
+            }
+            // A pane that is not retained (Scripts) lives only while selected, above the deck, so entering or
+            // leaving it never changes the deck's child set.
+            .overlay {
+                if !selected.retainsView {
+                    SettingsPaneSlot(pane: selected, model: model, isActive: true, reduceMotion: reduceMotion)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
             .clipped()
