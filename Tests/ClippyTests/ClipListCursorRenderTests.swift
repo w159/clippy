@@ -44,6 +44,8 @@ final class ClipListCursorRenderTests: XCTestCase {
     }
 
     private func openPanel() throws {
+        // The probe counters are process-wide statics: start from zero so `settleListRender` sees only this panel's builds.
+        ClipListRenderProbe.reset()
         store = try seededStore()
         let view = ClipListView(
             store: store,
@@ -165,6 +167,33 @@ final class ClipListCursorRenderTests: XCTestCase {
         }
     }
 
+    /// Forces layout until the list has been built and its rows have drawn at least once, so the first layout of the
+    /// panel (the `GeometryReader` content, `ListBuildGate.init`, the first row bodies) lands before the keystroke
+    /// window and is not mistaken for a keystroke. Relies on `openPanel` having reset the probe before hosting, so a
+    /// build that already happened during the load still counts. Returns false (after `XCTFail`) if it never settles.
+    private func settleListRender(variant: String, timeout: TimeInterval = 10) -> Bool {
+        let end = Date().addingTimeInterval(timeout)
+        func built() -> Bool {
+            ClipListRenderProbe.gateInits >= 1 && ClipListRenderProbe.rowBodyCounts.values.reduce(0, +) > 0
+        }
+        while !built(), Date() < end {
+            window.contentView?.needsLayout = true
+            window.contentView?.layoutSubtreeIfNeeded()
+            window.displayIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
+        guard built() else {
+            XCTFail("the list never built and drew a row before the keystroke phase [\(variant)]: gateInits \(ClipListRenderProbe.gateInits), listBuilder \(ClipListRenderProbe.listBuilderCount), rows \(ClipListRenderProbe.rowBodyCounts.values.reduce(0, +))")
+            return false
+        }
+        // Let the layout the first build triggers (row sizes, scroll position) finish before measuring.
+        pump(seconds: 0.5)
+        window.contentView?.layoutSubtreeIfNeeded()
+        window.displayIfNeeded()
+        pump(seconds: 0.3)
+        return true
+    }
+
     /// What one letter typed into the search field re-renders, measured with the counters in `ClipListRenderProbe`.
     /// Prints the counts right after the key (the 180 ms search debounce has not fired) and again once the search
     /// has published. A key that has not changed the results must not re-run the panel body, the list builder or
@@ -174,6 +203,7 @@ final class ClipListCursorRenderTests: XCTestCase {
         try openPanel()
         let variant = "\(clips) clips"
         XCTAssertTrue(window.firstResponder is NSTextView, "the search field must have focus")
+        guard settleListRender(variant: variant) else { return }
         ClipListRenderProbe.reset()
         // _printChanges names the dependency that invalidated each probed body; on only for the keystroke and publish phases.
         print("PRINTCHANGES begin keystroke [\(variant)]")
