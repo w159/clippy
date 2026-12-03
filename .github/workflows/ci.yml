@@ -20,6 +20,10 @@ on:
                 description: "Attach /usr/bin/sample to the UI harness phases"
                 type: boolean
                 default: false
+            harness_filter:
+                description: "swift test --filter for the UI harness steps (empty: the full harness)"
+                type: string
+                default: ""
 
 concurrency:
     group: ci-${{ github.ref }}
@@ -86,10 +90,12 @@ jobs:
                   CLIPPY_UI_HARNESS: "1"
                   CLIPPY_PERF_SAMPLE: ${{ github.event_name == 'workflow_dispatch' && inputs.perf_sample && '1' || '0' }}
                   CLIPPY_SCREENSHOT_DIR: ${{ runner.temp }}/screenshots
+                  # A dispatch can narrow the run, e.g. to the v2.4.3 test set for a same-order timing comparison.
+                  HARNESS_FILTER: ${{ github.event_name == 'workflow_dispatch' && inputs.harness_filter || '' }}
               run: |
                   set -o pipefail
                   status=0
-                  swift test --filter 'PanelHarnessTests|SettingsKeyboardHarnessTests|SettingsLatencyHarnessTests|ClipListCursorRenderTests' 2>&1 | tee "$RUNNER_TEMP/harness.log" || status=$?
+                  swift test --filter "${HARNESS_FILTER:-PanelHarnessTests|SettingsKeyboardHarnessTests|SettingsLatencyHarnessTests|ClipListCursorRenderTests}" 2>&1 | tee "$RUNNER_TEMP/harness.log" || status=$?
                   grep -E 'Executed [0-9]+ tests' "$RUNNER_TEMP/harness.log" | tail -1 || true
                   echo "capture=window: $(grep -c '^capture=window' "$RUNNER_TEMP/harness.log" || true)"
                   echo "capture=cache: $(grep -c '^capture=cache' "$RUNNER_TEMP/harness.log" || true)"
@@ -206,10 +212,12 @@ jobs:
                   CLIPPY_UI_HARNESS: "1"
                   CLIPPY_PERF_SAMPLE: ${{ github.event_name == 'workflow_dispatch' && inputs.perf_sample && '1' || '0' }}
                   CLIPPY_SCREENSHOT_DIR: ${{ runner.temp }}/screenshots
+                  # A dispatch can narrow the run, e.g. to the v2.4.3 test set for a same-order timing comparison.
+                  HARNESS_FILTER: ${{ github.event_name == 'workflow_dispatch' && inputs.harness_filter || '' }}
               run: |
                   set -o pipefail
                   status=0
-                  swift test --filter 'PanelHarnessTests|SettingsKeyboardHarnessTests|SettingsLatencyHarnessTests|ClipListCursorRenderTests' 2>&1 | tee "$RUNNER_TEMP/harness.log" || status=$?
+                  swift test --filter "${HARNESS_FILTER:-PanelHarnessTests|SettingsKeyboardHarnessTests|SettingsLatencyHarnessTests|ClipListCursorRenderTests}" 2>&1 | tee "$RUNNER_TEMP/harness.log" || status=$?
                   grep -E 'Executed [0-9]+ tests' "$RUNNER_TEMP/harness.log" | tail -1 || true
                   echo "capture=window: $(grep -c '^capture=window' "$RUNNER_TEMP/harness.log" || true)"
                   echo "capture=cache: $(grep -c '^capture=cache' "$RUNNER_TEMP/harness.log" || true)"
