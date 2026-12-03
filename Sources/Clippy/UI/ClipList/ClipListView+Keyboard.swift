@@ -63,6 +63,16 @@ extension ClipListView {
     func handleKey(_ press: KeyPress, from source: PanelFocusTarget) -> KeyPress.Result {
         // The inline title field owns every key (typing, Return, Escape) while it is open.
         if renamingClipID != nil { return .ignored }
+        // The palette takes focus a moment after it opens; keys that arrive first must not act on the list.
+        switch PaletteKeyRoute.route(paletteVisible: paletteVisible, isEscape: press.key == .escape) {
+        case .closePalette:
+            closePalette()
+            return .handled
+        case .swallow:
+            return .handled
+        case .pass:
+            break
+        }
         let mods = press.modifiers
         let command = mods.contains(.command)
         let searchEditing = source == .search && !store.query.isEmpty

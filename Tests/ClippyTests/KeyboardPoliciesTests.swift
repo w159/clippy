@@ -9,6 +9,13 @@ final class KeyboardPoliciesTests: XCTestCase {
         XCTAssertEqual(EscapeAction.next(hasMultiSelection: false, query: "   "), .hidePanel)
     }
 
+    func testPaletteKeyRouting() {
+        XCTAssertEqual(PaletteKeyRoute.route(paletteVisible: false, isEscape: true), .pass)
+        XCTAssertEqual(PaletteKeyRoute.route(paletteVisible: false, isEscape: false), .pass)
+        XCTAssertEqual(PaletteKeyRoute.route(paletteVisible: true, isEscape: true), .closePalette)
+        XCTAssertEqual(PaletteKeyRoute.route(paletteVisible: true, isEscape: false), .swallow)
+    }
+
     func testQuickPasteIndexMapping() {
         XCTAssertEqual(QuickPasteMap.index(forDigit: "1", visibleCount: 5), 0)
         XCTAssertEqual(QuickPasteMap.index(forDigit: "5", visibleCount: 5), 4)

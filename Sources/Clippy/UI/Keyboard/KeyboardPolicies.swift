@@ -22,6 +22,22 @@ enum EscapeAction: Equatable {
     }
 }
 
+/// Where a key goes while the command palette may be open. The palette takes focus only after it
+/// appears, so keys that reach the list or the search field in that gap must not act on the list.
+enum PaletteKeyRoute: Equatable {
+    /// Escape with the palette open: close the palette, not the panel.
+    case closePalette
+    /// Any other key with the palette open: consume it (no paste, no hidden cursor movement).
+    case swallow
+    /// Palette closed: normal list handling.
+    case pass
+
+    static func route(paletteVisible: Bool, isEscape: Bool) -> PaletteKeyRoute {
+        guard paletteVisible else { return .pass }
+        return isEscape ? .closePalette : .swallow
+    }
+}
+
 /// Cmd+1..9 quick paste: maps a digit to the Nth visible clip (FEAT-03).
 enum QuickPasteMap {
     /// Zero-based clip index for a typed digit character, nil when not 1-9 or
