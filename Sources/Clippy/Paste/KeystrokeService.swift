@@ -118,8 +118,10 @@ final class KeystrokeService {
         previous?.cancel()
         startEscapeMonitor(for: handle)
         let delay = AppSettings.shared.keystrokeSpeed.perCharDelayMicros
+        // Built on the main actor so the worker never carries `self` across isolation (Swift 6 region check).
+        let onRunEnded: @MainActor @Sendable () -> Void = { [weak self] in self?.runEnded(handle) }
 
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+        DispatchQueue.global(qos: .userInitiated).async {
             // Created on the worker: CGEventSource is not Sendable.
             let source = CGEventSource(stateID: .combinedSessionState)
             // Iterate by Character (extended grapheme cluster), NOT unicodeScalars.
@@ -129,7 +131,7 @@ final class KeystrokeService {
             // and encodes the whole cluster's UTF-16 in a single key event.
             defer {
                 handle.finish()
-                DispatchQueue.main.async { MainActor.assumeIsolated { self?.runEnded(handle) } }
+                Task { @MainActor in onRunEnded() }
             }
             for character in text {
                 if handle.isCancelled { break }
