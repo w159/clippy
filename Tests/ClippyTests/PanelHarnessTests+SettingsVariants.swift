@@ -4,10 +4,13 @@ import XCTest
 @testable import Clippy
 
 /// Splits the extra cost of the kept-alive Settings detail between the pane stack and the panes themselves.
-/// The same pane switches run under three detail hosts, each in its own window and model:
+/// The same pane switches run under several detail hosts, each in its own window and model:
 /// - plain: only the selected pane, as v2.4.3 showed it
 /// - stack: the real `SettingsPaneStack`
 /// - old-stack: a copy of the previous ZStack-based stack (before `SettingsPaneDeck`)
+/// - stack-quiet: the real stack minus `.disabled` and the `settingsPaneActive` / `settingsFlashRow` environment writes
+/// - stack-bare: stack-quiet minus `.accessibilityHidden` (only opacity and hit testing flip)
+/// - appkit-deck: one `NSHostingView` per pane in a plain `NSView`, switched with `isHidden` only
 /// Same gate as the rest of the harness (`CLIPPY_UI_HARNESS=1`, from the class's setUp).
 extension SettingsLatencyHarnessTests {
     func testLatencySettingsDetailVariants() throws {
@@ -17,6 +20,12 @@ extension SettingsLatencyHarnessTests {
             ("plain", { AnyView(VariantPlainDetail(model: $0).clippyDesignSystem()) }),
             ("stack", { AnyView(VariantRealStackDetail(model: $0).clippyDesignSystem()) }),
             ("old-stack", { AnyView(VariantOldStack(model: $0).clippyDesignSystem()) }),
+            // Removes `.disabled`, `\.settingsPaneActive` and `\.settingsFlashRow` from the slot.
+            ("stack-quiet", { AnyView(VariantQuietStack(model: $0, hidesFromAccessibility: true).clippyDesignSystem()) }),
+            // Removes everything stack-quiet does plus `.accessibilityHidden`.
+            ("stack-bare", { AnyView(VariantQuietStack(model: $0, hidesFromAccessibility: false).clippyDesignSystem()) }),
+            // Removes the SwiftUI deck and slot modifiers entirely: AppKit hosting views toggled by `isHidden`.
+            ("appkit-deck", { AnyView(VariantAppKitDeck(model: $0)) }),
         ]
 
         for variant in variants {
@@ -144,5 +153,141 @@ private struct VariantOldSlot: View {
     private func scrollToPendingJump(_ proxy: ScrollViewProxy) {
         guard isActive, let target = model.flashRow else { return }
         withAnimation(ClippyMotion.animation(.standard, reduce: reduceMotion)) { proxy.scrollTo(target, anchor: .center) }
+    }
+}
+
+/// Copy of `SettingsPaneDeck` (private in the product file): every subview at the origin, full size, never measured.
+private struct VariantDeckLayout: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for subview in subviews {
+            subview.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(bounds.size))
+        }
+    }
+}
+
+/// Copy of the current `SettingsPaneStack` (deck layout, non-retained overlay) whose slot writes only `\.settingsShell`.
+private struct VariantQuietStack: View {
+    let model: SettingsShellModel
+    let hidesFromAccessibility: Bool
+    @State private var visited = SettingsVisitedPanes()
+
+    var body: some View {
+        let selected = model.selection
+        Color.clear
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overlay {
+                VariantDeckLayout {
+                    ForEach(visited.deck(selected: selected)) { pane in
+                        VariantQuietSlot(pane: pane, model: model, isActive: pane == selected,
+                                         hidesFromAccessibility: hidesFromAccessibility)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .zIndex(pane == selected ? 1 : 0)
+                    }
+                }
+            }
+            .overlay {
+                if !selected.retainsView {
+                    VariantQuietSlot(pane: selected, model: model, isActive: true,
+                                     hidesFromAccessibility: hidesFromAccessibility)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+            .clipped()
+        .onChange(of: selected, initial: true) { _, pane in _ = visited.visit(pane) }
+        .task(id: selected) { }
+        .navigationTitle(selected.title)
+    }
+}
+
+/// Slot with no `.disabled` and no `settingsPaneActive` / `settingsFlashRow` writes; opacity and hit testing still flip.
+/// Confound: `settingsPaneActive` stays at its default (true), so hidden panes also run their activation tasks.
+private struct VariantQuietSlot: View {
+    let pane: SettingsPaneID
+    let model: SettingsShellModel
+    let isActive: Bool
+    let hidesFromAccessibility: Bool
+
+    var body: some View {
+        let content = ScrollViewReader { proxy in
+            SettingsPaneRegistry.view(for: pane)
+                .onChange(of: model.jumpToken) { _, _ in scrollToPendingJump(proxy) }
+                .onChange(of: isActive) { _, now in if now { scrollToPendingJump(proxy) } }
+        }
+        .environment(\.settingsShell, model)
+        .opacity(isActive ? 1 : 0)
+        .allowsHitTesting(isActive)
+        if hidesFromAccessibility {
+            content.accessibilityHidden(!isActive)
+        } else {
+            content
+        }
+    }
+
+    private func scrollToPendingJump(_ proxy: ScrollViewProxy) {
+        guard isActive, let target = model.flashRow else { return }
+        withAnimation(ClippyMotion.animation(.standard, reduce: false)) { proxy.scrollTo(target, anchor: .center) }
+    }
+}
+
+/// Reads `model.selection` in `body` so the representable updates on every pane switch.
+private struct VariantAppKitDeck: View {
+    let model: SettingsShellModel
+
+    var body: some View {
+        VariantAppKitDeckRepresentable(model: model, selected: model.selection)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// One `NSHostingView` per mounted pane inside a plain container; visibility is only `isHidden`.
+@MainActor
+private struct VariantAppKitDeckRepresentable: NSViewRepresentable {
+    let model: SettingsShellModel
+    let selected: SettingsPaneID
+
+    @MainActor
+    final class Coordinator {
+        var visited = SettingsVisitedPanes()
+        var children: [SettingsPaneID: NSHostingView<AnyView>] = [:]
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> NSView {
+        let container = NSView()
+        sync(container, coordinator: context.coordinator)
+        return container
+    }
+
+    func updateNSView(_ container: NSView, context: Context) {
+        sync(container, coordinator: context.coordinator)
+    }
+
+    private func sync(_ container: NSView, coordinator: Coordinator) {
+        _ = coordinator.visited.visit(selected)
+        var wanted = coordinator.visited.deck(selected: selected)
+        if !selected.retainsView { wanted.append(selected) }
+        for (pane, child) in coordinator.children where !wanted.contains(pane) {
+            child.removeFromSuperview()
+            coordinator.children[pane] = nil
+        }
+        for pane in wanted {
+            let child: NSHostingView<AnyView>
+            if let existing = coordinator.children[pane] {
+                child = existing
+            } else {
+                child = NSHostingView(rootView: AnyView(
+                    SettingsPaneRegistry.view(for: pane).environment(\.settingsShell, model).clippyDesignSystem()))
+                child.autoresizingMask = [.width, .height]
+                child.frame = container.bounds
+                container.addSubview(child)
+                coordinator.children[pane] = child
+            }
+            child.isHidden = pane != selected
+        }
     }
 }
