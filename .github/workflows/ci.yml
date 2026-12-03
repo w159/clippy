@@ -80,8 +80,6 @@ jobs:
               env:
                   CLIPPY_UI_HARNESS: "1"
                   CLIPPY_SCREENSHOT_DIR: ${{ runner.temp }}/screenshots
-                  # Samples the main thread during the arrow-key walk and prints the call tree (SAMPLE lines).
-                  CLIPPY_PERF_SAMPLE: "1"
               run: |
                   set -o pipefail
                   status=0
@@ -201,8 +199,6 @@ jobs:
               env:
                   CLIPPY_UI_HARNESS: "1"
                   CLIPPY_SCREENSHOT_DIR: ${{ runner.temp }}/screenshots
-                  # Samples the main thread during the arrow-key walk and prints the call tree (SAMPLE lines).
-                  CLIPPY_PERF_SAMPLE: "1"
               run: |
                   set -o pipefail
                   status=0
