@@ -133,6 +133,8 @@ func perfFinishSampler(_ sampler: PerfSampler?, outputPath: String, phase: Strin
           })
     else {
         print("SAMPLE[\(phase)] unavailable: main thread block not found")
+        for line in lines.prefix(25) { print("SAMPLE[\(phase)] head: \(line)") }
+        for line in lines.filter({ $0.contains("Thread_") }).prefix(10) { print("SAMPLE[\(phase)] thread: \(line)") }
         return
     }
     let mainIndent = indent(lines[mainStart])
