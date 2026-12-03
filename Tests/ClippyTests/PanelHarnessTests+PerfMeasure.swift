@@ -58,37 +58,69 @@ extension PanelHarnessTests {
         return status == KERN_SUCCESS ? Double(info.resident_size) / 1_048_576 : 0
     }
 
+    private struct PerfSampler {
+        let process: Process
+        /// When the process started; the exit deadline counts from here.
+        let startedAt: Date
+        let stdoutPath: String
+        let stderrPath: String
+    }
+
+    /// Last `count` lines of a text file (empty when unreadable).
+    private func perfTail(_ path: String, count: Int = 20) -> String {
+        guard let text = try? String(contentsOfFile: path, encoding: .utf8) else { return "" }
+        return text.components(separatedBy: "\n").suffix(count).joined(separator: "\n")
+    }
+
     /// Starts `/usr/bin/sample` on this process (6 s, 1 ms interval). Never fails the test; returns nil when unavailable.
-    private func perfStartSampler(outputPath: String) -> Process? {
-        try? FileManager.default.removeItem(atPath: outputPath)
+    /// stdout and stderr go to files, not pipes: nobody reads a pipe while the walk runs, and a full pipe blocks the child.
+    private func perfStartSampler(outputPath: String) -> PerfSampler? {
+        let stdoutPath = outputPath + ".stdout"
+        let stderrPath = outputPath + ".stderr"
+        for path in [outputPath, stdoutPath, stderrPath] { try? FileManager.default.removeItem(atPath: path) }
+        guard FileManager.default.createFile(atPath: stdoutPath, contents: nil),
+              FileManager.default.createFile(atPath: stderrPath, contents: nil),
+              let stdoutHandle = FileHandle(forWritingAtPath: stdoutPath),
+              let stderrHandle = FileHandle(forWritingAtPath: stderrPath)
+        else {
+            print("SAMPLE unavailable: could not create the sampler log files")
+            return nil
+        }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/sample")
         process.arguments = [String(getpid()), "6", "1", "-mayDie", "-file", outputPath]
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
+        process.standardOutput = stdoutHandle
+        process.standardError = stderrHandle
         do {
             try process.run()
-            return process
+            return PerfSampler(process: process, startedAt: Date(), stdoutPath: stdoutPath, stderrPath: stderrPath)
         } catch {
             print("SAMPLE unavailable: \(error)")
             return nil
         }
     }
 
-    /// Waits (at most 15 s) for the sampler, then prints the main thread call tree and the top-of-stack summary.
-    private func perfFinishSampler(_ process: Process?, outputPath: String) {
-        guard let process else { return }
-        let deadline = Date().addingTimeInterval(15)
+    /// Waits for the sampler (deadline 120 s from its start), then prints the main thread call tree and the
+    /// top-of-stack summary.
+    private func perfFinishSampler(_ sampler: PerfSampler?, outputPath: String) {
+        guard let sampler else { return }
+        let process = sampler.process
+        let deadline = sampler.startedAt.addingTimeInterval(120)
         while process.isRunning && Date() < deadline {
             Thread.sleep(forTimeInterval: 0.1)
         }
         if process.isRunning {
             process.terminate()
-            print("SAMPLE unavailable: sample did not exit within 15 s")
+            print("SAMPLE unavailable: sample did not exit within 120 s of its start")
+            print("SAMPLE stderr tail: \(perfTail(sampler.stderrPath))")
             return
         }
-        guard let text = try? String(contentsOfFile: outputPath, encoding: .utf8) else {
-            print("SAMPLE unavailable: no output (exit status \(process.terminationStatus))")
+        guard process.terminationStatus == 0,
+              let text = try? String(contentsOfFile: outputPath, encoding: .utf8) else {
+            print("SAMPLE unavailable: exit status \(process.terminationStatus), output file "
+                + (FileManager.default.fileExists(atPath: outputPath) ? "present" : "missing"))
+            print("SAMPLE stderr tail: \(perfTail(sampler.stderrPath))")
+            print("SAMPLE stdout tail: \(perfTail(sampler.stdoutPath))")
             return
         }
         let lines = text.components(separatedBy: "\n")

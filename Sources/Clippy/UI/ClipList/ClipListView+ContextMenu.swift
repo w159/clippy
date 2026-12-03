@@ -63,9 +63,9 @@ extension ClipListView {
     /// Context menu for a card: batch actions when 2+ clips are selected,
     /// otherwise the single-clip menu.
     @ViewBuilder
-    func cardContextMenu(for clip: Clip) -> some View {
-        if ContextMenuScope.resolve(clickedID: clip.id, multiSelection: selectedClipIDs) == .batch {
-            batchContextMenu()
+    func cardContextMenu(for clip: Clip, selection: Set<Int64>) -> some View {
+        if ContextMenuScope.resolve(clickedID: clip.id, multiSelection: selection) == .batch {
+            batchContextMenu(count: selection.count)
         } else {
             singleClipContextMenu(for: clip)
         }
@@ -73,9 +73,9 @@ extension ClipListView {
 
     /// Batch variants act on the whole multi-selection.
     @ViewBuilder
-    func batchContextMenu() -> some View {
-        Button("Paste \(selectedClipIDs.count) in Order") { onPasteMany(actionableClips, false, settings.pastePlainTextByDefault) }
-        Button("Paste \(selectedClipIDs.count) as One") { onPasteMany(actionableClips, true, settings.pastePlainTextByDefault) }
+    func batchContextMenu(count: Int) -> some View {
+        Button("Paste \(count) in Order") { onPasteMany(actionableClips, false, settings.pastePlainTextByDefault) }
+        Button("Paste \(count) as One") { onPasteMany(actionableClips, true, settings.pastePlainTextByDefault) }
         Menu(BatchCategoryMenuLabel.title(count: actionableClips.count, allowsMultipleCategories: settings.allowMultipleCategories)) {
             ForEach(store.categories) { cat in
                 Button(cat.name) {
@@ -86,16 +86,16 @@ extension ClipListView {
         }
         batchFeatureMenuItems()
         if let activeCategoryID = activeCategoryID {
-            Button("Remove \(selectedClipIDs.count) from Category") {
+            Button("Remove \(count) from Category") {
                 for clip in actionableClips { store.setClip(clip, inCategory: activeCategoryID, false) }
                 setMultiSelection([])
             }
         }
         if settings.aiEnabled {
-            Button("Generate \(selectedClipIDs.count) Titles") { runBatchAITitles() }
+            Button("Generate \(count) Titles") { runBatchAITitles() }
         }
         Divider()
-        Button("Delete \(selectedClipIDs.count) Clips", role: .destructive) { requestBatchDelete() }
+        Button("Delete \(count) Clips", role: .destructive) { requestBatchDelete() }
     }
 
     /// Menu for a single clip. HIG context menus: about three groups, one level

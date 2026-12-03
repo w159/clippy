@@ -131,20 +131,38 @@ final class ClipListCursorRenderTests: XCTestCase {
         pressAndSettle(.downArrow)
 
         XCTAssertEqual(ClipListRenderProbe.parentBodyCount, 0, "a cursor move must not re-run ClipListView.body")
+        XCTAssertEqual(ClipListRenderProbe.listBuilderCount, 0, "a cursor move must not re-run the list builder")
         let rebuilt = Set(ClipListRenderProbe.rowBodyCounts.keys)
         XCTAssertTrue(rebuilt.isSubset(of: [oldID, newID]), "rows rebuilt: \(rebuilt.sorted()), expected a subset of \([oldID, newID])")
+        let anyBody = anyPerRowBodyIDs()
+        XCTAssertTrue(anyBody.isSubset(of: [oldID, newID]), "rows with any per-row body run: \(anyBody.sorted()), expected a subset of \([oldID, newID])")
         XCTAssertLessThanOrEqual(ClipListRenderProbe.previewBodyCount, 1, "the preview host renders once per move (0 when the column is hidden)")
+    }
+
+    /// Ids of every row whose row, gate or decoration body ran since the last `reset()`.
+    private func anyPerRowBodyIDs() -> Set<Int64> {
+        Set(ClipListRenderProbe.rowBodyCounts.keys)
+            .union(ClipListRenderProbe.gateBodyCounts.keys)
+            .union(ClipListRenderProbe.decorationBodyCounts.keys)
     }
 
     func testShiftDownArrowRendersAtMostThreeRows() throws {
         try openPanel()
         pressAndSettle(.downArrow)
+        let ids = store.clips.compactMap(\.id)
+        // After the first Down the cursor is on ids[1]; Shift+Down extends to ids[2]. Flags change on those two.
+        let anchorID = ids[1], newID = ids[2]
         ClipListRenderProbe.reset()
         pressAndSettle(.downArrow, flags: [.shift])
 
         XCTAssertEqual(ClipListRenderProbe.parentBodyCount, 0, "extending the range must not re-run ClipListView.body")
+        XCTAssertEqual(ClipListRenderProbe.listBuilderCount, 0, "extending the range must not re-run the list builder")
         XCTAssertLessThanOrEqual(ClipListRenderProbe.rowBodyCounts.count, 3,
                                  "rows rebuilt: \(ClipListRenderProbe.rowBodyCounts.keys.sorted())")
+        let anyBody = anyPerRowBodyIDs()
+        XCTAssertLessThanOrEqual(anyBody.count, 3, "rows with any per-row body run: \(anyBody.sorted())")
+        XCTAssertTrue(anyBody.isSubset(of: [anchorID, newID]),
+                      "rows with any per-row body run: \(anyBody.sorted()), expected a subset of the rows whose flags changed \([anchorID, newID])")
     }
 }
 #endif

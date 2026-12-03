@@ -91,6 +91,9 @@ extension ClipListView {
         let metadata = cardMetadata(for: clips)
         // Settings the rows need, read once per list build (each AppSettings read hits UserDefaults).
         let rowEnv = RowEnvironment(settings: settings, density: prefs.density)
+        #if DEBUG
+        ClipListRenderProbe.noteList()
+        #endif
         return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: GridMetrics.rowSpacing, pinnedViews: []) {

@@ -81,7 +81,7 @@ extension ClipListView {
         //   Shift-click   -> extend the multi-selection range from the anchor
         //   Plain click   -> handleRowClick with no modifiers (select)
         .overlay {
-            RowDecorations(rowState: rowState, cursor: cursor, index: index,
+            RowDecorations(rowState: rowState, cursor: cursor, index: index, clipID: clip.id,
                            // Match the cell's own shape: cards use the card radius, rows the control radius.
                            cornerRadius: env.density == .cards ? ClippyRadius.card : ClippyRadius.control)
         }
@@ -91,9 +91,11 @@ extension ClipListView {
         // Menu content is built only for a row that can open it now: the hovered
         // row (hover precedes any right-click, see the monitor in +Keyboard), the
         // cursor row, or a multi-selected row. Other rows skip the per-press cost.
-        // The gate reads the row's flags, so the parent body does not.
+        // The gate reads the row's flags, so the parent body does not. The menu's targets are resolved when
+        // it opens, from the model's non-observed selection.
         .contextMenu {
-            ContextMenuGate(id: clip.id, cursor: cursor) { cardContextMenu(for: clip) }
+            let selection = cursor.published
+            ContextMenuGate(id: clip.id, rowState: rowState) { cardContextMenu(for: clip, selection: selection) }
         }
         .popover(
             isPresented: Binding(

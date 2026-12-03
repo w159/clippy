@@ -13,16 +13,28 @@ enum ClipListRenderProbe {
     static var previewBodyCount = 0
     /// Row body runs per clip id (card and row views).
     static var rowBodyCounts: [Int64: Int] = [:]
+    /// List builder (`sectionedListBody`) runs.
+    static var listBuilderCount = 0
+    /// `ContextMenuGate` body runs per clip id.
+    static var gateBodyCounts: [Int64: Int] = [:]
+    /// `RowDecorations` body runs per clip id.
+    static var decorationBodyCounts: [Int64: Int] = [:]
 
     static func reset() {
         parentBodyCount = 0
         previewBodyCount = 0
         rowBodyCounts = [:]
+        listBuilderCount = 0
+        gateBodyCounts = [:]
+        decorationBodyCounts = [:]
     }
 
     static func noteParent() { parentBodyCount += 1 }
     static func notePreview() { previewBodyCount += 1 }
     static func noteRow(_ id: Int64?) { rowBodyCounts[id ?? -1, default: 0] += 1 }
+    static func noteList() { listBuilderCount += 1 }
+    static func noteGate(_ id: Int64?) { gateBodyCounts[id ?? -1, default: 0] += 1 }
+    static func noteDecorations(_ id: Int64?) { decorationBodyCounts[id ?? -1, default: 0] += 1 }
 }
 #endif
 
@@ -143,19 +155,23 @@ struct PaletteSlot: View {
 /// row, or a multi-selected row. Other rows skip the per-press cost. The target is resolved when the menu
 /// opens (this body runs then), from the model's current state, so a right-click on an unselected row (the
 /// event monitor moves the cursor to it first) or inside a multi-selection builds the right menu.
+/// It reads only the row's own flags, so a selection change re-runs just the gates whose flags flipped.
 struct ContextMenuGate<Content: View>: View {
     let id: Int64?
-    let cursor: ClipCursorModel
+    let rowState: RowSelectionFlags
     private let content: () -> Content
 
-    init(id: Int64?, cursor: ClipCursorModel, @ViewBuilder content: @escaping () -> Content) {
+    init(id: Int64?, rowState: RowSelectionFlags, @ViewBuilder content: @escaping () -> Content) {
         self.id = id
-        self.cursor = cursor
+        self.rowState = rowState
         self.content = content
     }
 
     var body: some View {
-        if let id, id == cursor.hoveredClipID || (cursor.published.isEmpty ? id == cursor.cursorID : cursor.published.contains(id)) {
+        #if DEBUG
+        let _ = ClipListRenderProbe.noteGate(id)
+        #endif
+        if id != nil, rowState.isHovered || rowState.isCursor || rowState.isSelected {
             content()
         }
     }
@@ -167,11 +183,16 @@ struct RowDecorations: View {
     let rowState: RowSelectionFlags
     let cursor: ClipCursorModel
     let index: Int
+    /// Clip id, for the render probe only.
+    let clipID: Int64?
     @Environment(\.clippyTokens) private var tokens
     /// Match the cell's own shape: cards use the card radius, rows the control radius.
     let cornerRadius: CGFloat
 
     var body: some View {
+        #if DEBUG
+        let _ = ClipListRenderProbe.noteDecorations(clipID)
+        #endif
         ZStack(alignment: .topTrailing) {
             if rowState.isCursor, cursor.multiCount >= 2 {
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
