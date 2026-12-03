@@ -73,20 +73,29 @@ extension ClipListView {
 
     /// Density and column preferences are observed by `GridPreferencesReader`;
     /// the column count comes from the real width inside a GeometryReader so the
-    /// first render is already correct (LAY-04).
+    /// first render is already correct (LAY-04). Row densities always use one column, so they skip the
+    /// `GeometryReader`: its content re-runs on every height change (chip row appearing) and rebuilt the list.
     var sectionedList: some View {
         // One stamp per evaluation of this property, which happens only in the panel body: the builder below re-runs
         // when the panel body did, never for a size change that leaves the column count alone.
         let stamp = listBuildStamp.next()
         return GridPreferencesReader { prefs in
-            GeometryReader { geometry in
-                // The list builder uses the width only for the column count. A `GeometryReader` re-runs its content for
-                // any size change, and the chip row appearing under the first typed character (animated over several
-                // frames) changes the list's height; `ListBuildGate` keeps those frames out of the builder and the rows.
-                let width = geometry.size.width
-                let columns = GridMetrics.columnCount(forWidth: width, preferred: prefs.columnMode, density: prefs.density)
-                ListBuildGate(key: ListBuildKey(stamp: stamp, columns: columns, density: prefs.density)) {
-                    sectionedListBody(width: width, prefs: prefs)
+            if prefs.density == .cards {
+                GeometryReader { geometry in
+                    // The list builder uses the width only for the column count. A `GeometryReader` re-runs its content for
+                    // any size change, and the chip row appearing under the first typed character (animated over several
+                    // frames) changes the list's height; `ListBuildGate` keeps those frames out of the builder and the rows.
+                    let width = geometry.size.width
+                    let columns = GridMetrics.columnCount(forWidth: width, preferred: prefs.columnMode, density: prefs.density)
+                    ListBuildGate(key: ListBuildKey(stamp: stamp, columns: columns, density: prefs.density)) {
+                        sectionedListBody(width: width, prefs: prefs)
+                    }
+                    .equatable()
+                }
+            } else {
+                // `columnCount` ignores the width for every density but cards, so 0 yields the same single column.
+                ListBuildGate(key: ListBuildKey(stamp: stamp, columns: 1, density: prefs.density)) {
+                    sectionedListBody(width: 0, prefs: prefs)
                 }
                 .equatable()
             }
