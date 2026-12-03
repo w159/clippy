@@ -20,8 +20,8 @@ struct ClipTextSignature: Hashable, Sendable {
             if buffer.count <= ClipTextSignature.fullLimit {
                 hasher.combine(bytes: UnsafeRawBufferPointer(buffer))
             } else {
-                hasher.combine(bytes: UnsafeRawBufferPointer(rebasing: buffer[0..<ClipTextSignature.edge]))
-                hasher.combine(bytes: UnsafeRawBufferPointer(rebasing: buffer[(buffer.count - ClipTextSignature.edge)...]))
+                hasher.combine(bytes: UnsafeRawBufferPointer(UnsafeBufferPointer(rebasing: buffer[0..<ClipTextSignature.edge])))
+                hasher.combine(bytes: UnsafeRawBufferPointer(UnsafeBufferPointer(rebasing: buffer[(buffer.count - ClipTextSignature.edge)...])))
             }
         }
         if hashed == nil {
