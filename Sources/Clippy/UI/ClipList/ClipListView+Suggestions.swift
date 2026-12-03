@@ -18,13 +18,14 @@ extension ClipListView {
     private func suggestionsList(feedback: SuggestionFeedbackModel) -> some View {
         let suggestions = store.suggestions
         let metadata = cardMetadata(for: suggestions.map(\.clip))
+        let rowEnv = RowEnvironment(settings: settings, density: GridPreferences.shared.density)
         return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 8) {
                     ForEach(Array(suggestions.enumerated()), id: \.element.id) { index, suggestion in
                         SuggestionRowChrome(
                             suggestion: suggestion, index: index,
-                            card: card(for: suggestion.clip, at: index, metadata: metadata),
+                            card: card(for: suggestion.clip, at: index, metadata: metadata, env: rowEnv),
                             onPaste: { plain in onPaste(suggestion.clip, plain) },
                             onFeedback: { feedback.dismiss($0, clip: suggestion.clip, store: store) },
                             onFindSimilar: { showSimilarClips(to: suggestion.clip) })
@@ -36,13 +37,9 @@ extension ClipListView {
             .focusEffectDisabled()
             .focused($focusTarget, equals: .list)
             .onKeyPress(phases: [.down, .repeat]) { press in handleKey(press, from: .list) }
-            .onChange(of: selectedIndex) { _, newIndex in
-                guard suggestions.indices.contains(newIndex) else { return }
-                // The anchor feeds handleClipsChanged; without it the History
-                // pane's stale anchor snapped the cursor to row 0 on every pulse.
-                anchoredClipID = suggestions[newIndex].clip.id
-                proxy.scrollTo(suggestions[newIndex].clip.id, anchor: nil)
-            }
+            // The commit sets the anchor that feeds handleClipsChanged (without it the History pane's stale
+            // anchor snapped the cursor to row 0 on every pulse); the host only scrolls.
+            .background { CursorScrollObserver(cursor: cursor, proxy: proxy) }
         }
     }
 }

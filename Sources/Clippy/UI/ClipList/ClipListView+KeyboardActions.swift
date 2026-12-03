@@ -25,7 +25,7 @@ extension ClipListView {
         selectionFollowsTop = false
         syncRangeModel()
         rangeModel.toggle(id)
-        selectedClipIDs = rangeModel.published
+        setMultiSelection(rangeModel.published)
     }
 
     /// Cmd+R: starts the inline rename of the single targeted clip.

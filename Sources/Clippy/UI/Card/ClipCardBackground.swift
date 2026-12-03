@@ -63,7 +63,7 @@ extension ClipCardView {
             ZStack {
                 if appearance.face == .solid { tokens.surfaceElevated }
                 if let tint = cardTintColor { tint.opacity(appearance.tintOpacity) }
-                if model.isSelected { tokens.selection }
+                if isSelected { tokens.selection }
                 if isHovering { tokens.textPrimary.opacity(0.05) }
             }
         }
@@ -75,7 +75,7 @@ extension ClipCardView {
         let edge = cardAppearance.edge
         let rest: Color = edge == .none ? .clear : (edge == .strong ? tokens.strokeStrong : tokens.stroke)
         return RoundedRectangle(cornerRadius: ClippyRadius.card, style: .continuous)
-            .strokeBorder(model.isSelected ? tokens.accent : rest, lineWidth: model.isSelected ? 2 : 1)
+            .strokeBorder(isSelected ? tokens.accent : rest, lineWidth: isSelected ? 2 : 1)
     }
 }
 

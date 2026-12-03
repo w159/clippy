@@ -23,7 +23,6 @@ struct ClipListFeatureModifier: ViewModifier {
     var store: ClipStore
     var smartCollections: SmartCollectionSelection
     @Binding var features: ClipListFeatureState
-    let selectedClip: Clip?
 
     func body(content: Content) -> some View {
         content
@@ -44,7 +43,6 @@ struct ClipListFeatureModifier: ViewModifier {
             }
             .onChange(of: smartCollections.selectedID) { _, _ in refreshSmartClips() }
             .onChange(of: store.clips) { _, _ in refreshSmartClips() }
-            .task(id: selectedClip?.id) { await refreshAutoFile() }
     }
 
     private func refreshSmartClips() {
@@ -56,26 +54,7 @@ struct ClipListFeatureModifier: ViewModifier {
         features.smartClips = smartCollections.selectedClips()
     }
 
-    /// Passive suggestion for the selected uncategorized text clip; runs only with the auto-file opt-in.
-    private func refreshAutoFile() async {
-        // Runs on every cursor move: clear the tray only when it holds something (with the feature off it never does).
-        if features.hasAutoFileState {
-            features.autoFileItems = []
-            features.autoFileClipID = nil
-        }
-        guard SemanticSearchPreferences.standard.isAutoFileEnabled, let clip = selectedClip, clip.contentKind == .text,
-              store.categoryIDs(for: clip).isEmpty, let mapped = ClipDatabaseAutoFileSource.autoFileClip(clip) else { return }
-        guard let found = await AutoFileService.shared.suggestion(for: mapped, database: store.database, force: false),
-              !Task.isCancelled else { return }
-        features.autoFileContentKey = mapped.contentKey
-        features.autoFileItems = trayItems(for: found)
-        features.autoFileClipID = clip.id
-    }
-
-    private func trayItems(for suggestion: AutoFileSuggestion) -> [AutoFileTrayItem] {
-        let name = store.categories.first { $0.id == suggestion.categoryID }?.name ?? "Category"
-        return [AutoFileTrayItem(suggestion: suggestion, categoryName: name)]
-    }
+    // The passive auto-file suggestion for the cursor clip follows the cursor, so it lives in `CursorSideEffects`.
 }
 
 extension ClipListView {
@@ -90,11 +69,8 @@ extension ClipListView {
             }
             .layoutProbe("list.column")
             if showsPreviewColumn {
-                // completedQuery (the query whose results are shown), not the live query: a keystroke must not rebuild the column.
-                ClipPreviewColumn(
-                    clip: selectedClip, query: store.completedQuery,
-                    onQuickLook: { if let clip = selectedClip { QuickLookController.shared.toggle(for: clip) } },
-                    onPaste: { if let clip = selectedClip { onPaste(clip, settings.pastePlainTextByDefault) } })
+                // The host reads the cursor clip, so a cursor move re-runs only the preview, not this body.
+                ClipPreviewHost(cursor: cursor, store: store, onPaste: { clip in onPaste(clip, settings.pastePlainTextByDefault) })
             }
         }
     }
@@ -110,11 +86,9 @@ extension ClipListView {
         }
     }
 
-    @ViewBuilder
     var autoFileTray: some View {
-        if let clip = selectedClip, clip.id == features.autoFileClipID, !features.autoFileItems.isEmpty {
-            AutoFileTray(items: features.autoFileItems, onAccept: acceptAutoFile, onDismiss: dismissAutoFile)
-        }
+        AutoFileTrayHost(cursor: cursor, autoFileClipID: features.autoFileClipID, items: features.autoFileItems,
+                         onAccept: acceptAutoFile, onDismiss: dismissAutoFile)
     }
 
     private func acceptAutoFile(_ suggestion: AutoFileSuggestion) {

@@ -15,14 +15,17 @@ final class RowRenderCacheTests: XCTestCase {
         return value
     }
 
-    private func row(_ clip: Clip, selected: Bool = false, query: String = "", density: ClipDensity = .comfortable) -> ClipRowView {
+    private func row(_ clip: Clip, selected: Bool = false, query: String = "", density: ClipDensity = .comfortable,
+                     showAppIcons: Bool = true) -> ClipRowView {
+        // Selection reaches the row through its flags, not through the model (the list passes isSelected: false).
         let model = ClipCardModel.make(
-            clip: clip, isSelected: selected, isPinned: false, isSensitive: false,
+            clip: clip, isSelected: false, isPinned: false, isSensitive: false,
             isOCRRunning: false, query: query)
         let actions = ClipRowActions(
             paste: {}, pastePlain: {}, togglePin: {}, delete: {}, beginRename: {},
             edit: nil, extractText: nil, findSimilar: nil)
-        return ClipRowView(clip: clip, model: model, density: density, query: query, actions: actions)
+        return ClipRowView(clip: clip, model: model, rowState: RowSelectionFlags(isSelected: selected, isCursor: selected),
+                           density: density, query: query, showAppIcons: showAppIcons, actions: actions)
     }
 
     // MARK: - Kind memo
@@ -137,9 +140,31 @@ final class RowRenderCacheTests: XCTestCase {
             XCTAssertFalse(reference == row(changed), "\(name) must invalidate the row")
         }
 
-        XCTAssertFalse(reference == row(base, selected: true), "selection")
+        XCTAssertFalse(reference == row(base, showAppIcons: false), "showAppIcons")
         XCTAssertFalse(reference == row(base, query: "hello"), "query")
         XCTAssertFalse(reference == row(base, density: .compact), "density")
+    }
+
+    /// Selection is read by the row from its own flags, so it must not take part in `==`: otherwise `.equatable()`
+    /// could not skip the rows a cursor move did not touch.
+    func testRowEqualityIgnoresSelection() {
+        let base = clip("hello world")
+        XCTAssertTrue(row(base) == row(base, selected: true))
+        // Even a model that still carries a selection compares equal.
+        let model = ClipCardModel.make(clip: base, isSelected: true, isPinned: false, isSensitive: false,
+                                       isOCRRunning: false, query: "")
+        let actions = ClipRowActions(paste: {}, pastePlain: {}, togglePin: {}, delete: {}, beginRename: {},
+                                     edit: nil, extractText: nil, findSimilar: nil)
+        let selectedModelRow = ClipRowView(clip: base, model: model, density: .comfortable, query: "", actions: actions)
+        XCTAssertTrue(row(base) == selectedModelRow)
+    }
+
+    func testRowFlagsCarryTheSelectionTheRowDraws() {
+        let flags = RowSelectionFlags(isSelected: true, isCursor: false)
+        let model = ClipCardModel.make(clip: clip("a"), isSelected: false, isPinned: false, isSensitive: false,
+                                       isOCRRunning: false, query: "")
+        XCTAssertEqual(model.accessibilityValue, "not selected")
+        XCTAssertEqual(model.selected(flags.isSelected).accessibilityValue, "selected")
     }
 
     func testRowEqualityIsTrueWhenOnlyAnUndrawnFieldChanges() {

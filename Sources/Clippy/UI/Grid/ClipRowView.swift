@@ -44,6 +44,9 @@ struct ClipRowSignature: Equatable {
 struct ClipRowView: View, @MainActor Equatable {
     let clip: Clip
     let model: ClipCardModel
+    /// Live selection flags of this row. Read in `body` only; deliberately not part of `==`, so a cursor move
+    /// re-renders just the two rows whose flag flipped.
+    let rowState: RowSelectionFlags
     let density: ClipDensity
     let query: String
     /// `query` parsed once by the list (nil: parsed on demand, memoized by query string).
@@ -60,12 +63,15 @@ struct ClipRowView: View, @MainActor Equatable {
     @Environment(\.clippyTokens) private var tokens
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let settings = AppSettings.shared
+    /// `settings.showAppIcons` as read once by the list (each read hits UserDefaults).
+    let showAppIcons: Bool
     @State private var isHovering = false
     @State private var revealHeld = false
     @State private var thumbnail: NSImage?
 
     private var comfortable: Bool { density == .comfortable }
-    private var showsActions: Bool { isHovering || model.isSelected }
+    private var isSelected: Bool { rowState.isSelected }
+    private var showsActions: Bool { isHovering || isSelected }
     private var kind: ClipKind { clip.kind }
     /// Kind style, label and symbol from the preview classifier (code, rich text and email included).
     private let visual: ClipVisualKind
@@ -78,13 +84,17 @@ struct ClipRowView: View, @MainActor Equatable {
 
     /// Creates a row for `density` (.compact or .comfortable).
     init(
-        clip: Clip, model: ClipCardModel, density: ClipDensity, query: String, parsedQuery: ParsedQuery? = nil,
+        clip: Clip, model: ClipCardModel, rowState: RowSelectionFlags = RowSelectionFlags(),
+        density: ClipDensity, query: String, parsedQuery: ParsedQuery? = nil,
+        showAppIcons: Bool = AppSettings.shared.showAppIcons,
         actions: ClipRowActions,
         pinnedCategory: Category? = nil, isRenaming: Binding<Bool> = .constant(false),
         onRename: @escaping (String?) -> Void = { _ in }
     ) {
         self.clip = clip
         self.model = model
+        self.rowState = rowState
+        self.showAppIcons = showAppIcons
         self.density = density
         self.query = query
         self.parsedQuery = parsedQuery
@@ -107,9 +117,11 @@ struct ClipRowView: View, @MainActor Equatable {
     /// the live binding reads the same value on both sides; `@State` and `@Environment` (hover,
     /// tokens) invalidate the row on their own. The clip is compared through `signature` (every
     /// drawn field, text by `ClipTextSignature`), not `Clip ==`, which walks whole strings and blobs.
-    /// `parsedQuery` is derived from `query` and needs no comparison of its own.
+    /// `parsedQuery` is derived from `query` and needs no comparison of its own. Selection is not compared:
+    /// the row reads `rowState` itself (`model.isSelected` is normalized away).
     static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.signature == rhs.signature && lhs.model == rhs.model && lhs.density == rhs.density
+        lhs.signature == rhs.signature && lhs.model.selected(false) == rhs.model.selected(false)
+            && lhs.showAppIcons == rhs.showAppIcons && lhs.density == rhs.density
             && lhs.query == rhs.query && lhs.isPinnedCategoryIcon == rhs.isPinnedCategoryIcon
             && lhs.isRenamingAtInit == rhs.isRenamingAtInit
             && (lhs.actions.edit == nil) == (rhs.actions.edit == nil)
@@ -118,6 +130,9 @@ struct ClipRowView: View, @MainActor Equatable {
     }
 
     var body: some View {
+        #if DEBUG
+        let _ = ClipListRenderProbe.noteRow(clip.id)
+        #endif
         HStack(spacing: 8) {
             leadingGlyph
             VStack(alignment: .leading, spacing: 1) {
@@ -135,7 +150,7 @@ struct ClipRowView: View, @MainActor Equatable {
         .background(rowBackground, in: RoundedRectangle(cornerRadius: Self.rowRadius, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: Self.rowRadius, style: .continuous)
-                .strokeBorder(tokens.accent.opacity(0.7), lineWidth: model.isSelected ? 1.5 : 0)
+                .strokeBorder(tokens.accent.opacity(0.7), lineWidth: isSelected ? 1.5 : 0)
         )
         .layoutProbe(comfortable ? "row.comfortable" : "row.compact")
         .contentShape(Rectangle())
@@ -147,7 +162,7 @@ struct ClipRowView: View, @MainActor Equatable {
         .onDisappear { revealHeld = false }
         .onAppear { if model.isImageLike { OCRWarmupPolicy.shared.noteImageVisible() } }
         .animation(ClippyMotion.animation(.quick, reduce: reduceMotion), value: showsActions)
-        .clipAccessibility(model: model, actions: actions)
+        .clipAccessibility(model: model.selected(isSelected), actions: actions)
     }
 
     // MARK: - Pieces
@@ -156,7 +171,7 @@ struct ClipRowView: View, @MainActor Equatable {
     static let rowRadius: CGFloat = 8
 
     private var rowBackground: Color {
-        if model.isSelected { return tokens.accent.opacity(0.18) }
+        if isSelected { return tokens.accent.opacity(0.18) }
         return isHovering ? tokens.accent.opacity(0.10) : tokens.surfaceElevated
     }
 
@@ -164,7 +179,7 @@ struct ClipRowView: View, @MainActor Equatable {
 
     /// Source app icon, when icons are on and the app is known.
     private var appIcon: NSImage? {
-        settings.showAppIcons ? AppIconProvider.shared.icon(forBundleID: clip.sourceAppBundleID) : nil
+        showAppIcons ? AppIconProvider.shared.icon(forBundleID: clip.sourceAppBundleID) : nil
     }
 
     /// Comfortable rows: a 28pt rounded tile. App icon with a kind badge in its corner,
@@ -200,12 +215,12 @@ struct ClipRowView: View, @MainActor Equatable {
     /// Tinted by kind; filled with the kind color when the row is selected. Sensitive stays neutral.
     private var tileFill: Color {
         if model.isSensitive { return tokens.surfaceInset }
-        return model.isSelected ? hue : hue.opacity(0.16)
+        return isSelected ? hue : hue.opacity(0.16)
     }
 
     private var tileSymbol: Color {
         if model.isSensitive { return tokens.textSecondary }
-        return model.isSelected ? onHue : hue
+        return isSelected ? onHue : hue
     }
 
     @ViewBuilder

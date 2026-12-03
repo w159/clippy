@@ -90,7 +90,8 @@ extension ClipListView {
     @ViewBuilder
     var paletteOverlay: some View {
         if paletteVisible {
-            CommandPaletteHost(commands: BuiltInCommands.all(commandContext), onDismiss: closePalette)
+            // The commands bind to the cursor, so they are built inside the slot (only while open), not in the panel body.
+            PaletteSlot(cursor: cursor, commands: { BuiltInCommands.all(commandContext) }, onDismiss: closePalette)
         }
     }
 

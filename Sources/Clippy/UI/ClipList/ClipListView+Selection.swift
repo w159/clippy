@@ -5,6 +5,52 @@ import AppKit
 // selection, row-click handling, paste, and timeline reveal.
 
 extension ClipListView {
+    // MARK: - Cursor accessors (handlers only; never read these from `body` or the list builder)
+
+    /// Row index of the cursor in `visibleClips`. Written only through `cursor.commit`.
+    var selectedIndex: Int { cursor.cursorIndex }
+
+    /// Explicit multi-selection by clip ID. Empty means "no multi-selection"; in that case the
+    /// cursor clip is the single active clip. Written only through `setMultiSelection`.
+    var selectedClipIDs: Set<Int64> { cursor.published }
+
+    var rangeModel: RangeSelectionModel {
+        get { cursor.rangeModel }
+        nonmutating set { cursor.rangeModel = newValue }
+    }
+
+    /// The keyboard-anchored clip, tracked across DB pulses so a background capture does not yank the highlight.
+    var anchoredClipID: Int64? {
+        get { cursor.anchoredClipID }
+        nonmutating set { cursor.anchoredClipID = newValue }
+    }
+
+    /// True from a query edit until the user moves the cursor: new results select their top match.
+    var selectionFollowsTop: Bool {
+        get { cursor.selectionFollowsTop }
+        nonmutating set { cursor.selectionFollowsTop = newValue }
+    }
+
+    /// Column remembered across consecutive Up/Down moves (KEY-03).
+    var navColumn: Int? {
+        get { cursor.navColumn }
+        nonmutating set { cursor.navColumn = newValue }
+    }
+
+    /// The card under the pointer, used to resolve right-click selection (KEY-07).
+    var hoveredClipID: Int64? { cursor.hoveredClipID }
+
+    /// Replaces the multi-selection, leaving the cursor row where it is.
+    func setMultiSelection(_ ids: Set<Int64>) {
+        guard ids != cursor.published else { return }
+        cursor.updatePublished(ids, clips: visibleClips)
+    }
+
+    /// Moves the cursor to `index` with `published` as the multi-selection: the single write path for a move.
+    func commitCursor(index: Int, published: Set<Int64>, clips: [Clip]? = nil) {
+        cursor.commit(index: index, clips: clips ?? visibleClips, published: published)
+    }
+
     /// The clips batch actions operate on: the explicit multi-selection if any,
     /// otherwise the single keyboard-anchored clip.
     var actionableClips: [Clip] {
@@ -53,17 +99,17 @@ extension ClipListView {
 
     /// Completes a pending reveal once the target clip is present in the
     /// visible pane: selects it, anchors it (so DB pulses keep it in place),
-    /// and lets the selectedIndex onChange scroll it into view. A clip that is
+    /// and lets the cursor scroll observer bring it into view. A clip that is
     /// no longer visible (older than the history window) surfaces a banner
     /// instead of failing silently.
     func attemptPendingReveal() {
         guard let target = pendingRevealClipID else { return }
         if let index = visibleClips.firstIndex(where: { $0.id == target }) {
             pendingRevealClipID = nil
-            selectedClipIDs = []
             selectionFollowsTop = false
+            commitCursor(index: index, published: [])
+            // The commit anchors the clip at `index`; pin it to the revealed one.
             anchoredClipID = target
-            selectedIndex = index
         } else if store.query.isEmpty {
             // Query already cleared and the pane still lacks the clip: it fell
             // out of the visible history window. Stop waiting and say so.
@@ -79,16 +125,16 @@ extension ClipListView {
     func handleClipsChanged() {
         let clips = visibleClips
         let newIDs = Set(clips.compactMap { $0.id })
-        // Every @State write below is guarded: a write of an unchanged value still re-evaluates the panel body.
+        // One commit at the end: the cursor model writes only the flags and observed values that changed.
         let keptIDs = selectedClipIDs.intersection(newIDs)
-        if keptIDs != selectedClipIDs { selectedClipIDs = keptIDs }
         var prunedModel = rangeModel
         prunedModel.prune(keeping: newIDs)
         if prunedModel != rangeModel { rangeModel = prunedModel }
         let index = ResultSelectionPolicy.index(in: clips, anchor: anchoredClipID,
                                                 followsTop: selectionFollowsTop, previousIndex: selectedIndex)
-        if index != selectedIndex { selectedIndex = index }
         let anchor = clips.indices.contains(index) ? clips[index].id : nil
+        // The anchor is recomputed from the new list, so it is set here, not by the commit.
+        cursor.commit(index: index, clips: clips, published: keptIDs, updateAnchor: false)
         if anchor != anchoredClipID { anchoredClipID = anchor }
         attemptPendingReveal()
     }
@@ -101,13 +147,13 @@ extension ClipListView {
         // Every @State write below is guarded: a keystroke that changes nothing here must not re-evaluate the body.
         if !selectionFollowsTop { selectionFollowsTop = true }
         if pendingReturnShift != nil { pendingReturnShift = nil }
-        // Same as syncRangeModel() then collapseToCursor(), written back only when the model changed.
+        // Same as syncRangeModel() then collapseToCursor().
         var collapsedModel = rangeModel
         collapsedModel.adopt(published: selectedClipIDs, cursor: selectedClip?.id)
         collapsedModel.collapseToCursor()
         if collapsedModel != rangeModel { rangeModel = collapsedModel }
-        if !selectedClipIDs.isEmpty { selectedClipIDs = [] }
-        if selectedIndex != 0 { selectedIndex = 0 }
+        // Row 0 of the list as it is now; the results that land next re-resolve the cursor in handleClipsChanged.
+        cursor.commit(index: 0, clips: visibleClips, published: [], updateAnchor: false)
     }
 
     func handleSelectionChanged(from oldValue: PanelSelection, to newValue: PanelSelection) {
@@ -132,10 +178,10 @@ extension ClipListView {
                 }
             }
         }
-        if selectedIndex != 0 { selectedIndex = 0 }
-        if !selectedClipIDs.isEmpty { selectedClipIDs = [] }
-        // Re-anchor on the new pane's top row; the old pane's anchor is stale here.
-        let topID = visibleClips.first?.id
+        // Back to the new pane's top row; the old pane's anchor is stale here.
+        let newClips = visibleClips
+        cursor.commit(index: 0, clips: newClips, published: [], updateAnchor: false)
+        let topID = newClips.first?.id
         if topID != anchoredClipID { anchoredClipID = topID }
         attemptPendingReveal()
         if let target = PanelFocusPolicy.afterPaneChange(
@@ -163,9 +209,7 @@ extension ClipListView {
     /// resets the cursor; from the Suggestions pane itself nothing else would.
     func showSimilarClips(to clip: Clip) {
         store.findSimilar(to: clip)
-        selectedClipIDs = []
-        selectedIndex = 0
-        anchoredClipID = nil
+        cursor.reset()
         selection = .suggestions
     }
 
@@ -194,8 +238,7 @@ extension ClipListView {
         } else {
             rangeModel.reset(to: id)
         }
-        selectedClipIDs = rangeModel.published
-        selectedIndex = index
+        commitCursor(index: index, published: rangeModel.published)
         navColumn = nil
         focusTarget = .list
     }

@@ -89,6 +89,8 @@ extension ClipListView {
         // store.categories.filter / store.firstCategory per card per body
         // (audit: per-card store membership queries re-run every redraw).
         let metadata = cardMetadata(for: clips)
+        // Settings the rows need, read once per list build (each AppSettings read hits UserDefaults).
+        let rowEnv = RowEnvironment(settings: settings, density: prefs.density)
         return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: GridMetrics.rowSpacing, pinnedViews: []) {
@@ -100,12 +102,12 @@ extension ClipListView {
                         if columns > 1 {
                             LazyVGrid(columns: gridItems, alignment: .leading, spacing: GridMetrics.spacing) {
                                 ForEach(section.rows, id: \.clip.id) { row in
-                                    card(for: row.clip, at: row.index, metadata: metadata)
+                                    card(for: row.clip, at: row.index, metadata: metadata, env: rowEnv)
                                 }
                             }
                         } else {
                             ForEach(section.rows, id: \.clip.id) { row in
-                                card(for: row.clip, at: row.index, metadata: metadata)
+                                card(for: row.clip, at: row.index, metadata: metadata, env: rowEnv)
                             }
                         }
                     }
@@ -140,15 +142,9 @@ extension ClipListView {
             .focusEffectDisabled()
             .focused($focusTarget, equals: .list)
             .onKeyPress(phases: [.down, .repeat]) { press in handleKey(press, from: .list) }
-            .onChange(of: selectedIndex) { _, newIndex in
-                let current = visibleClips
-                guard current.indices.contains(newIndex) else { return }
-                // Keep the anchor id in sync so a DB pulse can re-index onto the
-                // same clip instead of jumping to the top.
-                // Write only on change: an unconditional @State write is an extra body pass per move.
-                if anchoredClipID != current[newIndex].id { anchoredClipID = current[newIndex].id }
-                proxy.scrollTo(current[newIndex].id, anchor: nil)
-            }
+            // Cursor moves scroll through a host that observes the cursor, so this builder does not. The model's
+            // commit keeps the anchor id in sync (a DB pulse re-indexes onto the same clip instead of jumping).
+            .background { CursorScrollObserver(cursor: cursor, proxy: proxy) }
         }
     }
 

@@ -80,7 +80,7 @@ extension ClipListView {
             ForEach(store.categories) { cat in
                 Button(cat.name) {
                     for clip in actionableClips { if let id = clip.id, let cid = cat.id { store.fileClip(id: id, intoCategory: cid) } }
-                    selectedClipIDs = []
+                    setMultiSelection([])
                 }
             }
         }
@@ -88,7 +88,7 @@ extension ClipListView {
         if let activeCategoryID = activeCategoryID {
             Button("Remove \(selectedClipIDs.count) from Category") {
                 for clip in actionableClips { store.setClip(clip, inCategory: activeCategoryID, false) }
-                selectedClipIDs = []
+                setMultiSelection([])
             }
         }
         if settings.aiEnabled {

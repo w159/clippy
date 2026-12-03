@@ -93,19 +93,24 @@ extension ClipListView {
         .help(help)
     }
 
+    /// Footer. Its own host reads the selection size, so a range extension re-runs only the footer.
     var footer: some View {
+        CursorCountHost(cursor: cursor) { count in footerContent(selectedCount: count) }
+    }
+
+    private func footerContent(selectedCount: Int) -> some View {
         let space = designTokens.metrics.space
         // Footer text lives in the content layer: plain text and a solid badge
         // fill, no Liquid Glass.
         return HStack(spacing: space.two) {
-            if selectedClipIDs.count >= 2 {
-                Text("\(selectedClipIDs.count) selected")
+            if selectedCount >= 2 {
+                Text("\(selectedCount) selected")
                     .font(.caption.weight(.semibold))
                     .padding(.horizontal, space.two).padding(.vertical, 2)
                     .foregroundStyle(designTokens.onAccent)
                     .background(designTokens.accent, in: Capsule())
             }
-            ForEach(PanelDisclosure.footerHints(selectedCount: selectedClipIDs.count, hasClips: !visibleClips.isEmpty,
+            ForEach(PanelDisclosure.footerHints(selectedCount: selectedCount, hasClips: !visibleClips.isEmpty,
                                                 plainByDefault: settings.pastePlainTextByDefault,
                                                 isPinnedPanel: settings.panelPinned, width: listWidth), id: \.key) { hint in
                 keyHint(hint.key, hint.label)

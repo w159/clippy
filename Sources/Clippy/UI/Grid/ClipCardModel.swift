@@ -12,8 +12,9 @@ struct ClipCardModel: Equatable {
     let sourceApp: String?
     /// Human kind label ("Link", "Image", ...).
     let kindLabel: String
-    /// Selection state.
-    let isSelected: Bool
+    /// Selection state. The list passes false: a row reads its live selection from `RowSelectionFlags` and
+    /// applies it with `selected(_:)`, so a cursor move changes no row input.
+    var isSelected: Bool
     /// Pinned (member of any category).
     let isPinned: Bool
     /// Sensitive clips render masked.
@@ -52,6 +53,13 @@ struct ClipCardModel: Equatable {
             quickPasteDigit: quickPasteDigit.flatMap { (1...9).contains($0) ? $0 : nil },
             isKeyRevealed: isKeyRevealed && isSensitive
         )
+    }
+
+    /// A copy with `isSelected` set (for the accessibility contract and the colors of a row that reads its own flag).
+    func selected(_ flag: Bool) -> ClipCardModel {
+        var copy = self
+        copy.isSelected = flag
+        return copy
     }
 
     /// True when `query` hits the clip's OCR text but not its visible title.

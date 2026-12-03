@@ -4,6 +4,25 @@ import AppKit
 // Row assembly for `ClipListView`: the end-of-list drop zone and the
 // `card(for:at:metadata:)` builder with its gestures and callbacks.
 
+/// Settings every row needs, read once per list build and passed down as values: each `AppSettings` read
+/// goes to UserDefaults, which was paid per row per body pass.
+struct RowEnvironment {
+    let density: ClipDensity
+    let suggestionsEnabled: Bool
+    let aiEnabled: Bool
+    let showAppIcons: Bool
+    let accent: Color
+
+    @MainActor
+    init(settings: AppSettings, density: ClipDensity) {
+        self.density = density
+        suggestionsEnabled = settings.suggestionsEnabled
+        aiEnabled = settings.aiEnabled
+        showAppIcons = settings.showAppIcons
+        accent = settings.theme.accent
+    }
+}
+
 extension ClipListView {
     /// Full-width drop target placed after the last clip in a category pane so a
     /// clip reorder drag can land past the end. `moveClip(before: nil)` appends.
@@ -22,10 +41,12 @@ extension ClipListView {
     /// Builds one history row. Modifier order is load-bearing: the high-priority
     /// double-tap and the simultaneous single-tap sit after the reorder modifier
     /// that owns the only `.draggable`.
-    func card(for clip: Clip, at index: Int, metadata: [Int64: CardMetadata]) -> some View {
+    func card(for clip: Clip, at index: Int, metadata: [Int64: CardMetadata], env: RowEnvironment) -> some View {
         let clipID = clip.id ?? -1
         let categoryID = activeCategoryID
-        return cardBody(for: clip, at: index, metadata: metadata)
+        // The row's own selection flags: only the rows whose flag flips re-render on a cursor move.
+        let rowState = cursor.rowState(for: clipID)
+        return cardBody(for: clip, at: index, metadata: metadata, env: env, rowState: rowState)
         // Drag payload is managed entirely by CategoryReorderModifier so that
         // only one .draggable is ever applied to this view. Two stacked
         // .draggable modifiers on the same view cause SwiftUI to use only the
@@ -61,20 +82,20 @@ extension ClipListView {
         //   Cmd-click     -> toggle this clip in the multi-selection
         //   Shift-click   -> extend the multi-selection range from the anchor
         //   Plain click   -> handleRowClick with no modifiers (select)
-        .overlay { keyboardDecorations(index: index) }
-        .onHover { inside in
-            if inside { hoveredClipID = clip.id } else if hoveredClipID == clip.id { hoveredClipID = nil }
+        .overlay {
+            RowDecorations(rowState: rowState, cursor: cursor, index: index, accent: env.accent,
+                           // Match the cell's own shape: cards use the card radius, rows the control radius.
+                           cornerRadius: env.density == .cards ? ClippyRadius.card : ClippyRadius.control)
         }
+        .onHover { inside in cursor.hoverChanged(id: clip.id, inside: inside) }
         .highPriorityGesture(TapGesture(count: 2).onEnded { onPrimary(clip) })
         .simultaneousGesture(TapGesture(count: 1).onEnded { handleCardTap(clip, at: index) })
         // Menu content is built only for a row that can open it now: the hovered
         // row (hover precedes any right-click, see the monitor in +Keyboard), the
         // cursor row, or a multi-selected row. Other rows skip the per-press cost.
+        // The gate reads the row's flags, so the parent body does not.
         .contextMenu {
-            if clip.id == hoveredClipID
-                || (selectedClipIDs.isEmpty ? index == selectedIndex : (clip.id.map { selectedClipIDs.contains($0) } ?? false)) {
-                cardContextMenu(for: clip)
-            }
+            ContextMenuGate(rowState: rowState, cursor: cursor) { cardContextMenu(for: clip) }
         }
         .popover(
             isPresented: Binding(
@@ -87,13 +108,10 @@ extension ClipListView {
     }
 
     /// The card or row (per density) with every callback wired to the list actions.
-    func cardBody(for clip: Clip, at index: Int, metadata: [Int64: CardMetadata]) -> some View {
-        // Highlight reflects the explicit multi-selection when one exists;
-        // otherwise it tracks the single keyboard-anchored row.
-        let isSelected: Bool = {
-            if selectedClipIDs.isEmpty { return index == selectedIndex }
-            return clip.id.map { selectedClipIDs.contains($0) } ?? false
-        }()
+    func cardBody(for clip: Clip, at index: Int, metadata: [Int64: CardMetadata], env: RowEnvironment,
+                  rowState: RowSelectionFlags) -> some View {
+        // The highlight (the multi-selection, else the cursor row) is read by the row itself from `rowState`;
+        // the model carries no selection, so a cursor move does not change any row's inputs.
         // PERF: rows highlight the query whose results are on screen (not the live text field), so a keystroke
         // re-renders no row until results land; the parse is memoized by query string.
         let highlightQuery = store.completedQuery
@@ -101,7 +119,7 @@ extension ClipListView {
         let meta = clip.id.flatMap { metadata[$0] }
         let model = ClipCardModel.make(
             clip: clip,
-            isSelected: isSelected,
+            isSelected: false,
             isPinned: meta?.isPinned ?? store.isPinned(clip),
             isSensitive: CardSensitivity.isSensitive(clip),
             // PERF: per-clip OCR state (OCR-05), so an OCR start/finish no longer invalidates every row; only image-like clips run OCR.
@@ -114,9 +132,9 @@ extension ClipListView {
             get: { renamingClipID == clip.id },
             set: { active in renamingClipID = active ? clip.id : nil }
         )
-        let density = GridPreferences.shared.density
+        let density = env.density
         let extract: (() -> Void)? = clip.isImageLike ? { runOCR(on: clip) } : nil
-        let similar: (() -> Void)? = settings.suggestionsEnabled && clip.contentKind == .text
+        let similar: (() -> Void)? = env.suggestionsEnabled && clip.contentKind == .text
             ? { showSimilarClips(to: clip) }
             : nil
         return Group {
@@ -124,6 +142,7 @@ extension ClipListView {
                 ClipCardView(
                     clip: clip,
                     model: model,
+                    rowState: rowState,
                     categoryColors: meta?.categoryColors ?? [],
                     pinnedCategory: meta?.pinnedCategory,
                     query: highlightQuery,
@@ -140,7 +159,7 @@ extension ClipListView {
                     onFindSimilar: similar,
                     onPasteFile: { onPasteFile(clip, false) },
                     onMoveFile: { onPasteFile(clip, true) },
-                    aiMenuContent: settings.aiEnabled && clip.contentKind == .text && !model.isSensitive
+                    aiMenuContent: env.aiEnabled && clip.contentKind == .text && !model.isSensitive
                         ? { AnyView(aiMenuItems(for: clip)) }
                         : nil
                 )
@@ -148,9 +167,11 @@ extension ClipListView {
                 ClipRowView(
                     clip: clip,
                     model: model,
+                    rowState: rowState,
                     density: density,
                     query: highlightQuery,
                     parsedQuery: parsedQuery,
+                    showAppIcons: env.showAppIcons,
                     actions: ClipRowActions(
                         paste: { onPaste(clip, settings.pastePlainTextByDefault) },
                         pastePlain: { onPaste(clip, true) },

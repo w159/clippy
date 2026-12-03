@@ -41,7 +41,7 @@ extension ClipListView {
     /// confirmation alert, then clears the selection.
     func performBatchDelete(_ clips: [Clip]) {
         deleteWithUndo(clips)
-        selectedClipIDs = []
+        setMultiSelection([])
     }
 
     /// Routes a "send keystrokes" request through a confirmation dialog when

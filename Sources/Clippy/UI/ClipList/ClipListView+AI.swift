@@ -49,7 +49,7 @@ extension ClipListView {
             showStatusBanner("No AI title action available.")
             return
         }
-        if retryTargets == nil { selectedClipIDs = [] }
+        if retryTargets == nil { setMultiSelection([]) }
         showStatusBanner("Generating titles for \(targets.count) clip\(targets.count == 1 ? "" : "s")\u{2026}")
         AIBatchTitleGuard.running = true
         Task { @MainActor in

@@ -25,17 +25,17 @@ struct ClipListView: View {
     let onOpenSettings: () -> Void
 
     @State var selection: PanelSelection = .history
-    @State var selectedIndex = 0
     /// True once the user (not auto-open) changed the pane this presentation;
     /// stops Smart Suggestions auto-open from yanking them elsewhere.
     @State var userChangedSelection = false
     /// Set just before auto-open assigns `selection` so the change handler
     /// does not count it as a manual change.
     @State var isAutoOpeningSuggestions = false
-    /// Explicit multi-selection by clip ID. Empty means "no multi-selection";
-    /// in that case the keyboard-anchored `selectedIndex`/`selectedClip` is the
-    /// single active clip. Plain click clears this back to empty.
-    @State var selectedClipIDs: Set<Int64> = []
+    /// The cursor row, the explicit multi-selection, the anchor and the other selection bookkeeping live in
+    /// this reference model, not in `@State`: a cursor move must not re-run `body` or the list builder. Only
+    /// the small host views in `ClipCursorHosts.swift` and the rows read its observed values; handlers use
+    /// the accessors in `ClipListView+Selection`. Nothing in `body` may read it.
+    @State var cursor = ClipCursorModel()
 
     @State var categoryCreationClip: Clip?
     /// The ID of the clip whose title is currently being edited inline.
@@ -52,14 +52,6 @@ struct ClipListView: View {
     @State var paletteVisible = false
     /// User opened the filter chip row via the filter button.
     @State var filtersExpanded = false
-    /// The ID of the keyboard-anchored clip, tracked across DB pulses so a
-    /// background capture does not yank the highlight (audit: selection reset on
-    /// every DB pulse). Re-indexed to the anchored clip's new position when
-    /// store.clips republishes.
-    @State var anchoredClipID: Int64?
-    /// True from a query edit until the user moves the cursor: new results then
-    /// select their top match instead of the previously anchored clip.
-    @State var selectionFollowsTop = false
     /// Armed by "Show in Timeline" so its query clear does not reset the cursor.
     @State var revealQueryGuard = RevealQueryGuard()
     /// Return pressed while the typed query's search had not landed yet; holds
@@ -82,16 +74,8 @@ struct ClipListView: View {
     @FocusState var focusTarget: PanelFocusTarget?
     /// Selection inside the search field, for Cmd+A routing (KEY-05).
     @State var searchSelection: TextSelection?
-    /// Anchor + cursor selection model (KEY-04); republished into `selectedClipIDs`.
-    @State var rangeModel = RangeSelectionModel()
-    /// Column remembered across consecutive Up/Down moves (KEY-03).
-    @State var navColumn: Int?
     /// Live height of the clip list, used to size Page Up / Page Down.
     @State var listHeight: CGFloat = 0
-    /// The card under the pointer, used to resolve right-click selection (KEY-07).
-    @State var hoveredClipID: Int64?
-    /// True while Cmd+Option is held: shows the quick-paste digit badges (FEAT-03).
-    @State var quickPasteBadgesVisible = false
     /// Local event monitor for right-click and modifier changes.
     @State var eventMonitor = PanelEventMonitor()
     /// AI runner used by the context-menu AI submenu.
@@ -213,7 +197,12 @@ struct ClipListView: View {
 
     // `body` is split into chained pieces: one long modifier chain exceeds the
     // type-checker budget ("unable to type-check this expression in reasonable time").
-    var body: some View { keystrokeAlertLayer }
+    var body: some View {
+        #if DEBUG
+        ClipListRenderProbe.noteParent()
+        #endif
+        return keystrokeAlertLayer
+    }
 
     private var panelLayout: some View {
         VStack(spacing: 0) {
@@ -221,7 +210,10 @@ struct ClipListView: View {
             if SearchFieldPolicy.showsSearchField(for: selection), showsSearchExtras { searchBar }
             errorBanners
             splitContent
-            if selectedClipIDs.count >= 2 { batchActionBar }
+            // Own host views read the selection size, so a cursor move or a range extension re-runs only them.
+            CursorCountHost(cursor: cursor) { count in
+                if count >= 2 { batchActionBar }
+            }
             footer
         }
         .background(ThemedPanelBackground(tokens: tokens, opacity: settings.panelOpacity))
@@ -230,8 +222,10 @@ struct ClipListView: View {
         .overlay { paletteOverlay }
         .background(paletteShortcut)
         .ocrResultSheet(store: store, onPaste: onPaste)
-        .modifier(ClipListFeatureModifier(store: store, smartCollections: smartCollections, features: $features,
-                                          selectedClip: selectedClip))
+        .background {
+            CursorSideEffects(cursor: cursor, store: store, features: $features, revealedClipID: $revealedClipID)
+        }
+        .modifier(ClipListFeatureModifier(store: store, smartCollections: smartCollections, features: $features))
     }
 
     /// Store observers and the selection bookkeeping that follows them.
@@ -240,7 +234,11 @@ struct ClipListView: View {
         .onReceive(NotificationCenter.default.publisher(for: .clippyPasteResult)) { handlePasteResult($0.object) }
         .onChange(of: store.storageWarning) { _, usage in handleStorageWarning(usage) }
         .onChange(of: store.categoryError) { _, message in handleCategoryError(message) }
-        .onAppear { startEventMonitor() }
+        .onAppear {
+            // The cursor model is not derived from the list on every body: seed it with the clips already shown.
+            handleClipsChanged()
+            startEventMonitor()
+        }
         .onDisappear { eventMonitor.stop() }
         // Preserve selection across DB pulses instead of wiping it on every
         // capture/membership write (audit: selection reset on every DB pulse).
@@ -253,6 +251,10 @@ struct ClipListView: View {
         // store.clips; the cursor must be re-clamped then too.
         .onChange(of: store.membership) { _, _ in handleClipsChanged() }
         .onChange(of: suggestionClipIDs) { _, _ in handleClipsChanged() }
+        // The cursor clip is a stored value now (not re-read from the list each body): refresh it when the pane's
+        // list changes without store.clips (smart filter, category reorder).
+        .onChange(of: features.smartClips) { _, _ in handleClipsChanged() }
+        .onChange(of: store.categoryClipOrder) { _, _ in handleClipsChanged() }
         // A new query: the cursor jumps to the top and follows the best match;
         // a pending Return belongs to the old text and is dropped.
         .onChange(of: store.query) { _, _ in handleQueryChanged() }
@@ -271,8 +273,6 @@ struct ClipListView: View {
             selection = .suggestions
         }
         .onChange(of: selection) { oldValue, newValue in handleSelectionChanged(from: oldValue, to: newValue) }
-        // Write only on change: an unconditional write costs an extra full body pass per cursor move.
-        .onChange(of: selectedIndex) { _, _ in if revealedClipID != nil { revealedClipID = nil } }
         .onChange(of: renamingClipID) { oldValue, newValue in
             // The rename field took AppKit first responder outside SwiftUI focus.
             if oldValue != nil, newValue == nil { refocus(PanelFocusPolicy.afterRenameEnded()) }

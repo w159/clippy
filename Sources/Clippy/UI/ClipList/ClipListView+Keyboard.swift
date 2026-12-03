@@ -35,8 +35,8 @@ extension ClipListView {
         } else {
             rangeModel.reset(to: id)
         }
-        selectedClipIDs = rangeModel.published
-        selectedIndex = index
+        // One commit: flips only the old and the new cursor row (plus the rows a range gains or loses).
+        commitCursor(index: index, published: rangeModel.published, clips: clips)
         // The cursor reached the last loaded History row: page in older history (the store ignores
         // the request in search mode, while a page is loading, and once the oldest clip is shown).
         if OlderHistoryPolicy.cursorTriggersLoad(selection: selection, query: store.query, cursorIndex: index,
@@ -143,7 +143,7 @@ extension ClipListView {
         pendingReturnShift = nil
         // Stale results stay on screen when a search fails; never paste from them.
         guard store.searchError == nil else { return }
-        if selectionFollowsTop { selectedIndex = 0 }
+        if selectionFollowsTop { commitCursor(index: 0, published: selectedClipIDs) }
         pasteSelected(shiftHeld: shift)
     }
 
@@ -258,7 +258,7 @@ extension ClipListView {
     func selectAllClips() {
         syncRangeModel()
         rangeModel.selectAll(order: visibleClips.compactMap(\.id))
-        selectedClipIDs = rangeModel.published
+        setMultiSelection(rangeModel.published)
     }
 
     /// Two-stage Escape: multi-selection, then query, then the panel (PNL-11).
@@ -268,7 +268,7 @@ extension ClipListView {
         case .clearSelection:
             syncRangeModel()
             rangeModel.collapseToCursor()
-            selectedClipIDs = []
+            setMultiSelection([])
         case .clearQuery:
             store.query = ""
         case .hidePanel:
@@ -346,30 +346,9 @@ extension ClipListView {
             },
             onFlagsChanged: { flags in
                 let held = flags.contains(.command) && flags.contains(.option)
-                if held != quickPasteBadgesVisible { quickPasteBadgesVisible = held }
+                cursor.setQuickPasteVisible(held)
             }
         )
-    }
-
-    // MARK: - Card decorations
-
-    /// Digit badge (1-9) shown on the first nine cards while Cmd+Option is held,
-    /// plus the cursor ring on a multi-selection (KEY-04).
-    @ViewBuilder
-    func keyboardDecorations(index: Int) -> some View {
-        ZStack(alignment: .topTrailing) {
-            if selectedClipIDs.count >= 2, index == selectedIndex {
-                // Match the cell's own shape: cards use the card radius, rows the control radius.
-                RoundedRectangle(cornerRadius: GridPreferences.shared.density == .cards ? ClippyRadius.card : ClippyRadius.control,
-                                 style: .continuous)
-                    .strokeBorder(tokens.accent, lineWidth: 2)
-            }
-            if quickPasteBadgesVisible, index < 9 {
-                KeyCap("\u{2325}\u{2318}\(index + 1)")
-                    .padding(6)
-            }
-        }
-        .allowsHitTesting(false)
     }
 }
 

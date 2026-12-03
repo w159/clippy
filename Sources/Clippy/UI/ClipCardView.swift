@@ -8,6 +8,8 @@ import SwiftUI
 struct ClipCardView: View {
     let clip: Clip
     let model: ClipCardModel
+    /// Live selection flags of this card, read in `body` (the model carries no selection).
+    let rowState: RowSelectionFlags
     /// Colors of the categories this clip belongs to (first three shown as dots).
     let categoryColors: [Color]
     /// First category the clip belongs to; its icon leads the metadata row.
@@ -46,9 +48,9 @@ struct ClipCardView: View {
     @ScaledMetric(relativeTo: .body) var placeholderIconSize: CGFloat = 24
 
     /// Actions stay reachable for keyboard users through selection.
-    var showsActions: Bool { isHovering || model.isSelected }
+    var showsActions: Bool { isHovering || isSelected }
     var iconSize: CGFloat { CGFloat(settings.fontSizeBase) + 1 }
-    var isSelected: Bool { model.isSelected }
+    var isSelected: Bool { rowState.isSelected }
     var isPinned: Bool { model.isPinned }
     var isProcessingOCR: Bool { model.isOCRRunning }
     var kind: ClipKind { clip.kind }
@@ -59,6 +61,7 @@ struct ClipCardView: View {
     init(
         clip: Clip,
         model: ClipCardModel,
+        rowState: RowSelectionFlags = RowSelectionFlags(),
         categoryColors: [Color],
         pinnedCategory: Category?,
         query: String = "",
@@ -81,6 +84,7 @@ struct ClipCardView: View {
     ) {
         self.clip = clip
         self.model = model
+        self.rowState = rowState
         self.categoryColors = categoryColors
         self.pinnedCategory = pinnedCategory
         self.query = query
@@ -114,6 +118,9 @@ struct ClipCardView: View {
     }
 
     var body: some View {
+        #if DEBUG
+        let _ = ClipListRenderProbe.noteRow(clip.id)
+        #endif
         // Presentational (no Button): a Button would swallow the press and block
         // .draggable. Clicks are routed by the parent's tap gestures.
         HStack(spacing: 0) {
@@ -130,16 +137,16 @@ struct ClipCardView: View {
         .clipShape(RoundedRectangle(cornerRadius: ClippyRadius.card, style: .continuous))
         .overlay(cardStroke)
         .animation(ClippyMotion.animation(.quick, reduce: reduceMotion), value: isHovering)
-        .animation(ClippyMotion.animation(.quick, reduce: reduceMotion), value: model.isSelected)
+        .animation(ClippyMotion.animation(.quick, reduce: reduceMotion), value: isSelected)
         .contentShape(Rectangle())
         .onHover(perform: updateHover)
         // LAY-06: a resize can strand hover state on a card the pointer left.
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { _ in clearHover() }
         .onAppear { if model.isImageLike { OCRWarmupPolicy.shared.noteImageVisible() } }
-        .onChange(of: model.isSelected) { _, selected in
+        .onChange(of: isSelected) { _, selected in
             if selected, model.isImageLike { OCRWarmupPolicy.shared.noteImageVisible() }
         }
-        .clipAccessibility(model: model, actions: rowActions)
+        .clipAccessibility(model: model.selected(isSelected), actions: rowActions)
     }
 
     private func updateHover(_ hovering: Bool) {
