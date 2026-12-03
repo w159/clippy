@@ -24,6 +24,10 @@ on:
                 description: "swift test --filter for the UI harness steps (empty: the full harness)"
                 type: string
                 default: ""
+            settings_open_ab:
+                description: "Time Settings opens on this commit and on v2.4.3 on the same runners"
+                type: boolean
+                default: false
 
 concurrency:
     group: ci-${{ github.ref }}
@@ -311,6 +315,46 @@ jobs:
                   path: ${{ runner.temp }}/clippy-contact-sheet-macos26.png
                   archive: false
                   if-no-files-found: warn
+
+    # Dispatch only (settings_open_ab): opens Settings 13 times per process on this commit and on 523a719
+    # (v2.4.3 sources plus the timing harness), alternating builds on the same runner, alone and after a
+    # panel open-and-scroll test. One cold open per run (SettingsLatencyHarnessTests) swings by 200 ms
+    # between runs, so a single run cannot say whether Settings got slower.
+    settings-open-ab:
+        name: Settings open timing vs v2.4.3 (${{ matrix.runner }})
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.settings_open_ab }}
+        strategy:
+            fail-fast: false
+            matrix:
+                runner: [xcode-27, macos-26]
+        runs-on: ${{ matrix.runner }}
+        steps:
+            - uses: actions/checkout@v6.0.3
+
+            - uses: actions/checkout@v6.0.3
+              with:
+                  ref: 523a719dbf28d791997e3d72f9507ac3a12ea0c4 # v2.4.3 sources plus the harness
+                  path: base
+
+            - name: Build both
+              run: |
+                  cp Tests/ClippyTests/SettingsOpenTimingTests.swift base/Tests/ClippyTests/
+                  swift build --build-tests
+                  (cd base && swift build --build-tests)
+
+            - name: Alternate timing runs
+              env:
+                  CLIPPY_UI_HARNESS: "1"
+              run: |
+                  run() { # $1 tag, $2 dir, $3 filter
+                      (cd "$2" && swift test --skip-build --filter "$3" 2>&1) | sed -n "s/^PERFMEASURE /PERFMEASURE $1 /p"
+                  }
+                  for round in 1 2 3; do
+                      run "base.r$round.solo" base 'SettingsOpenTimingTests'
+                      run "head.r$round.solo" . 'SettingsOpenTimingTests'
+                      run "base.r$round.afterpanel" base 'PanelHarnessTests/testPerfPanelOpenAndScroll$|SettingsOpenTimingTests'
+                      run "head.r$round.afterpanel" . 'PanelHarnessTests/testPerfPanelOpenAndScroll$|SettingsOpenTimingTests'
+                  done
 
     # Every screen of Clippy 2.2.0 (b8aa9a0), 2.4.0 (f1c1035, tag v2.4.0) and this
     # commit side by side, light and dark, at actual size, so the redesign can be
