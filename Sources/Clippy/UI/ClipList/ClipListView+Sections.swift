@@ -138,7 +138,9 @@ extension ClipListView {
                     if let categoryID = activeCategoryID, !clips.isEmpty {
                         trailingClipDropZone(inCategory: categoryID)
                     }
-                    if selection == .history { historyFooter(shownCount: clips.count) }
+                    // Own host: the foot reads the paging state (`hasMoreOlder`, `olderLoadError`) and the result count, which
+                    // change after the list is built; read in this builder they re-ran it and every row.
+                    if selection == .history { LiveQueryHost { historyFooter(shownCount: clips.count) } }
                 }
                 .padding(GridMetrics.listPadding)
             }

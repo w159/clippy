@@ -434,7 +434,8 @@ final class ClipStore {
             semanticMatches = [:]
             fusedQuery = nil
             showResidentClips()
-            completedQuery = ""
+            // Only on change: the assignment notifies every reader of `completedQuery` and bumps `categoryPaneVersion`.
+            if !completedQuery.isEmpty { completedQuery = "" }
             return
         }
         searchDebounce = Task { [weak self] in
@@ -505,7 +506,8 @@ final class ClipStore {
             semanticMatches = [:]
             fusedQuery = nil
             showResidentClips()
-            completedQuery = ""
+            // Only on change: the assignment notifies every reader of `completedQuery` and bumps `categoryPaneVersion`.
+            if !completedQuery.isEmpty { completedQuery = "" }
             return
         }
         let token = refilterToken

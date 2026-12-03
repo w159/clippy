@@ -143,11 +143,15 @@ extension ClipStore {
             olderLoadError = "Couldn't load older clips."
             return []
         }
-        olderLoadError = nil
+        // Every write below is guarded: a page that adds nothing (the oldest clip was already shown) must not
+        // invalidate the views that read these, nor re-assign `clips` (which bumps `categoryPaneVersion`).
+        if olderLoadError != nil { olderLoadError = nil }
         let known = Set(olderClips.compactMap(\.id))
-        olderClips += page.filter { $0.id.map { !known.contains($0) } ?? false }
-        hasMoreOlder = page.count == limit
-        if isBrowsingHistory { clips = residentClips() }
+        let fresh = page.filter { $0.id.map { !known.contains($0) } ?? false }
+        if !fresh.isEmpty { olderClips += fresh }
+        let more = page.count == limit
+        if hasMoreOlder != more { hasMoreOlder = more }
+        if isBrowsingHistory, !fresh.isEmpty { clips = residentClips() }
         if paging.footerVisible { requestOlderPage() }
         return page
     }
