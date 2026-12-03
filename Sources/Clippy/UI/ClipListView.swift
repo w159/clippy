@@ -119,6 +119,8 @@ struct ClipListView: View {
     @State var visibleCache = VisibleClipsCache()
     /// Memo for `sections(for:)` and `cardMetadata(for:)`: neither depends on the cursor.
     @State var sectionsCache = SectionsCache()
+    /// Numbers each panel-body evaluation for `sectionedList` (see `ListBuildGate`).
+    @State var listBuildStamp = ListBuildStamp()
     /// Preview column opt-in, observed so the Settings pane and palette toggles apply live.
     @AppStorage(PreviewColumnPreferences.enabledKey) var previewColumnEnabled = PreviewColumnPreferences.defaultEnabled
 

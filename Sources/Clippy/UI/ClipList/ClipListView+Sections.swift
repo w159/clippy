@@ -58,7 +58,12 @@ extension ClipListView {
                 grouped.append((title: title, rows: [row]))
             }
         }
-        return grouped.map { Section(id: $0.title, title: $0.title, rows: $0.rows) }
+        // The first section keeps the id the unsectioned list uses ("all"), so the rows survive the regroup when the
+        // search results land (date headers drop out): ForEach keeps a section's rows only while its id is unchanged,
+        // and a new id re-created every visible row, its decorations and its menu gate.
+        return grouped.enumerated().map { offset, group in
+            Section(id: offset == 0 ? "all" : group.title, title: group.title, rows: group.rows)
+        }
     }
 
     /// Maps a clip to its date bucket; see `TimelineBucket`.
@@ -70,9 +75,20 @@ extension ClipListView {
     /// the column count comes from the real width inside a GeometryReader so the
     /// first render is already correct (LAY-04).
     var sectionedList: some View {
-        GridPreferencesReader { prefs in
+        // One stamp per evaluation of this property, which happens only in the panel body: the builder below re-runs
+        // when the panel body did, never for a size change that leaves the column count alone.
+        let stamp = listBuildStamp.next()
+        return GridPreferencesReader { prefs in
             GeometryReader { geometry in
-                sectionedListBody(width: geometry.size.width, prefs: prefs)
+                // The list builder uses the width only for the column count. A `GeometryReader` re-runs its content for
+                // any size change, and the chip row appearing under the first typed character (animated over several
+                // frames) changes the list's height; `ListBuildGate` keeps those frames out of the builder and the rows.
+                let width = geometry.size.width
+                let columns = GridMetrics.columnCount(forWidth: width, preferred: prefs.columnMode, density: prefs.density)
+                ListBuildGate(key: ListBuildKey(stamp: stamp, columns: columns, density: prefs.density)) {
+                    sectionedListBody(width: width, prefs: prefs)
+                }
+                .equatable()
             }
         }
     }
@@ -307,6 +323,40 @@ final class SectionsCache {
         metadataKey = key
         cachedMetadata = metadata
     }
+}
+
+/// Hands out a new number per panel-body evaluation. A reference type so taking one is not a state write (same
+/// pattern as `VisibleClipsCache`).
+final class ListBuildStamp {
+    private var value = 0
+
+    func next() -> Int {
+        value &+= 1
+        return value
+    }
+}
+
+/// What makes the list builder's output differ from the last one when the panel body did not re-run.
+struct ListBuildKey: Equatable {
+    let stamp: Int
+    let columns: Int
+    let density: ClipDensity
+}
+
+/// Runs `content` in its own body, and skips it when only a parent re-evaluation (a `GeometryReader` size change)
+/// left `key` equal. Observable reads inside `content` still invalidate this body: `==` only filters input changes.
+struct ListBuildGate<Content: View>: View, @MainActor Equatable {
+    let key: ListBuildKey
+    private let content: () -> Content
+
+    init(key: ListBuildKey, @ViewBuilder content: @escaping () -> Content) {
+        self.key = key
+        self.content = content
+    }
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.key == rhs.key }
+
+    var body: some View { content() }
 }
 
 /// Observes `GridPreferences` so only the list body re-renders on a density or

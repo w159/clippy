@@ -64,9 +64,9 @@ final class ClipListCursorRenderTests: XCTestCase {
         window = panel
         makeKeyInActiveApp(panel)
         pump(seconds: 0.5)
-        // A bigger seed loads in pages, so only the default fixture can expect every clip at once.
+        // The window loads incrementally: wait for all of it, or a late load pulse lands inside the measurement.
         pump(until: "clips loaded") {
-            self.seedCount == Self.clipCount ? self.store.clips.count == Self.clipCount : !self.store.clips.isEmpty
+            self.store.clips.count >= min(self.seedCount, self.store.displayLimit)
         }
         pump(until: "search field focused") { self.window.firstResponder is NSTextView }
         pump(seconds: 0.5)
@@ -198,6 +198,13 @@ final class ClipListCursorRenderTests: XCTestCase {
         printRenderCounts("publish", variant: variant)
         // Old CI count (same run): parent 1. `clips` and `completedQuery` change in one main-queue block, so one pass.
         XCTAssertLessThanOrEqual(ClipListRenderProbe.parentBodyCount, 1, "the result publish re-runs ClipListView.body at most once (was 1)")
+        // The publish lands the new order and the date headers drop out (History search shows one unsectioned list). The rows
+        // keep their identity through that, so a row body runs about once per visible row, and no decoration re-runs.
+        // 74fdda6 values (run 47058955118): rows 37, decorations 12. Before 74fdda6 (run 47052898841): rows 12-25, decorations 0.
+        XCTAssertLessThanOrEqual(ClipListRenderProbe.rowBodyCounts.values.reduce(0, +), 25,
+                                 "the result publish re-runs at most one row body per visible row (was 37 at 74fdda6, 12-25 before)")
+        XCTAssertEqual(ClipListRenderProbe.decorationBodyCounts.values.reduce(0, +), 0,
+                       "the result publish re-creates no row decoration (was 12 at 74fdda6, 0 before): \(ClipListRenderProbe.decorationBodyCounts.count) rows")
     }
 
     func testOneSearchKeystrokeRenderCounts() throws {
