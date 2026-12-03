@@ -154,7 +154,8 @@ extension ClipListView {
                 guard current.indices.contains(newIndex) else { return }
                 // Keep the anchor id in sync so a DB pulse can re-index onto the
                 // same clip instead of jumping to the top.
-                anchoredClipID = current[newIndex].id
+                // Write only on change: an unconditional @State write is an extra body pass per move.
+                if anchoredClipID != current[newIndex].id { anchoredClipID = current[newIndex].id }
                 proxy.scrollTo(current[newIndex].id, anchor: nil)
             }
         }

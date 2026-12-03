@@ -79,11 +79,17 @@ extension ClipListView {
     func handleClipsChanged() {
         let clips = visibleClips
         let newIDs = Set(clips.compactMap { $0.id })
-        selectedClipIDs.formIntersection(newIDs)
-        rangeModel.prune(keeping: newIDs)
-        selectedIndex = ResultSelectionPolicy.index(in: clips, anchor: anchoredClipID,
-                                                    followsTop: selectionFollowsTop, previousIndex: selectedIndex)
-        anchoredClipID = clips.indices.contains(selectedIndex) ? clips[selectedIndex].id : nil
+        // Every @State write below is guarded: a write of an unchanged value still re-evaluates the panel body.
+        let keptIDs = selectedClipIDs.intersection(newIDs)
+        if keptIDs != selectedClipIDs { selectedClipIDs = keptIDs }
+        var prunedModel = rangeModel
+        prunedModel.prune(keeping: newIDs)
+        if prunedModel != rangeModel { rangeModel = prunedModel }
+        let index = ResultSelectionPolicy.index(in: clips, anchor: anchoredClipID,
+                                                followsTop: selectionFollowsTop, previousIndex: selectedIndex)
+        if index != selectedIndex { selectedIndex = index }
+        let anchor = clips.indices.contains(index) ? clips[index].id : nil
+        if anchor != anchoredClipID { anchoredClipID = anchor }
         attemptPendingReveal()
     }
 
@@ -92,12 +98,16 @@ extension ClipListView {
         if revealQueryGuard.consumeQueryChange() { pendingReturnShift = nil; return }
         // Suggestions cannot be searched; a typed query searches History.
         if SuggestionsQueryPolicy.redirectsToHistory(selection: selection, query: store.query) { selection = .history }
-        selectionFollowsTop = true
-        pendingReturnShift = nil
-        syncRangeModel()
-        rangeModel.collapseToCursor()
-        selectedClipIDs = []
-        selectedIndex = 0
+        // Every @State write below is guarded: a keystroke that changes nothing here must not re-evaluate the body.
+        if !selectionFollowsTop { selectionFollowsTop = true }
+        if pendingReturnShift != nil { pendingReturnShift = nil }
+        // Same as syncRangeModel() then collapseToCursor(), written back only when the model changed.
+        var collapsedModel = rangeModel
+        collapsedModel.adopt(published: selectedClipIDs, cursor: selectedClip?.id)
+        collapsedModel.collapseToCursor()
+        if collapsedModel != rangeModel { rangeModel = collapsedModel }
+        if !selectedClipIDs.isEmpty { selectedClipIDs = [] }
+        if selectedIndex != 0 { selectedIndex = 0 }
     }
 
     func handleSelectionChanged(from oldValue: PanelSelection, to newValue: PanelSelection) {
@@ -122,10 +132,11 @@ extension ClipListView {
                 }
             }
         }
-        selectedIndex = 0
-        selectedClipIDs = []
+        if selectedIndex != 0 { selectedIndex = 0 }
+        if !selectedClipIDs.isEmpty { selectedClipIDs = [] }
         // Re-anchor on the new pane's top row; the old pane's anchor is stale here.
-        anchoredClipID = visibleClips.first?.id
+        let topID = visibleClips.first?.id
+        if topID != anchoredClipID { anchoredClipID = topID }
         attemptPendingReveal()
         if let target = PanelFocusPolicy.afterPaneChange(
             previous: previousFocus, showsSearchField: SearchFieldPolicy.showsSearchField(for: newValue),

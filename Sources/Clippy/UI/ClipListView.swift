@@ -269,7 +269,8 @@ struct ClipListView: View {
             selection = .suggestions
         }
         .onChange(of: selection) { oldValue, newValue in handleSelectionChanged(from: oldValue, to: newValue) }
-        .onChange(of: selectedIndex) { _, _ in revealedClipID = nil }
+        // Write only on change: an unconditional write costs an extra full body pass per cursor move.
+        .onChange(of: selectedIndex) { _, _ in if revealedClipID != nil { revealedClipID = nil } }
         .onChange(of: renamingClipID) { oldValue, newValue in
             // The rename field took AppKit first responder outside SwiftUI focus.
             if oldValue != nil, newValue == nil { refocus(PanelFocusPolicy.afterRenameEnded()) }

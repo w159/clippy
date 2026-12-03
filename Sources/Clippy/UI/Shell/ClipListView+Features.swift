@@ -12,6 +12,10 @@ struct ClipListFeatureState {
     var autoFileClipID: Int64?
     var autoFileItems: [AutoFileTrayItem] = []
     var autoFileContentKey = ""
+
+    /// True when a tray suggestion (or its clip id) is held. Reset writes check this first: a write to the
+    /// `features` @State struct re-evaluates the whole panel body even when the value did not change.
+    var hasAutoFileState: Bool { autoFileClipID != nil || !autoFileItems.isEmpty }
 }
 
 /// Sheets, geometry and background refresh hooks for the features. Stateless apart from the bindings it receives.
@@ -44,13 +48,21 @@ struct ClipListFeatureModifier: ViewModifier {
     }
 
     private func refreshSmartClips() {
-        features.smartClips = smartCollections.activeRule == nil ? nil : smartCollections.selectedClips()
+        // No active rule: write nil only when something is held, not on every clips pulse.
+        guard smartCollections.activeRule != nil else {
+            if features.smartClips != nil { features.smartClips = nil }
+            return
+        }
+        features.smartClips = smartCollections.selectedClips()
     }
 
     /// Passive suggestion for the selected uncategorized text clip; runs only with the auto-file opt-in.
     private func refreshAutoFile() async {
-        features.autoFileItems = []
-        features.autoFileClipID = nil
+        // Runs on every cursor move: clear the tray only when it holds something (with the feature off it never does).
+        if features.hasAutoFileState {
+            features.autoFileItems = []
+            features.autoFileClipID = nil
+        }
         guard SemanticSearchPreferences.standard.isAutoFileEnabled, let clip = selectedClip, clip.contentKind == .text,
               store.categoryIDs(for: clip).isEmpty, let mapped = ClipDatabaseAutoFileSource.autoFileClip(clip) else { return }
         guard let found = await AutoFileService.shared.suggestion(for: mapped, database: store.database, force: false),
@@ -78,8 +90,9 @@ extension ClipListView {
             }
             .layoutProbe("list.column")
             if showsPreviewColumn {
+                // completedQuery (the query whose results are shown), not the live query: a keystroke must not rebuild the column.
                 ClipPreviewColumn(
-                    clip: selectedClip, query: store.query,
+                    clip: selectedClip, query: store.completedQuery,
                     onQuickLook: { if let clip = selectedClip { QuickLookController.shared.toggle(for: clip) } },
                     onPaste: { if let clip = selectedClip { onPaste(clip, settings.pastePlainTextByDefault) } })
             }

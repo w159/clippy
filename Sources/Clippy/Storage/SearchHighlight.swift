@@ -13,8 +13,38 @@ enum SearchHighlight {
     /// overlap. Operators, negations and filters are ignored. Ranges are valid
     /// indices into `text` (Unicode-safe: composed and decomposed forms match).
     static func ranges(in text: String, for query: String, limit: Int = 200) -> [Range<String.Index>] {
-        ranges(in: text, for: ClipQueryParser.parse(query), limit: limit)
+        ranges(in: text, for: parsed(query), limit: limit)
     }
+
+    /// `ClipQueryParser.parse` memoized by query string: every visible row asks for the same parse
+    /// on each pass, so it must not be redone per row. Only the highlight terms are read from it,
+    /// so the `now`-relative date fields going stale in the memo is harmless.
+    static func parsed(_ query: String) -> ParsedQuery {
+        let key = query as NSString
+        if let hit = parseMemo.object(forKey: key) { return hit.value }
+        let result = ClipQueryParser.parse(query)
+        parseMemo.setObject(ParsedBox(result), forKey: key)
+        return result
+    }
+
+    private final class ParsedBox {
+        let value: ParsedQuery
+        init(_ value: ParsedQuery) { self.value = value }
+    }
+
+    /// NSCache is thread-safe, so the wrapper is Sendable.
+    private final class ParseMemo: @unchecked Sendable {
+        private let storage: NSCache<NSString, ParsedBox> = {
+            let cache = NSCache<NSString, ParsedBox>()
+            cache.countLimit = 32
+            return cache
+        }()
+
+        func object(forKey key: NSString) -> ParsedBox? { storage.object(forKey: key) }
+        func setObject(_ value: ParsedBox, forKey key: NSString) { storage.setObject(value, forKey: key) }
+    }
+
+    private static let parseMemo = ParseMemo()
 
     /// Same as `ranges(in:for:)` for an already parsed query.
     static func ranges(in text: String, for parsed: ParsedQuery, limit: Int = 200) -> [Range<String.Index>] {

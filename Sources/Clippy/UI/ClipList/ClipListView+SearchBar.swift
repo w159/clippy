@@ -4,6 +4,75 @@ import AppKit
 // Header search area for `ClipListView`: the search field with placeholder and
 // grammar hint, the inline query-warning notice and the filter chips row.
 
+/// Memo for the search-bar values that need a query parse or a scan of every clip. The panel body
+/// re-evaluates on every cursor move; these only change with the query, the categories or the clips.
+/// One entry per value, main-actor only; the panel shows a single store at a time.
+@MainActor
+final class SearchExtrasMemo {
+    static let shared = SearchExtrasMemo()
+
+    /// Cheap identity of the loaded clips: the store bumps `categoryPaneVersion` whenever its clips,
+    /// membership or completed query change.
+    struct ClipsStamp: Equatable {
+        let version: Int
+        let count: Int
+        let firstID: Int64?
+        let lastID: Int64?
+    }
+
+    private var warningsQuery: String?
+    private var warningsValue: [String] = []
+    private var filterQuery: String?
+    private var filterCategories: [Category] = []
+    private var filterValue = false
+    private var appsStamp: ClipsStamp?
+    private var appsValue: [String] = []
+
+    init() {}
+
+    /// `SearchWarnings.messages(for:)`, parsed once per distinct query.
+    func warnings(for query: String) -> [String] {
+        if warningsQuery == query { return warningsValue }
+        let value = SearchWarnings.messages(for: query)
+        warningsQuery = query
+        warningsValue = value
+        return value
+    }
+
+    /// Whether `query` carries filter tokens, parsed once per distinct query and category list.
+    func hasActiveFilters(query: String, categories: [Category]) -> Bool {
+        if filterQuery == query, filterCategories == categories { return filterValue }
+        let value = !Self.filterEditor(categories: categories).filter(of: query).isEmpty
+        filterQuery = query
+        filterCategories = categories
+        filterValue = value
+        return value
+    }
+
+    /// Distinct source-app names, sorted for display; recomputed only when `stamp` changes.
+    func appNames(stamp: ClipsStamp, clips: [Clip]) -> [String] {
+        if appsStamp == stamp { return appsValue }
+        let value = Self.distinctAppNames(in: clips)
+        appsStamp = stamp
+        appsValue = value
+        return value
+    }
+
+    /// The unmemoized computation behind `appNames`.
+    static func distinctAppNames(in clips: [Clip]) -> [String] {
+        Array(Set(clips.compactMap(\.sourceAppName))).sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+    }
+
+    /// Chip editor that resolves `in:` names against `categories`.
+    static func filterEditor(categories: [Category]) -> SearchChipEditor {
+        SearchChipEditor(
+            categoryID: { name in categories.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }?.id },
+            categoryName: { id in categories.first { $0.id == id }?.name },
+            appNames: []
+        )
+    }
+}
+
 extension ClipListView {
     // MARK: - Header
 
@@ -76,13 +145,17 @@ extension ClipListView {
 
     /// Whether the chip row is visible (searching, filtering or opened by the user).
     var showsFilterRow: Bool {
-        let editor = SearchChipEditor(
-            categoryID: { name in store.categories.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }?.id },
-            categoryName: { id in store.categories.first { $0.id == id }?.name },
-            appNames: []
-        )
-        return PanelDisclosure.showsFilterRow(query: store.query, hasActiveFilters: !editor.filter(of: store.query).isEmpty,
-                                              userToggled: filtersExpanded)
+        let query = store.query
+        // The filter parse only matters for an empty or blank query that the user did not open; any other
+        // case already shows the row (see `PanelDisclosure.showsFilterRow`), so skip the parse on keystrokes.
+        let needsFilterParse = !filtersExpanded && query.trimmingCharacters(in: .whitespaces).isEmpty
+        let hasActiveFilters: Bool
+        if needsFilterParse {
+            hasActiveFilters = SearchExtrasMemo.shared.hasActiveFilters(query: query, categories: store.categories)
+        } else {
+            hasActiveFilters = false
+        }
+        return PanelDisclosure.showsFilterRow(query: query, hasActiveFilters: hasActiveFilters, userToggled: filtersExpanded)
     }
 
     /// Dismissible inline notice listing parser warnings for the current query.
@@ -102,14 +175,17 @@ extension ClipListView {
     }
 
     /// Parser warnings for the current query, empty once the user dismissed them
-    /// for that exact query text.
+    /// for that exact query text. The parse is memoized per query text.
     var searchWarnings: [String] {
         guard dismissedWarningQuery != store.query else { return [] }
-        return SearchWarnings.messages(for: store.query)
+        return SearchExtrasMemo.shared.warnings(for: store.query)
     }
 
-    /// Distinct source-app names in loaded clips, for the app filter chip.
+    /// Distinct source-app names in loaded clips, for the app filter chip. Memoized per clips version.
     var knownAppNames: [String] {
-        Array(Set(store.clips.compactMap(\.sourceAppName))).sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+        let clips = store.clips
+        let stamp = SearchExtrasMemo.ClipsStamp(version: store.categoryPaneVersion, count: clips.count,
+                                                firstID: clips.first?.id, lastID: clips.last?.id)
+        return SearchExtrasMemo.shared.appNames(stamp: stamp, clips: clips)
     }
 }

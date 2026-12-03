@@ -83,7 +83,6 @@ final class PreviewDetailCache {
 /// `PreviewColumnPreferences.isVisible(panelWidth:enabled:)`; the width is user-resizable and persisted.
 struct ClipPreviewColumn: View {
     @Environment(\.clippyTokens) private var tokens
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let clip: Clip?
     var query: String = ""
     /// Called for the "Quick Look" action.
@@ -95,6 +94,9 @@ struct ClipPreviewColumn: View {
     /// Item, kind tile and metadata of the last clip shown; a cursor move re-evaluates this body
     /// but the same clip needs no re-classification. A reference type, so filling it is not a state write.
     @State private var detailCache = PreviewDetailCache()
+
+    /// Anchor at the top of the preview scroll content; a new clip scrolls back to it.
+    static let topAnchorID = "clippy.preview.top"
 
     var body: some View {
         HStack(spacing: 0) {
@@ -111,9 +113,8 @@ struct ClipPreviewColumn: View {
     @ViewBuilder
     private var content: some View {
         if let clip {
+            // One subtree for every clip, updated in place: no per-move `.id` teardown or cross-fade.
             detail(for: clip)
-                .transition(.opacity)
-                .id(clip.id)
         } else {
             ContentUnavailableView {
                 Label { Text("No Clip Selected").foregroundStyle(.primary) } icon: { Image(systemName: "doc.on.clipboard") }
@@ -140,12 +141,11 @@ struct ClipPreviewColumn: View {
         let item = built.item, visual = built.visual, meta = built.meta
         return VStack(alignment: .leading, spacing: tokens.metrics.space.two) {
             header(for: clip, item: item, visual: visual)
-            contentCard(item: item)
+            contentCard(item: item, clipID: clip.id)
             metadataGrid(meta)
             actionBar(sensitive: sensitive)
         }
         .padding(tokens.metrics.space.three)
-        .animation(ClippyMotion.animation(.quick, reduce: reduceMotion), value: clip.id)
     }
 
     /// 32pt kind tile, title (2 lines) and "App \u{00B7} time" subtitle.
@@ -194,12 +194,19 @@ struct ClipPreviewColumn: View {
     }
 
     /// Content in a rounded card on the design-system surface that fills the free height.
-    private func contentCard(item: ClipPreviewItem) -> some View {
+    /// The reader scrolls back to the top when the clip changes (rebuilding the subtree per clip used to reset it).
+    private func contentCard(item: ClipPreviewItem, clipID: Int64?) -> some View {
         let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
-        return ScrollView { ClipPreviewView(item: item, lineLimit: 60, contentFontSize: 13).equatable() }
-            .padding(tokens.metrics.space.two)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(Color.primary.opacity(0.05), in: shape)
+        return ScrollViewReader { proxy in
+            ScrollView {
+                ClipPreviewView(item: item, lineLimit: 60, contentFontSize: 13).equatable()
+                    .id(Self.topAnchorID)
+            }
+            .onChange(of: clipID) { _, _ in proxy.scrollTo(Self.topAnchorID, anchor: .top) }
+        }
+        .padding(tokens.metrics.space.two)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Color.primary.opacity(0.05), in: shape)
     }
 
     private func metadataGrid(_ meta: ClipPreviewMetadata) -> some View {

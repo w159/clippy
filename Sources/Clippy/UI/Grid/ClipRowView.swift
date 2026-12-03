@@ -1,5 +1,44 @@
 import SwiftUI
 
+/// Every `Clip` field a list row draws or whose closures act on it, with the text reduced to a
+/// `ClipTextSignature`. Row equality compares this instead of the whole `Clip`, whose `==` walks
+/// full strings and RTF/HTML blobs for every row on every pass. Blob bytes, `byteSize` and
+/// `ocrText` content are deliberately absent: the row never draws them (OCR presence reaches the row
+/// through `ClipCardModel.hasOCRText`).
+struct ClipRowSignature: Equatable {
+    let id: Int64?
+    let text: ClipTextSignature
+    let contentKind: ClipContentKind
+    let typeIdentifier: String
+    let sourceAppBundleID: String?
+    let sourceAppName: String?
+    let createdAt: Date
+    let mediaFilename: String?
+    let thumbFilename: String?
+    let pixelWidth: Int?
+    let pixelHeight: Int?
+    let userTitle: String?
+    let filePath: String?
+    let hasRichContent: Bool
+
+    init(_ clip: Clip) {
+        id = clip.id
+        text = ClipTextSignature(clip.contentText)
+        contentKind = clip.contentKind
+        typeIdentifier = clip.typeIdentifier
+        sourceAppBundleID = clip.sourceAppBundleID
+        sourceAppName = clip.sourceAppName
+        createdAt = clip.createdAt
+        mediaFilename = clip.mediaFilename
+        thumbFilename = clip.thumbFilename
+        pixelWidth = clip.pixelWidth
+        pixelHeight = clip.pixelHeight
+        userTitle = clip.userTitle
+        filePath = clip.filePath
+        hasRichContent = clip.hasRichContent
+    }
+}
+
 /// Compact (28pt) and comfortable (two-line, 42pt) clip row (LAY-08). Shares the
 /// model, accessibility contract and masking rules with `ClipCardView`.
 struct ClipRowView: View, @MainActor Equatable {
@@ -7,12 +46,16 @@ struct ClipRowView: View, @MainActor Equatable {
     let model: ClipCardModel
     let density: ClipDensity
     let query: String
+    /// `query` parsed once by the list (nil: parsed on demand, memoized by query string).
+    let parsedQuery: ParsedQuery?
     let actions: ClipRowActions
     let isPinnedCategoryIcon: Category?
     @Binding var isRenaming: Bool
     /// `isRenaming` as of `init`, for `==` (the live binding would always compare equal).
     private let isRenamingAtInit: Bool
     let onRename: (String?) -> Void
+    /// Drawn-field fingerprint of `clip` taken in `init`, for the cheap `==`.
+    private let signature: ClipRowSignature
 
     @Environment(\.clippyTokens) private var tokens
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -35,7 +78,8 @@ struct ClipRowView: View, @MainActor Equatable {
 
     /// Creates a row for `density` (.compact or .comfortable).
     init(
-        clip: Clip, model: ClipCardModel, density: ClipDensity, query: String, actions: ClipRowActions,
+        clip: Clip, model: ClipCardModel, density: ClipDensity, query: String, parsedQuery: ParsedQuery? = nil,
+        actions: ClipRowActions,
         pinnedCategory: Category? = nil, isRenaming: Binding<Bool> = .constant(false),
         onRename: @escaping (String?) -> Void = { _ in }
     ) {
@@ -43,6 +87,7 @@ struct ClipRowView: View, @MainActor Equatable {
         self.model = model
         self.density = density
         self.query = query
+        self.parsedQuery = parsedQuery
         self.actions = actions
         self.isPinnedCategoryIcon = pinnedCategory
         self.visual = model.isSensitive ? ClipVisualKind(style: .text, label: "Sensitive", symbol: "lock.fill")
@@ -50,6 +95,7 @@ struct ClipRowView: View, @MainActor Equatable {
         self._isRenaming = isRenaming
         self.isRenamingAtInit = isRenaming.wrappedValue
         self.onRename = onRename
+        self.signature = ClipRowSignature(clip)
     }
 
     /// Value inputs only, so `.equatable()` lets SwiftUI skip rows an arrow-key press did not
@@ -59,9 +105,11 @@ struct ClipRowView: View, @MainActor Equatable {
     /// `extractText` and `findSimilar` are present is compared, since that changes the row menu.
     /// `isRenaming` is compared through `isRenamingAtInit`, a snapshot taken in `init`, because
     /// the live binding reads the same value on both sides; `@State` and `@Environment` (hover,
-    /// tokens) invalidate the row on their own.
+    /// tokens) invalidate the row on their own. The clip is compared through `signature` (every
+    /// drawn field, text by `ClipTextSignature`), not `Clip ==`, which walks whole strings and blobs.
+    /// `parsedQuery` is derived from `query` and needs no comparison of its own.
     static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.clip == rhs.clip && lhs.model == rhs.model && lhs.density == rhs.density
+        lhs.signature == rhs.signature && lhs.model == rhs.model && lhs.density == rhs.density
             && lhs.query == rhs.query && lhs.isPinnedCategoryIcon == rhs.isPinnedCategoryIcon
             && lhs.isRenamingAtInit == rhs.isRenamingAtInit
             && (lhs.actions.edit == nil) == (rhs.actions.edit == nil)
@@ -208,7 +256,7 @@ struct ClipRowView: View, @MainActor Equatable {
             .onLongPressGesture(minimumDuration: 0.15, maximumDistance: 12, pressing: { revealHeld = $0 }, perform: {})
         } else {
             let text = rowText
-            Text(HighlightedPreview.attributed(text, query: query, color: tokens.accent))
+            Text(HighlightedPreview.attributed(text, query: query, parsed: parsedQuery, color: tokens.accent))
                 .font(PanelTypography.body(settings).weight(.medium))
                 .foregroundStyle(tokens.textPrimary)
                 .lineLimit(1)

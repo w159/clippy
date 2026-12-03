@@ -94,14 +94,20 @@ extension ClipListView {
             if selectedClipIDs.isEmpty { return index == selectedIndex }
             return clip.id.map { selectedClipIDs.contains($0) } ?? false
         }()
+        // PERF: rows highlight the query whose results are on screen (not the live text field), so a keystroke
+        // re-renders no row until results land; the parse is memoized by query string.
+        let highlightQuery = store.completedQuery
+        let parsedQuery: ParsedQuery? = highlightQuery.isEmpty ? nil : SearchHighlight.parsed(highlightQuery)
         let meta = clip.id.flatMap { metadata[$0] }
         let model = ClipCardModel.make(
             clip: clip,
             isSelected: isSelected,
             isPinned: meta?.isPinned ?? store.isPinned(clip),
             isSensitive: CardSensitivity.isSensitive(clip),
-            isOCRRunning: store.ocrInFlightClipIDs.contains(clip.id ?? -1),
-            query: store.query,
+            // PERF: per-clip OCR state (OCR-05), so an OCR start/finish no longer invalidates every row; only image-like clips run OCR.
+            isOCRRunning: clip.isImageLike && (clip.id.map { store.ocrProgress(for: $0).isRunning } ?? false),
+            query: highlightQuery,
+            parsedQuery: parsedQuery,
             isKeyRevealed: clip.id != nil && clip.id == revealedClipID
         )
         let renaming = Binding(
@@ -120,7 +126,7 @@ extension ClipListView {
                     model: model,
                     categoryColors: meta?.categoryColors ?? [],
                     pinnedCategory: meta?.pinnedCategory,
-                    query: store.query,
+                    query: highlightQuery,
                     isRenaming: renaming,
                     onActivate: { handleRowClick(clip, at: index, modifiers: []) },
                     onPaste: { onPaste(clip, settings.pastePlainTextByDefault) },
@@ -143,7 +149,8 @@ extension ClipListView {
                     clip: clip,
                     model: model,
                     density: density,
-                    query: store.query,
+                    query: highlightQuery,
+                    parsedQuery: parsedQuery,
                     actions: ClipRowActions(
                         paste: { onPaste(clip, settings.pastePlainTextByDefault) },
                         pastePlain: { onPaste(clip, true) },

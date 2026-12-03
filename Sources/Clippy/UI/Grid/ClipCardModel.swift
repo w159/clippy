@@ -31,10 +31,11 @@ struct ClipCardModel: Equatable {
     /// A sensitive clip the keyboard revealed (Cmd+Shift+R).
     var isKeyRevealed = false
 
-    /// Builds the model for `clip`.
+    /// Builds the model for `clip`. `parsedQuery` is `query` already parsed (rows share one parse).
     static func make(
         clip: Clip, isSelected: Bool, isPinned: Bool, isSensitive: Bool,
-        isOCRRunning: Bool, query: String, quickPasteDigit: Int? = nil, isKeyRevealed: Bool = false
+        isOCRRunning: Bool, query: String, parsedQuery: ParsedQuery? = nil,
+        quickPasteDigit: Int? = nil, isKeyRevealed: Bool = false
     ) -> ClipCardModel {
         ClipCardModel(
             clipID: clip.id,
@@ -47,17 +48,18 @@ struct ClipCardModel: Equatable {
             isImageLike: clip.isImageLike,
             isOCRRunning: isOCRRunning,
             hasOCRText: !(clip.ocrText ?? "").isEmpty,
-            matchedInOCR: ocrMatched(clip: clip, query: query),
+            matchedInOCR: ocrMatched(clip: clip, query: query, parsed: parsedQuery),
             quickPasteDigit: quickPasteDigit.flatMap { (1...9).contains($0) ? $0 : nil },
             isKeyRevealed: isKeyRevealed && isSensitive
         )
     }
 
     /// True when `query` hits the clip's OCR text but not its visible title.
-    static func ocrMatched(clip: Clip, query: String) -> Bool {
+    static func ocrMatched(clip: Clip, query: String, parsed: ParsedQuery? = nil) -> Bool {
         guard clip.isImageLike, !query.isEmpty, let text = clip.ocrText, !text.isEmpty else { return false }
-        guard !SearchHighlight.ranges(in: text, for: query, limit: 1).isEmpty else { return false }
-        return SearchHighlight.ranges(in: clip.displayTitle, for: query, limit: 1).isEmpty
+        let terms = parsed ?? SearchHighlight.parsed(query)
+        guard !SearchHighlight.ranges(in: text, for: terms, limit: 1).isEmpty else { return false }
+        return SearchHighlight.ranges(in: clip.displayTitle, for: terms, limit: 1).isEmpty
     }
 
     /// VoiceOver label. Sensitive clips expose only kind and source app: never
@@ -88,22 +90,44 @@ enum CardSensitivity {
         return cache
     }()
 
-    /// Cache key derived from the text itself, so an in-place edit that keeps the
-    /// length ("xxxx xxxx xxxx xxxx" -> "4111 1111 1111 1111") cannot reuse a stale verdict.
+    /// Cache key from the clip id and a `ClipTextSignature` of the text (the whole text for short
+    /// clips), so an in-place edit that keeps the length ("xxxx xxxx xxxx xxxx" -> "4111 1111 1111 1111")
+    /// cannot reuse a stale verdict, without hashing a long clip in full on every redraw.
     static func cacheKey(id: Int64?, text: String) -> String {
-        var hasher = Hasher()
-        hasher.combine(text)
-        return "\(id ?? -1)-\(text.utf8.count)-\(hasher.finalize())"
+        cacheKey(id: id, signature: ClipTextSignature(text))
+    }
+
+    private static func cacheKey(id: Int64?, signature: ClipTextSignature) -> String {
+        "\(id ?? -1)-\(signature.cacheKey)"
+    }
+
+    private nonisolated(unsafe) static let contentKeyCache: NSCache<NSString, NSString> = {
+        let cache = NSCache<NSString, NSString>()
+        cache.countLimit = 2000
+        return cache
+    }()
+
+    /// `clip.contentKey` with the SHA-256 of a text clip memoized (PERF: it hashed the full text per
+    /// row per body pass). Image and file keys are already cheap and are not cached.
+    static func cachedContentKey(_ clip: Clip, signature: ClipTextSignature?) -> String {
+        guard clip.contentKind == .text, let signature else { return clip.contentKey }
+        let key = cacheKey(id: clip.id, signature: signature) as NSString
+        if let hit = contentKeyCache.object(forKey: key) { return hit as String }
+        let digest = clip.contentKey
+        contentKeyCache.setObject(digest as NSString, forKey: key)
+        return digest
     }
 
     /// Same rules as `SensitiveContent.isSensitive(clip:)` with the text scan cached.
     static func isSensitive(_ clip: Clip) -> Bool {
-        if let entry = SensitiveFlagStore.current?.entry(for: clip.contentKey) {
+        // One signature serves both caches below.
+        let signature: ClipTextSignature? = clip.contentKind == .text ? ClipTextSignature(clip.contentText) : nil
+        if let entry = SensitiveFlagStore.current?.entry(for: cachedContentKey(clip, signature: signature)) {
             if let override = entry.userOverride { return override }
             if entry.confidence >= SensitiveContent.sensitiveThreshold { return true }
         }
-        guard clip.contentKind == .text else { return false }
-        let key = cacheKey(id: clip.id, text: clip.contentText) as NSString
+        guard clip.contentKind == .text, let signature else { return false }
+        let key = cacheKey(id: clip.id, signature: signature) as NSString
         if let hit = scanCache.object(forKey: key) { return hit.boolValue }
         let result = SensitiveContent.isSensitive(text: clip.contentText)
         scanCache.setObject(NSNumber(value: result), forKey: key)
@@ -120,7 +144,7 @@ extension CardSensitivity {
 
     /// Single-line preview with recognised secrets bulleted, cached per clip.
     static func maskedLine(_ clip: Clip) -> String {
-        let key = cacheKey(id: clip.id, text: clip.contentText + "\u{0}" + clip.previewText) as NSString
+        let key = (cacheKey(id: clip.id, text: clip.contentText) + "\u{0}" + clip.previewText) as NSString
         if let hit = maskCache.object(forKey: key) { return hit as String }
         let line = SensitiveContent.maskedPreview(clip.previewText)
             .replacingOccurrences(of: "\n", with: " ")
@@ -131,11 +155,12 @@ extension CardSensitivity {
 
 /// Search-match highlighting for previews.
 enum HighlightedPreview {
-    /// `text` with every match of `query` marked; returns plain text when none.
-    static func attributed(_ text: String, query: String, color: Color) -> AttributedString {
+    /// `text` with every match of `query` marked; returns plain text when none. `parsed` is `query`
+    /// already parsed (rows share one parse); nil parses it (memoized by query string).
+    static func attributed(_ text: String, query: String, parsed: ParsedQuery? = nil, color: Color) -> AttributedString {
         var result = AttributedString(text)
         guard !query.isEmpty else { return result }
-        for range in SearchHighlight.ranges(in: text, for: query) {
+        for range in SearchHighlight.ranges(in: text, for: parsed ?? SearchHighlight.parsed(query)) {
             guard let target = Range(range, in: result) else { continue }
             result[target].backgroundColor = color.opacity(0.35)
             result[target].inlinePresentationIntent = .stronglyEmphasized

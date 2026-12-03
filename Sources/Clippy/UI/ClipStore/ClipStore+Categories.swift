@@ -158,7 +158,22 @@ extension ClipStore {
         return membership[id] ?? []
     }
 
+    /// Every sidebar count, rebuilt only when `categoryPaneVersion` moved (it bumps on any
+    /// change to clips or membership). The sidebar redraws on every cursor move, and the
+    /// old per-row scans were O(all membership) per category plus O(clips) for History.
+    func sidebarCountsSnapshot() -> SidebarCountsSnapshot {
+        // Read the observed inputs even on a hit (both O(1), copy-on-write) so a view that
+        // only calls this still re-renders when clips or membership change.
+        _ = membership
+        _ = clips
+        let version = categoryPaneVersion
+        if let cached = sidebarCountsCache, cached.version == version { return cached }
+        let built = SidebarCounts.snapshot(clipIDs: clips.map(\.id), membership: membership, version: version)
+        sidebarCountsCache = built
+        return built
+    }
+
     func clipCount(inCategory categoryID: Int64) -> Int {
-        membership.values.reduce(0) { $0 + ($1.contains(categoryID) ? 1 : 0) }
+        sidebarCountsSnapshot().perCategory[categoryID] ?? 0
     }
 }

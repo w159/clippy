@@ -1,5 +1,46 @@
 import SwiftUI
 
+/// Cheap fingerprint of a clip's text: UTF-8 byte count plus a hash of the bytes. Text up to
+/// `fullLimit` bytes is hashed whole, so an in-place edit of it can never reuse a stale entry;
+/// longer text hashes its first and last `edge` bytes (only an edit that keeps the length and both
+/// ends can collide). Costs at most 512 bytes per call instead of the whole clip, which matters
+/// because the list asks per row per body pass.
+struct ClipTextSignature: Hashable, Sendable {
+    let byteCount: Int
+    let sample: Int
+
+    private static let fullLimit = 512
+    private static let edge = 256
+
+    init(_ text: String) {
+        let utf8 = text.utf8
+        let count = utf8.count
+        var hasher = Hasher()
+        let hashed: Void? = utf8.withContiguousStorageIfAvailable { buffer in
+            if buffer.count <= ClipTextSignature.fullLimit {
+                hasher.combine(bytes: UnsafeRawBufferPointer(buffer))
+            } else {
+                hasher.combine(bytes: UnsafeRawBufferPointer(rebasing: buffer[0..<ClipTextSignature.edge]))
+                hasher.combine(bytes: UnsafeRawBufferPointer(rebasing: buffer[(buffer.count - ClipTextSignature.edge)...]))
+            }
+        }
+        if hashed == nil {
+            // Non-contiguous (bridged) storage: the same bytes, one at a time.
+            if count <= ClipTextSignature.fullLimit {
+                for byte in utf8 { hasher.combine(byte) }
+            } else {
+                for byte in utf8.prefix(ClipTextSignature.edge) { hasher.combine(byte) }
+                for byte in utf8.suffix(ClipTextSignature.edge) { hasher.combine(byte) }
+            }
+        }
+        self.byteCount = count
+        self.sample = hasher.finalize()
+    }
+
+    /// String form for `NSCache` keys.
+    var cacheKey: String { "\(byteCount)-\(sample)" }
+}
+
 /// Lightweight content classification for badges, per-kind tinting, and the
 /// color swatch on copied color values. Detection is plain string checks,
 /// no regex, so it is cheap enough to run during list rendering.
@@ -50,6 +91,36 @@ enum ClipKind: Equatable {
         }
         return .text
     }
+
+    /// `detect(_:)` memoized by the text's `ClipTextSignature` (PERF: rows asked on every parent body
+    /// pass). The key is the whole text for short clips, so an edit cannot return a stale kind.
+    static func cachedDetect(_ rawText: String) -> ClipKind {
+        let key = ClipTextSignature(rawText).cacheKey as NSString
+        if let hit = kindMemo.object(forKey: key) { return hit.value }
+        let kind = detect(rawText)
+        kindMemo.setObject(KindBox(kind), forKey: key)
+        return kind
+    }
+
+    private final class KindBox {
+        let value: ClipKind
+        init(_ value: ClipKind) { self.value = value }
+    }
+
+    /// NSCache is thread-safe (`Clip.kind` is also read off the main thread by search matching) and
+    /// evicts under memory pressure, so the wrapper is Sendable.
+    private final class KindMemo: @unchecked Sendable {
+        private let storage: NSCache<NSString, KindBox> = {
+            let cache = NSCache<NSString, KindBox>()
+            cache.countLimit = 2000
+            return cache
+        }()
+
+        func object(forKey key: NSString) -> KindBox? { storage.object(forKey: key) }
+        func setObject(_ value: KindBox, forKey key: NSString) { storage.setObject(value, forKey: key) }
+    }
+
+    private static let kindMemo = KindMemo()
 
     var iconName: String {
         switch self {
@@ -102,7 +173,8 @@ extension Clip {
         switch contentKind {
         case .image: return .image
         case .file: return .file
-        case .text: return ClipKind.detect(contentText)
+        // Memoized: detection used to rerun for every row on every cursor move.
+        case .text: return ClipKind.cachedDetect(contentText)
         }
     }
 

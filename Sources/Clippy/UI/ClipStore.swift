@@ -150,6 +150,8 @@ final class ClipStore {
     @ObservationIgnored var fusedQuery: String?
     /// Bumped whenever the inputs of `clipsForCategory` change.
     @ObservationIgnored var categoryPaneVersion = 0
+    /// Sidebar counts memo, rebuilt when categoryPaneVersion moves (see ClipStore+Categories.sidebarCountsSnapshot).
+    @ObservationIgnored var sidebarCountsCache: SidebarCountsSnapshot?
     /// Filtered category-pane results for one query and data version.
     @ObservationIgnored var categoryPaneCache: (query: String, version: Int, results: [Int64: [Clip]])?
     /// The query last parsed for category-pane filtering, with when it was parsed
