@@ -45,7 +45,7 @@ struct EditorSettingsPane: View {
                 SettingsNote("The app used by \"Edit in External Editor\". Automatic prefers Sublime Text, then the system default.")
             }
         }
-        .onSettingsPaneActivated { editors = ExternalEditorPreference.installedEditors() }
+        .task { editors = ExternalEditorPreference.installedEditors() }
         // A pane reset or import only rewrites storage; re-read the cached picker value.
         .onChange(of: AppSettings.shared.storageRevision) { _, _ in
             let stored = ExternalEditorPreference.bundleID() ?? ""

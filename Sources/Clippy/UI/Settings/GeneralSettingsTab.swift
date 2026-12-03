@@ -19,7 +19,8 @@ struct GeneralSettingsTab: View {
             SettingsPaneActionsSection()
         }
         .formStyle(.grouped)
-        .onSettingsPaneActivated { launchStatus = LaunchAtLogin.status }
+        // After the first frame, so the Settings window draws before this launchd query runs.
+        .task { launchStatus = LaunchAtLogin.status }
         .confirmationDialog("Reset all settings to defaults?", isPresented: $showResetConfirmation, titleVisibility: .visible) {
             Button("Reset All Settings", role: .destructive) { settings.resetAllToDefaults() }
             Button("Cancel", role: .cancel) {}
