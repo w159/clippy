@@ -5,9 +5,22 @@ enum ClipMerge {
     /// The text of `clips` joined with `separator`, in order. Image and file
     /// clips and blank text are skipped. Nil when nothing remains.
     static func mergedText(_ clips: [Clip], separator: String = "\n") -> String? {
-        let parts = clips.filter { $0.contentKind == .text && $0.contentText.contains { !$0.isWhitespace } }
-            .map(\.contentText)
+        let parts = mergeable(clips).map(\.contentText)
         return parts.isEmpty ? nil : parts.joined(separator: separator)
+    }
+
+    private static func mergeable(_ clips: [Clip]) -> [Clip] {
+        clips.filter { $0.contentKind == .text && $0.contentText.contains { !$0.isWhitespace } }
+    }
+
+    /// How many of `clips` `mergedText` leaves out (images, files, blank text), so callers can say so.
+    static func skippedCount(_ clips: [Clip]) -> Int { clips.count - mergeable(clips).count }
+
+    /// Banner text for a merge or combined paste that dropped `skipped` clips; nil when none were.
+    static func skippedNote(_ skipped: Int) -> PanelStatusNote? {
+        guard skipped > 0 else { return nil }
+        let noun = skipped == 1 ? "clip was" : "clips were"
+        return PanelStatusNote(message: "\(skipped) non-text or blank \(noun) left out.", severity: .warning)
     }
 
     /// Saves the merge of `clips` as a new text clip and returns its id, or nil

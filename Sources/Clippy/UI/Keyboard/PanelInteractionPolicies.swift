@@ -65,6 +65,9 @@ enum PanelFocusPolicy {
     /// SwiftUI focus, so nothing restored `focusTarget`.
     static func afterRenameEnded() -> PanelFocusTarget { .list }
 
+    /// An inline rename begins: SwiftUI must let go of the list so it does not pull focus back from the field.
+    static func whenRenameBegins() -> PanelFocusTarget? { nil }
+
     /// The pane changed. `previous` is where focus was; nil means something
     /// else (the sidebar) owned it and must keep it.
     static func afterPaneChange(previous: PanelFocusTarget?, showsSearchField: Bool, hasClips: Bool) -> PanelFocusTarget? {

@@ -130,7 +130,7 @@ extension ClipListView {
         )
         let renaming = Binding(
             get: { renamingClipID == clip.id },
-            set: { active in renamingClipID = active ? clip.id : nil }
+            set: { active in if active { beginRename(of: clip.id) } else { renamingClipID = nil } }
         )
         let density = env.density
         let extract: (() -> Void)? = clip.isImageLike ? { runOCR(on: clip) } : nil
@@ -177,7 +177,7 @@ extension ClipListView {
                         pastePlain: { onPaste(clip, true) },
                         togglePin: { store.togglePin(clip) },
                         delete: { requestDelete(clip) },
-                        beginRename: { renamingClipID = clip.id },
+                        beginRename: { beginRename(of: clip.id) },
                         edit: clip.contentKind == .text && !model.isSensitive ? { onEdit(clip) } : nil,
                         extractText: extract,
                         findSimilar: similar

@@ -9,6 +9,17 @@ struct EditorDraft: Codable, Equatable {
     /// Stored text the edits started from, to detect a changed clip on recovery.
     var baseText: String
     var savedAt: Date
+    /// RTF of the rich editor's formatting when it differs from the stored clip; nil for plain edits
+    /// and for drafts written before formatting was drafted.
+    var rtf: Data?
+
+    /// The draft for the editor's current state, nil when nothing is unsaved.
+    /// A formatting-only edit (same text and title) still counts, as it does for `isDirty`.
+    static func unsaved(clipID: Int64?, text: String, title: String, baseText: String, baseTitle: String,
+                        rtf: Data?, savedAt: Date = Date()) -> EditorDraft? {
+        guard let clipID, text != baseText || title != baseTitle || rtf != nil else { return nil }
+        return EditorDraft(clipID: clipID, text: text, title: title, baseText: baseText, savedAt: savedAt, rtf: rtf)
+    }
 }
 
 /// Persists drafts as one JSON file. Drafts hold clip content, so the file is

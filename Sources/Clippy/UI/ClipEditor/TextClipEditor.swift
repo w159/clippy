@@ -21,6 +21,8 @@ final class ClipObservationHolder {
 struct DraftKey: Equatable {
     let text: String
     let title: String
+    /// Bumped on every rich edit, so a formatting-only change restarts the autosave.
+    let richRevision: Int
 }
 
 /// Identity of the inputs to the status-bar counters, so they refresh on text or caret change.
@@ -90,6 +92,7 @@ struct TextClipEditor: View {
     /// Rich content the edits started from; `richEdited` is `richText != baseRich`.
     @State var baseRich: AttributedString
     @State var richEdited = false
+    @State var richRevision = 0
     @FocusState var richFocused: Bool
 
     let persistence: ClipEditorPersistence
@@ -119,15 +122,20 @@ struct TextClipEditor: View {
         _colors = State(initialValue: ColorValueParser.find(in: startText))
         _csvTable = State(initialValue: nil)
         // Rich clips open in the rich editor unless a recovered plain-text draft is restoring.
-        let source = clip.hasRichContent && draft == nil
+        let stored = clip.hasRichContent
             ? RichTextConverter.attributedString(rtf: clip.contentRTF, html: clip.contentHTML) : nil
-        let previewSource = source ?? (clip.hasRichContent
-            ? RichTextConverter.attributedString(rtf: clip.contentRTF, html: clip.contentHTML) : nil)
+        // A draft with RTF restores the formatting edits; a plain draft restores plain mode.
+        let draftRich = draft?.rtf.flatMap { RichTextConverter.attributedString(rtf: $0, html: nil) }
+        let source = draft == nil ? stored : (stored == nil ? nil : draftRich)
+        let previewSource = source ?? stored
         richSource = previewSource
         _richMode = State(initialValue: source != nil)
         let attributed = source.map(RichTextConverter.swiftUIValue(from:)) ?? AttributedString(startText)
+        let baseAttributed = draftRich != nil ? stored.map(RichTextConverter.swiftUIValue(from:)) ?? attributed : attributed
         _richText = State(initialValue: attributed)
-        _baseRich = State(initialValue: attributed)
+        // The base stays the stored formatting so a restored draft still reads as edited.
+        _baseRich = State(initialValue: baseAttributed)
+        _richEdited = State(initialValue: draftRich != nil && stored != nil)
     }
 
     var body: some View {
@@ -178,7 +186,7 @@ struct TextClipEditor: View {
             refreshDerivedState()
         }
         // Crash/quit safety net: keep a draft of unsaved edits on disk.
-        .task(id: DraftKey(text: text, title: title)) {
+        .task(id: DraftKey(text: text, title: title, richRevision: richRevision)) {
             try? await Task.sleep(for: .seconds(1.5))
             guard !Task.isCancelled, let id = clip.id else { return }
             if let draft = currentDraft {
@@ -192,6 +200,7 @@ struct TextClipEditor: View {
         .onChange(of: richText) { _, newValue in
             guard richMode else { return }
             richEdited = newValue != baseRich
+            richRevision += 1
             let plain = String(newValue.characters)
             if plain != text { text = plain }
         }

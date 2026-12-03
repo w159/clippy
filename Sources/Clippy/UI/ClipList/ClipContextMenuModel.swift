@@ -37,6 +37,8 @@ struct ClipContextMenuContext {
 /// destructive items last. Groups: frequent actions, a "More" submenu, Delete.
 struct ClipContextMenuModel: Equatable {
     static let moreTitle = "More"
+    /// Outside Finder the paste is a plain copy (Cmd+V), so the title must not promise a move everywhere.
+    static let moveHereTitle = "Move Here (Finder Only)"
 
     let groups: [[ClipContextMenuItem]]
 

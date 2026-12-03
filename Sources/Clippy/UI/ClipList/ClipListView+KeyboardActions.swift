@@ -31,10 +31,15 @@ extension ClipListView {
     /// Cmd+R: starts the inline rename of the single targeted clip.
     func beginRenameSelected() -> Bool {
         guard let clip = singleActionClip else { return false }
-        // Release SwiftUI's hold on the list so it does not pull focus back from the rename field.
-        focusTarget = nil
-        renamingClipID = clip.id
+        beginRename(of: clip.id)
         return true
+    }
+
+    /// The one way a rename starts (Cmd+R, context menu, card): all release focus first.
+    func beginRename(of id: Int64?) {
+        // Menu and card renames skipped this release, so the list pulled focus back from the field.
+        focusTarget = PanelFocusPolicy.whenRenameBegins()
+        renamingClipID = id
     }
 
     /// Cmd+Shift+R: shows or hides the targeted sensitive clip, the keyboard

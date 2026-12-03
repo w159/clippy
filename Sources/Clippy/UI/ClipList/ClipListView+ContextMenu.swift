@@ -138,7 +138,7 @@ extension ClipListView {
         case .pasteAlternate:
             Button { onPaste(clip, pasteMenu.alternate.plain) } label: { Label(pasteMenu.alternate.title, systemImage: "textformat") }
         case .moveHere:
-            Button { onPasteFile(clip, true) } label: { Label("Move Here and Remove Original", systemImage: "folder") }
+            Button { onPasteFile(clip, true) } label: { Label(ClipContextMenuModel.moveHereTitle, systemImage: "folder") }
         case .edit:
             Button { onEdit(clip) } label: { Label("Edit\u{2026}", systemImage: "pencil") }
         case .externalEditor:
@@ -146,7 +146,7 @@ extension ClipListView {
                 ExternalEditorService.shared.edit(clip: clip, store: store)
             } label: { Label(ExternalEditorService.shared.menuTitle, systemImage: "square.and.pencil") }
         case .rename:
-            Button { renamingClipID = clip.id } label: { Label("Rename\u{2026}", systemImage: "character.cursor.ibeam") }
+            Button { beginRename(of: clip.id) } label: { Label("Rename\u{2026}", systemImage: "character.cursor.ibeam") }
         case .extractText:
             Button { runOCR(on: clip) } label: { Label("Extract Text", systemImage: "text.viewfinder") }
         case .togglePin:

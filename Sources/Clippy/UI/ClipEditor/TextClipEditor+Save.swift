@@ -16,8 +16,10 @@ extension TextClipEditor {
 
     /// Draft for quit/crash recovery; nil when nothing is unsaved.
     var currentDraft: EditorDraft? {
-        guard let id = clip.id, text != baseText || title != baseTitle else { return nil }  // drafts hold plain text only
-        return EditorDraft(clipID: id, text: text, title: title, baseText: baseText, savedAt: Date())
+        // Formatting-only edits carry their RTF: text and title alone would drop them on a crash.
+        let rtf = richFormattingChanged ? RichTextConverter.rtfData(from: RichTextConverter.appKitValue(from: richText)) : nil
+        return EditorDraft.unsaved(clipID: clip.id, text: text, title: title, baseText: baseText,
+                                   baseTitle: baseTitle, rtf: rtf)
     }
 
     /// Persist the edits. Text and title are written in one transaction; only

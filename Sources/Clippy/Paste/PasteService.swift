@@ -110,7 +110,16 @@ final class PasteService {
                 until: { [self] in isTargetActive(target) }, timeout: activationTimeout, center: activationCenter
             ) { [self] ready in
                 guard ready else {
-                    _ = finish(index == 0 ? .copiedOnly(.targetNotActivated) : .failed(.targetChanged), completion)
+                    if index == 0 {
+                        // `.copiedOnly` means "on the clipboard": nothing was written yet, so write the first clip.
+                        if case .failure(let error) = write(clips[0], asPlainText: plain) {
+                            _ = finish(.failed(error), completion)
+                        } else {
+                            _ = finish(.copiedOnly(.targetNotActivated), completion)
+                        }
+                    } else {
+                        _ = finish(.failed(.targetChanged), completion)
+                    }
                     return
                 }
                 if case .failure(let error) = write(clips[index], asPlainText: plain) {
@@ -136,6 +145,8 @@ final class PasteService {
         guard item.setString(text, forType: .string),
               performWrite({ pasteboard.clearContents(); return pasteboard.writeObjects([item]) })
         else { return finish(.failed(.pasteboardWriteFailed), completion) }
+        // Images in a mixed selection were dropped from the join: say so rather than paste silently.
+        if let note = ClipMerge.skippedNote(ClipMerge.skippedCount(clips)) { onNotice?(note) }
         deliver(move: false, target: pasteTarget(), completion: completion)
         return .pasted
     }
@@ -205,6 +216,10 @@ final class PasteService {
         ) { [self] ready in
             guard ready else { _ = finish(.copiedOnly(.targetNotActivated), completion); return }
             let useMove = move && frontmostBundleID() == Self.finderBundleID
+            // The move label promises more than a plain paste delivers outside Finder: say so.
+            if move, !useMove {
+                onNotice?(PanelStatusNote(message: "Pasted as a copy: moving a file only works in Finder.", severity: .warning))
+            }
             let sent = sendKeystroke(useMove)
             _ = finish(sent ? .pasted : .copiedOnly(.accessibilityNotGranted), completion)
         }
