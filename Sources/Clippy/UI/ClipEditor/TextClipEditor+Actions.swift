@@ -85,7 +85,8 @@ extension TextClipEditor {
         if let existing = store.categories.first(where: {
             $0.name.compare(name, options: .caseInsensitive) == .orderedSame
         }), let catID = existing.id {
-            store.addClip(id: clipID, toCategory: catID)
+            // fileClip, not addClip: single-category mode must clear the other categories.
+            store.fileClip(id: clipID, intoCategory: catID)
             return true
         }
         let created = store.createCategory(
@@ -95,7 +96,7 @@ extension TextClipEditor {
             iconValue: "pin.fill"
         )
         guard let catID = created?.id else { return false }
-        store.addClip(id: clipID, toCategory: catID)
+        store.fileClip(id: clipID, intoCategory: catID)
         return true
     }
 

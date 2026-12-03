@@ -140,6 +140,15 @@ extension ClipListView {
         focusTarget = .search
     }
 
+    /// The palette's Paste commands: the whole multi-selection in order, else the one clip.
+    func pasteFromPalette(plain: Bool) {
+        switch PalettePasteTarget.resolve(actionable: actionableClips, cursor: selectedClip) {
+        case .many(let clips): onPasteMany(clips, false, plain)
+        case .one(let clip): onPaste(clip, plain)
+        case .nothing: break
+        }
+    }
+
     /// Closures the built-in commands run, bound to the current selection.
     var commandContext: PanelCommandContext {
         let clip = selectedClip
@@ -150,8 +159,9 @@ extension ClipListView {
             canExtractText: clip?.contentKind == .image,
             canFindSimilar: settings.suggestionsEnabled && clip?.contentKind == .text,
             isPinned: clip.map { store.isPinned($0) } ?? false,
-            paste: { if let clip { onPaste(clip, settings.pastePlainTextByDefault) } },
-            pastePlain: { if let clip { onPaste(clip, true) } },
+            // Like Return: a multi-selection pastes every selected clip, not just the cursor row.
+            paste: { pasteFromPalette(plain: settings.pastePlainTextByDefault) },
+            pastePlain: { pasteFromPalette(plain: true) },
             togglePin: { if let clip { store.togglePin(clip) } },
             // Matches Cmd+Delete: a multi-selection deletes every selected clip, not just the anchor.
             deleteSelection: {

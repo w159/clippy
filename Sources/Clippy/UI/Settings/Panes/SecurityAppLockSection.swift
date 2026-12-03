@@ -22,14 +22,13 @@ struct SecurityAppLockSection: View {
             PaneSection("App lock", footer: "When on, the panel asks for Touch ID or your password every time it opens and after the idle time set above.") {
                 SettingsRow(title: "Require authentication", detail: lockForced ? Text("Set by your organization.") : nil, enabled: !lockForced) {
                     Toggle("Require authentication", isOn: $enabled).labelsHidden()
-                        .onChange(of: enabled) { _, value in
-                            preferences.isEnabled = value
-                            AppLock.shared.preferencesChanged()
-                        }
+                        .onChange(of: enabled) { _, value in setEnabled(value) }
                 }
                 SettingsRow(title: "Lock after idle", detail: Text("\(idleMinutes) minute\(idleMinutes == 1 ? "" : "s")"), enabled: enabled && !idleForced) {
                     Stepper("Lock after idle", value: $idleMinutes, in: AppLockPreferences.idleRange).labelsHidden()
                         .onChange(of: idleMinutes) { _, value in
+                            // A pane reset re-reads the stored value; writing it back would recreate the key.
+                            guard value != preferences.idleMinutes else { return }
                             preferences.idleMinutes = value
                             AppLock.shared.preferencesChanged()
                         }
@@ -39,6 +38,12 @@ struct SecurityAppLockSection: View {
                 }
             }
             managedSection
+        }
+        // "Reset this pane" and Import rewrite the keys behind the controls; re-read them and re-apply the lock state.
+        .onChange(of: AppSettings.shared.storageRevision) { _, _ in
+            enabled = preferences.isEnabled
+            idleMinutes = preferences.idleMinutes
+            AppLock.shared.preferencesChanged()
         }
     }
 
@@ -56,13 +61,26 @@ struct SecurityAppLockSection: View {
         }
     }
 
+    private func setEnabled(_ value: Bool) {
+        guard value != preferences.isEnabled else { return }
+        if value, let reason = LocalAuthenticator.unavailableReason() {
+            // Enabling locks right away; with no password set nothing could ever unlock it, so refuse and say why.
+            enabled = false
+            notice = .failure(reason)
+            return
+        }
+        preferences.isEnabled = value
+        AppLock.shared.preferencesChanged()
+        if value { notice = .info("App lock is on. Clippy is locked now.") }
+    }
+
     private func runTest() {
         testing = true
-        LocalAuthenticator().authenticate(reason: "Test Clippy authentication") { success in
-            DispatchQueue.main.async {
-                testing = false
-                notice = success ? .success("Authentication succeeded.") : .failure("Authentication failed or was cancelled.")
-            }
+        LocalAuthenticator().authenticateWithResult(reason: "Test Clippy authentication") { result in
+            testing = false
+            // Say why it did not pass (no password set, cancelled, locked out) rather than one vague line.
+            notice = result == .success ? .success("Authentication succeeded.")
+                : .failure(result.failureMessage ?? "Authentication failed.")
         }
     }
 }

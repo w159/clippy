@@ -14,6 +14,9 @@ enum AppendPreferences {
         static let separator = "paste.append.separator"
         static let stackOrder = "paste.stack.order"
         static let mergeSeparator = "paste.merge.separator"
+
+        /// Every key the paste-stack and append controls write; the Paste pane lists them for reset and export.
+        static let all = [enabled, window, separator, stackOrder, mergeSeparator]
     }
 
     static let defaultWindow: TimeInterval = 1.5

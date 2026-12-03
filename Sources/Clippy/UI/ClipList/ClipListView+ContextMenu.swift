@@ -109,7 +109,9 @@ extension ClipListView {
             // KEY-10: already in the History timeline (no query) there is nowhere to jump.
             offersShowInTimeline: !(selection == .history && store.query.isEmpty),
             suggestionsEnabled: settings.suggestionsEnabled,
-            features: ClipFeatureMenuPolicy.items(for: clip)))
+            features: ClipFeatureMenuPolicy.items(for: clip),
+            // Cards hide Edit for sensitive clips; the menu must agree.
+            isSensitive: CardSensitivity.isSensitive(clip)))
         ForEach(Array(model.groups.enumerated()), id: \.offset) { index, group in
             if index > 0 { Divider() }
             ForEach(Array(group.enumerated()), id: \.offset) { _, item in

@@ -37,6 +37,12 @@ extension ClipListView {
         }
         selectedClipIDs = rangeModel.published
         selectedIndex = index
+        // The cursor reached the last loaded History row: page in older history (the store ignores
+        // the request in search mode, while a page is loading, and once the oldest clip is shown).
+        if OlderHistoryPolicy.cursorTriggersLoad(selection: selection, query: store.query, cursorIndex: index,
+                                                 visibleCount: clips.count, columns: currentColumnCount()) {
+            store.requestOlderPage()
+        }
     }
 
     /// Applies a navigation key.
@@ -67,9 +73,15 @@ extension ClipListView {
             navigate(move, extend: mods.contains(.shift))
             return .handled
         }
-        if press.key == .return, command, source == .list {
-            toggleCursorSelection()
-            return .handled
+        if press.key == .return, command {
+            // From the search field Cmd+Return must neither toggle nor fall through to paste.
+            switch SearchFieldShortcutPolicy.commandReturn(source: source) {
+            case .toggleSelection:
+                toggleCursorSelection()
+                return .handled
+            case .ignore:
+                return .ignored
+            }
         }
         if press.key == .tab { return moveFocusRing(from: source, backward: mods.contains(.shift)) }
         if let result = handleActionsKey(press) { return result }
@@ -199,6 +211,8 @@ extension ClipListView {
         case "r" where shifted:
             return toggleKeyReveal() ? .handled : .ignored
         case "r":
+            // While typing a query Cmd+R belongs to the field, like Cmd+C and Cmd+Z.
+            guard SearchFieldShortcutPolicy.allowsRename(source: source, query: store.query) else { return .ignored }
             return beginRenameSelected() ? .handled : .ignored
         case "a":
             let target = SelectAllTarget.resolve(query: store.query, searchHasFocus: source == .search, fieldHasSelection: fieldSelected)
@@ -214,6 +228,11 @@ extension ClipListView {
             return undoLastDelete() ? .handled : .ignored
         case "e":
             guard let clip = singleActionClip, clip.contentKind == .text else { return .ignored }
+            // Cards hide Edit for sensitive clips; the keyboard must not open what the UI withholds.
+            guard ClipEditPolicy.canEdit(kind: clip.contentKind, isSensitive: CardSensitivity.isSensitive(clip)) else {
+                showStatusBanner("Sensitive clips can't be edited", severity: .info)
+                return .handled
+            }
             onEdit(clip)
             return .handled
         case "p":
@@ -273,36 +292,44 @@ extension ClipListView {
 
     /// Deletes `clips` after snapshotting them for Cmd+Z. Callers that already
     /// took the snapshots pass them in so the media is not read twice.
+    /// The banner and the undo entry follow the write (the store records undo only for clips that were
+    /// really deleted), so a failed delete never shows "Deleted" or leaves a step that would duplicate a clip.
     func deleteWithUndo(_ clips: [Clip], snapshots prepared: [DeletedClipSnapshot]? = nil) {
-        let media = store.database.media
-        let snapshots = prepared ?? clips.compactMap { clip in
-            ClipUndoBuffer.snapshot(of: clip, categoryIDs: store.categoryIDs(for: clip), media: media,
-                                    database: store.database)
-        }
-        ClipUndoBuffer.shared.record(snapshots)
-        for clip in clips { store.delete(clip) }
-        let undoable = snapshots.count == clips.count
-        let noun = clips.count == 1 ? "clip" : "\(clips.count) clips"
-        if undoable {
-            showStatusBanner("Deleted \(noun)", actionTitle: "Undo") { _ = undoLastDelete() }
-        } else {
-            showStatusBanner("Deleted \(noun)")
+        Task { @MainActor in
+            let outcome = await store.deleteRecordingUndo(clips, prepared: prepared, buffer: ClipUndoBuffer.shared)
+            guard let banner = DeleteBannerPolicy.banner(
+                deleted: outcome.deletedCount, failed: outcome.failedCount, undoable: outcome.undoableCount,
+                tooLarge: outcome.tooLargeCount, unreadable: outcome.unreadableCount) else { return }
+            if banner.offersAction {
+                showStatusBanner(banner.message, severity: banner.level.severity, actionTitle: "Undo") {
+                    _ = undoLastDelete()
+                }
+            } else if outcome.deletedCount == 0 {
+                showStatusBanner(banner.message, severity: banner.level.severity) {
+                    deleteWithUndo(clips, snapshots: prepared)
+                }
+            } else {
+                showStatusBanner(banner.message, severity: banner.level.severity)
+            }
         }
     }
 
-    /// Restores the most recent delete. False when there is nothing to undo.
+    /// Restores the most recent delete. False when there is nothing to undo. The result banner is shown
+    /// after the write; on failure the clips that did not come back stay on the undo stack.
     @discardableResult
     func undoLastDelete() -> Bool {
         guard let batch = ClipUndoBuffer.shared.popLast() else { return false }
         let database = store.database
-        store.performWrite("undoDelete") { [store] in
-            try ClipUndoBuffer.restore(batch, into: database) { _ in
-                DispatchQueue.main.async {
-                    store.reportWriteFailure("Restored, but some categories couldn't be re-applied.")
-                }
+        Task { @MainActor in
+            let outcome = await ClipUndoBuffer.shared.restoreBatch(batch, into: database)
+            let banner = UndoBannerPolicy.banner(restored: outcome.restored, remaining: outcome.remaining,
+                                                 categoryFailures: outcome.categoryFailures)
+            if banner.offersAction {
+                showStatusBanner(banner.message, severity: banner.level.severity) { _ = undoLastDelete() }
+            } else {
+                showStatusBanner(banner.message, severity: banner.level.severity)
             }
         }
-        showStatusBanner(batch.count == 1 ? "Restored clip" : "Restored \(batch.count) clips", severity: .success)
         return true
     }
 

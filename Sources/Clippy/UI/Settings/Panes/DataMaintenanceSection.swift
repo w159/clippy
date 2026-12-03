@@ -1,5 +1,42 @@
 import SwiftUI
 
+/// Words and state for the orphaned-media rows; pure so scan and sweep failures can be tested.
+enum OrphanMediaOutcome {
+    struct Update {
+        /// Orphans still believed to exist (drives the Remove button).
+        var count: Int
+        var text: String
+        var notice: PaneNotice?
+    }
+
+    static func describe(_ report: OrphanMediaReport) -> String {
+        "\(report.orphanedFiles.count) orphaned (\(PaneFormat.bytes(report.orphanedBytes))), \(report.missingFiles.count) missing on disk."
+    }
+
+    static func afterScan(_ result: Result<OrphanMediaReport, Error>, previousCount: Int) -> Update {
+        switch result {
+        case .success(let report):
+            return Update(count: report.orphanedFiles.count, text: describe(report), notice: nil)
+        case .failure(let error):
+            // The cause is shown instead of a bare "Scan failed."; the old count stays.
+            let text = "Scan failed: \(error.localizedDescription)"
+            return Update(count: previousCount, text: text, notice: .failure(text))
+        }
+    }
+
+    static func afterSweep(_ result: Result<OrphanMediaReport, Error>, previousCount: Int) -> Update {
+        switch result {
+        case .success(let report):
+            let text = "Removed \(CopyFormat.counted(report.removedCount, "file"))."
+            return Update(count: 0, text: text, notice: .success(text))
+        case .failure(let error):
+            // A failed sweep removed nothing, so the orphans are still there: do not reset the count to 0.
+            let text = "Sweep failed: \(error.localizedDescription)"
+            return Update(count: previousCount, text: text, notice: .failure(text))
+        }
+    }
+}
+
 /// Integrity check, VACUUM with size delta, and orphaned media report and sweep.
 struct DataMaintenanceSection: View {
     @Binding var notice: PaneNotice?
@@ -56,29 +93,33 @@ struct DataMaintenanceSection: View {
         }
     }
 
-    private func describe(_ report: OrphanMediaReport) -> String {
-        "\(report.orphanedFiles.count) orphaned (\(PaneFormat.bytes(report.orphanedBytes))), \(report.missingFiles.count) missing on disk."
-    }
-
     private func scan() {
         busy = true
+        let previous = orphanCount
         Task {
-            let report = await Task.detached { try? ClipDatabase.shared.orphanMediaReport() }.value
+            let result = await Task.detached { () -> Result<OrphanMediaReport, Error> in
+                Result { try ClipDatabase.shared.orphanMediaReport() }
+            }.value
             busy = false
-            guard let report else { orphanText = "Scan failed."; return }
-            orphanCount = report.orphanedFiles.count
-            orphanText = describe(report)
+            apply(OrphanMediaOutcome.afterScan(result, previousCount: previous))
         }
     }
 
     private func sweep() {
         busy = true
+        let previous = orphanCount
         Task {
-            let report = await Task.detached { try? ClipDatabase.shared.orphanMediaReport(remove: true) }.value
+            let result = await Task.detached { () -> Result<OrphanMediaReport, Error> in
+                Result { try ClipDatabase.shared.orphanMediaReport(remove: true) }
+            }.value
             busy = false
-            orphanCount = 0
-            orphanText = report.map { "Removed \($0.removedCount) file\($0.removedCount == 1 ? "" : "s")." } ?? "Sweep failed."
-            notice = report == nil ? .failure("Media sweep failed.") : .success(orphanText ?? "Done.")
+            apply(OrphanMediaOutcome.afterSweep(result, previousCount: previous))
         }
+    }
+
+    private func apply(_ update: OrphanMediaOutcome.Update) {
+        orphanCount = update.count
+        orphanText = update.text
+        if let message = update.notice { notice = message }
     }
 }

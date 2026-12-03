@@ -341,16 +341,37 @@ final class ClipStore {
         }
     }
 
+    /// Like `performWrite`, but a failed write also runs `rollback` on the main actor, so an
+    /// optimistic UI change does not outlive a write that never happened.
+    func performWrite(
+        _ label: String, rollback: @escaping @MainActor @Sendable () -> Void,
+        _ body: @escaping @Sendable () throws -> Void
+    ) {
+        writeQueue.async { [weak self] in
+            do {
+                try body()
+            } catch {
+                ClippyLog.error("\(label) failed: \(error)", category: ClippyLog.storage)
+                DispatchQueue.main.async {
+                    rollback()
+                    self?.reportWriteFailure()
+                }
+            }
+        }
+    }
+
     /// Publishes a write failure for the panel banner (the `categoryError` path).
     func reportWriteFailure(_ message: String = ClipStore.writeFailureMessage) {
         categoryError = message
     }
 
-    /// Toggles membership in the starter category (the Cmd+P fast path).
+    /// Pin / Unpin (Cmd+P, menu, card). Pinned means filed in any category (see `isPinned`), so
+    /// the action uses that same definition: a pinned clip leaves every category, an unpinned one
+    /// joins the starter category. (It used to toggle only the starter, so the label never flipped.)
     func togglePin(_ clip: Clip) {
         guard let id = clip.id else { return }
         performWrite("togglePin") { [database] in
-            try database.toggleStarterMembership(clipID: id)
+            try database.togglePinned(clipID: id)
         }
     }
 

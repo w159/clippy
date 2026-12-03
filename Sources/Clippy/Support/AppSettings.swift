@@ -214,27 +214,7 @@ final class AppSettings {
             managedAiEnabled = newValue
         }
     }
-
-    /// Model id / Azure deployment name. Empty falls back to the provider default.
-    @ObservationIgnored @AppDefault(Keys.aiModel, default: "")
-    var aiModel: String
-
-    /// Endpoint base URL. Empty falls back to the provider default.
-    @ObservationIgnored @AppDefault(Keys.aiBaseURL, default: "")
-    private var managedAiBaseURL: String
-
-    var aiBaseURL: String {
-        get { managedAiBaseURL }
-        set {
-            guard !Self.isForced(Keys.aiBaseURL) else { return }
-            managedAiBaseURL = newValue
-        }
-    }
-
-    /// Azure AI Foundry data-plane api-version.
-    @ObservationIgnored @AppDefault(Keys.aiAzureAPIVersion, default: "2024-10-21")
-    var aiAzureAPIVersion: String
-
+    // aiModel, aiBaseURL, aiAzureAPIVersion accessors removed: nothing read them (AIProviderStore owns provider config and its migration reads the legacy keys from UserDefaults).
     /// When on, newly captured clips get an AI-suggested title automatically
     /// (still reversible; the only auto-applied action).
     @ObservationIgnored @AppDefault(Keys.aiAutoSuggestTitles, default: false)

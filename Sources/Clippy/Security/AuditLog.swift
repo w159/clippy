@@ -52,6 +52,27 @@ final class AuditLog: @unchecked Sendable {
         var isValid: Bool { failures.isEmpty }
     }
 
+    /// Every readable entry plus what could not be read, so callers never mistake a partial read for the whole log.
+    struct EntryRead {
+        var entries: [(stream: String, entry: Entry)]
+        /// Lines that did not decode as an entry.
+        var skippedLines: Int
+        /// File names that could not be read at all.
+        var unreadableFiles: [String]
+
+        /// Lines plus whole files that were left out.
+        var skippedCount: Int { skippedLines + unreadableFiles.count }
+    }
+
+    /// What an export wrote and what it had to leave out.
+    struct ExportReport: Equatable {
+        var exported: Int
+        var skippedLines: Int
+        var unreadableFiles: [String]
+
+        var skippedCount: Int { skippedLines + unreadableFiles.count }
+    }
+
     enum ExportFormat { case json, csv }
 
     let directory: URL
@@ -132,24 +153,45 @@ final class AuditLog: @unchecked Sendable {
 
     // MARK: - Reading and export
 
-    /// Every readable entry from both streams, oldest first, tagged with its stream.
-    func allEntries() -> [(stream: String, entry: Entry)] {
+    /// Every readable entry from both streams, oldest first, tagged with its stream,
+    /// together with a count of the lines and files that had to be skipped.
+    func readAll() -> EntryRead {
         var out: [(stream: String, entry: Entry)] = []
+        var skippedLines = 0
+        var unreadable: [String] = []
         for url in logFiles() {
             let stream = url.lastPathComponent.hasPrefix(Self.mcpPrefix) ? "mcp" : "app"
-            guard let data = try? Data(contentsOf: url) else { continue }
+            guard let data = try? Data(contentsOf: url) else {
+                unreadable.append(url.lastPathComponent)
+                continue
+            }
             for raw in Self.lines(of: data) {
-                if let entry = try? JSONDecoder().decode(Entry.self, from: raw) { out.append((stream: stream, entry: entry)) }
+                if let entry = try? JSONDecoder().decode(Entry.self, from: raw) {
+                    out.append((stream: stream, entry: entry))
+                } else {
+                    skippedLines += 1
+                }
             }
         }
-        return out.sorted { $0.entry.timestamp < $1.entry.timestamp }
+        let sorted = out.sorted { $0.entry.timestamp < $1.entry.timestamp }
+        return EntryRead(entries: sorted, skippedLines: skippedLines, unreadableFiles: unreadable)
     }
+
+    /// Every readable entry from both streams, oldest first, tagged with its stream.
+    func allEntries() -> [(stream: String, entry: Entry)] { readAll().entries }
 
     /// Writes all entries as one JSON document or CSV file for an examiner. The
     /// file is created 0600. Returns the number of entries exported.
     @discardableResult
     func export(to url: URL, format: ExportFormat) throws -> Int {
-        let rows = allEntries()
+        try exportReport(to: url, format: format).exported
+    }
+
+    /// Like `export`, but also reports the lines and files that could not be read and so are not in the file.
+    @discardableResult
+    func exportReport(to url: URL, format: ExportFormat) throws -> ExportReport {
+        let read = readAll()
+        let rows = read.entries
         let data: Data
         switch format {
         case .json:
@@ -169,7 +211,7 @@ final class AuditLog: @unchecked Sendable {
         }
         try data.write(to: url, options: .atomic)
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
-        return rows.count
+        return ExportReport(exported: rows.count, skippedLines: read.skippedLines, unreadableFiles: read.unreadableFiles)
     }
 
     // MARK: - Helpers

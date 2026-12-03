@@ -227,6 +227,27 @@ extension ClipDatabase {
         }
     }
 
+    /// Pin / Unpin with the same definition as the UI: a clip filed in ANY category is pinned, so
+    /// unpinning removes it from every category; an unfiled clip is pinned into the starter category.
+    func togglePinned(clipID: Int64) throws {
+        let starterID = try ensureStarterCategoryID()
+        try dbQueue.write { db in
+            let isFiled = try Bool.fetchOne(
+                db,
+                sql: "SELECT EXISTS(SELECT 1 FROM clip_category WHERE clipID = ?)",
+                arguments: [clipID]
+            ) ?? false
+            if isFiled {
+                try db.execute(sql: "DELETE FROM clip_category WHERE clipID = ?", arguments: [clipID])
+            } else if let starterID {
+                try db.execute(
+                    sql: "INSERT OR IGNORE INTO clip_category (clipID, categoryID, addedAt) VALUES (?, ?, ?)",
+                    arguments: [clipID, starterID, Date()]
+                )
+            }
+        }
+    }
+
     /// Clips belonging to a category, ordered by their per-category sortOrder.
     /// Used to drive the reorderable clip list in a category pane.
     func clipsForCategory(_ categoryID: Int64) throws -> [Clip] {

@@ -117,16 +117,7 @@ extension ClipListView {
                     if let categoryID = activeCategoryID, !clips.isEmpty {
                         trailingClipDropZone(inCategory: categoryID)
                     }
-                    // Surface the history cap so the user knows older clips are
-                    // being truncated (audit: history hard-capped at 300 with no
-                    // indication).
-                    if selection == .history, store.clips.count >= Self.displayLimit {
-                        Text("Showing \(clips.count) most recent")
-                            .font(PanelTypography.micro(settings))
-                            .foregroundStyle(tokens.textSecondary)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 8)
-                    }
+                    if selection == .history { historyFooter(shownCount: clips.count) }
                 }
                 .padding(GridMetrics.listPadding)
             }
@@ -159,6 +150,41 @@ extension ClipListView {
                 proxy.scrollTo(current[newIndex].id, anchor: nil)
             }
         }
+    }
+
+    /// List foot of the History pane: tells the user the list is capped, pages older clips in while
+    /// it is on screen (browse mode only) and shows a failed page with Retry.
+    @ViewBuilder
+    func historyFooter(shownCount: Int) -> some View {
+        if store.clips.count >= Self.displayLimit {
+            VStack(spacing: 4) {
+                if HistoryPanePolicy.isSearching(store.query) {
+                    footerNote("Showing \(shownCount) most recent")
+                } else if let error = store.olderLoadError {
+                    HStack(spacing: 8) {
+                        footerNote(error)
+                        Button("Retry") { store.retryOlder() }
+                            .buttonStyle(.link)
+                            .font(PanelTypography.micro(settings))
+                    }
+                } else if store.hasMoreOlder {
+                    footerNote("Showing \(shownCount) most recent \u{00B7} loading older clips\u{2026}")
+                } else {
+                    footerNote("Showing all \(shownCount) clips")
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 8)
+            // The foot coming on screen is the scroll trigger; the store chains pages while it stays visible.
+            .onAppear { store.setOlderFooterVisible(true) }
+            .onDisappear { store.setOlderFooterVisible(false) }
+        }
+    }
+
+    private func footerNote(_ text: String) -> some View {
+        Text(text)
+            .font(PanelTypography.micro(settings))
+            .foregroundStyle(tokens.textSecondary)
     }
 
     /// Column count for the last measured list width; used by keyboard navigation.

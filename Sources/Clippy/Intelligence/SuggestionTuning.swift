@@ -57,6 +57,8 @@ enum SuggestionTuning {
 
     /// UserDefaults key for `useFoundationModels`.
     static let useFoundationModelsKey = "clippy.suggestions.useFoundationModels"
+    /// Every key this type persists.
+    static let allKeys = [useFoundationModelsKey]
 
     /// Opt-in: re-rank the top candidates and phrase the reason with Apple's
     /// on-device Foundation Models. Default false. Even when true it only runs

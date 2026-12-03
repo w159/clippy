@@ -45,15 +45,21 @@ struct SecurityRetentionSection: View {
         } message: {
             Text("Clips matching the current rules are permanently deleted. Preview first to see how many.")
         }
+        // "Reset this pane" and Import rewrite the stored rules; show what is stored now.
+        .onChange(of: AppSettings.shared.storageRevision) { _, _ in
+            model = RetentionRuleEditorModel(rules: preferences.rules)
+            previewText = nil
+        }
     }
 
     private func optionalRow(title: LocalizedStringKey, unit: String, value: Binding<Int>, isOn: Bool, range: ClosedRange<Int>,
                              apply: @escaping (inout RetentionRuleEditorModel, Bool) throws -> Void) -> some View {
         SettingsRow(title: title, detail: Text(isOn ? "\(value.wrappedValue) \(unit)\(value.wrappedValue == 1 ? "" : "s")" : "Off")) {
             HStack {
+                // A refused edit (out-of-range value) now shows its message instead of being dropped by `try?`.
                 Stepper(title, value: value, in: range).labelsHidden().disabled(!isOn)
-                    .onChange(of: value.wrappedValue) { _, _ in edit { try? apply(&$0, true) } }
-                Toggle(title, isOn: Binding(get: { isOn }, set: { enable in edit { try? apply(&$0, enable) } })).labelsHidden()
+                    .onChange(of: value.wrappedValue) { _, _ in editThrowing({ try apply(&$0, true) }) }
+                Toggle(title, isOn: Binding(get: { isOn }, set: { enable in editThrowing({ try apply(&$0, enable) }) })).labelsHidden()
             }
         }
     }
@@ -113,15 +119,24 @@ struct SecurityRetentionSection: View {
         var next = model
         do {
             try change(&next)
-            model = next
-            preferences.rules = next.rules
-            previewText = nil
-            onSuccess()
         } catch let error as RetentionRuleEditorModel.EditError {
             notice = .failure(RetentionRuleEditorModel.message(for: error))
+            return
         } catch {
             notice = .failure("Could not update the rule.")
+            return
         }
+        do {
+            // Save first: the screen only changes once the rules are really stored (a failed save never clears them).
+            try preferences.save(next.rules)
+        } catch {
+            ClippyLog.error("Retention rules were not saved: \(error)", category: ClippyLog.storage)
+            notice = .failure("Could not save the retention rules. They were left unchanged.")
+            return
+        }
+        model = next
+        previewText = nil
+        onSuccess()
     }
 
     private func preview() {

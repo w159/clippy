@@ -5,6 +5,8 @@ import Foundation
 struct AppLockPreferences {
     static let enabledKey = "security.appLock.enabled"
     static let idleMinutesKey = "security.appLock.idleMinutes"
+    /// Every key this type persists.
+    static let allKeys = [enabledKey, idleMinutesKey]
     static let defaultIdleMinutes = 5
     static let idleRange = 1...240
 

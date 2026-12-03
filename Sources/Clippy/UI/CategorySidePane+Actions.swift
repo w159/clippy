@@ -16,6 +16,12 @@ extension CategorySidePane {
     /// Arrows move, Return/Space activate, F2 renames, Delete confirms, Cmd+Z undoes.
     func handleKey(_ press: KeyPress) -> KeyPress.Result {
         guard renamingID == nil else { return .ignored }
+        // The sidebar documents Cmd+Z for category delete/reorder; nothing handled it before.
+        if SidebarShortcut.isUndo(characters: press.characters, modifiers: press.modifiers) {
+            guard undo.canUndo else { return .ignored }
+            undo.undo()
+            return .handled
+        }
         if press.characters == "\u{F705}" {
             guard case .category(let categoryID)? = focus, let category = store.categories.first(where: { $0.id == categoryID }) else { return .ignored }
             beginRename(category)
@@ -24,7 +30,7 @@ extension CategorySidePane {
         switch press.key {
         case .upArrow: focus = SidebarNavigation.step(in: orderedRows, from: focus, delta: -1)
         case .downArrow: focus = SidebarNavigation.step(in: orderedRows, from: focus, delta: 1)
-        case .return: guard let row = focus else { return .ignored }; activate(row)
+        case .return, .space: guard let row = focus else { return .ignored }; activate(row)
         case .tab:
             // Tab ring: sidebar, search, list. Shift+Tab goes back to the list.
             if press.modifiers.contains(.shift) { PanelFocusRequest.shared.requestList() } else { PanelFocusRequest.shared.request() }
@@ -93,10 +99,11 @@ extension CategorySidePane {
     func confirmDelete() {
         guard let category = categoryToDelete, let categoryID = category.id else { categoryToDelete = nil; return }
         let members = store.membership.filter { $0.value.contains(categoryID) }.keys.sorted()
-        undo.recordDelete(category, orderBefore: store.categories.compactMap(\.id), members: members)
-        if selection == .category(categoryID) { selection = .history }
-        store.deleteCategory(category)
+        let order = store.categories.compactMap(\.id)
         categoryToDelete = nil
+        // Undo is recorded only after the delete succeeded; a failed delete publishes its error and changes nothing.
+        guard undo.delete(category, orderBefore: order, members: members) else { return }
+        if selection == .category(categoryID) { selection = .history }
     }
 
     // MARK: - Drops
@@ -115,7 +122,11 @@ extension CategorySidePane {
                 for categoryID in store.categoryIDs(for: clip) { store.setClip(clip, inCategory: categoryID, false) }
             }
         case .reorderCategory(let draggedID, let targetID):
-            undo.recordReorder(orderBefore: store.categories.compactMap(\.id))
+            let order = store.categories.compactMap(\.id)
+            // A drop that leaves the order unchanged is not an undoable change.
+            if CategoryUndo.movedOrder(order, moving: draggedID, before: targetID) != order {
+                undo.recordReorder(orderBefore: order)
+            }
             store.moveCategory(id: draggedID, beforeCategoryID: targetID)
         }
         return true

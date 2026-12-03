@@ -8,6 +8,8 @@ extension AppDelegate {
     /// path can invoke it after a late database open without duplicating the
     /// large callback block from applicationDidFinishLaunching.
     func wirePanelCallbacks() {
+        // Without this nothing received a paste outcome: failures and copy-only results were dropped.
+        PanelStatusMessages.connect(pasteService, panelVisible: { [weak self] in self?.panelController.isVisible ?? false })
         panelController.onPaste = { [weak self] clip, asPlainText in
             guard let self else { return }
             let settings = AppSettings.shared
@@ -47,12 +49,11 @@ extension AppDelegate {
         panelController.onSendKeystrokes = { [weak self] clip in
             guard let self else { return }
             let settings = AppSettings.shared
-            if settings.hideAfterPaste && !settings.panelPinned { self.panelController.hide() }
-            self.panelController.restoreFocusToPreviousApp()
-            self.pasteService.copy(clip, asPlainText: true)
-            let text = clip.contentText
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
-                self?.keystrokeService.type(text)
+            // Accessibility is checked first: without it nothing is typed, so the panel stays open to
+            // show why and the clipboard is not overwritten.
+            self.pasteService.sendAsKeystrokes(clip, using: self.keystrokeService) {
+                if settings.hideAfterPaste && !settings.panelPinned { self.panelController.hide() }
+                self.panelController.restoreFocusToPreviousApp()
             }
         }
         panelController.onEdit = { [weak self] clip in
@@ -162,12 +163,18 @@ extension AppDelegate {
     /// Pastes the clip at `offset` (0 = newest) into the frontmost app.
     /// `route` selects the per-app paste-profile rule (the paste-plain hotkey is always plain).
     func pasteRecent(offset: Int, asPlainText: Bool, route: PasteRoute = .paste) {
-        guard !(AppLock.shared.isEnabled && AppLock.shared.isLocked),
-              let clips = try? database.recentClips(limit: offset + 1), clips.count > offset else { return }
+        guard !(AppLock.shared.isEnabled && AppLock.shared.isLocked) else { return }
+        // A database error used to look like an empty history (try?); the lookup says which it was.
+        let lookup = RecentClipLookup.find(offset: offset, fetch: { try database.recentClips(limit: $0) })
+        guard case .clip(let clip) = lookup else {
+            if let note = lookup.note {
+                PanelStatusMessages.deliver(note, panelVisible: panelController.isVisible)
+            }
+            return
+        }
         let settings = AppSettings.shared
         if settings.hideAfterPaste && !settings.panelPinned { panelController.hide() }
         panelController.restoreFocusToPreviousApp()
-        pasteService.paste(clips[offset], asPlainText: asPlainText, route: route)
+        pasteService.paste(clip, asPlainText: asPlainText, route: route)
     }
 }
-

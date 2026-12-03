@@ -70,6 +70,8 @@ struct ClipListView: View {
     /// there is one confirmation entry point and deletion is never destructive
     /// without a prompt.
     @State var clipPendingDeletion: Clip?
+    /// Why `clipPendingDeletion` cannot be undone, so the alert says "too large" only when it is.
+    @State var deletionGateReason: SnapshotFailure = .tooLarge
     /// The clips awaiting batch-delete confirmation. Nil when no batch delete is
     /// pending; routes every multi-selection delete through one confirmation gate.
     @State var batchDeletePending: [Clip]?
@@ -326,10 +328,11 @@ struct ClipListView: View {
             ),
             presenting: clipPendingDeletion
         ) { clip in
-            Button("Delete", role: .destructive) { deleteWithUndo([clip]) }
+            // Already known not to be snapshottable: delete without re-reading it for Undo.
+            Button("Delete", role: .destructive) { deleteWithUndo([clip], snapshots: []) }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
-            Text("This clip is too large to keep for Undo, so deleting it cannot be undone.")
+            Text(deletionGateReason.alertMessage)
         }
         // Batch delete confirmation. Mirrors the single-clip gate above so the
         // multi-selection delete path is just as non-destructive.
@@ -344,7 +347,7 @@ struct ClipListView: View {
             Button("Delete", role: .destructive) { performBatchDelete(clips) }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
-            Text("You can undo this in the panel with \u{2318}Z, unless a clip is too large to keep for Undo.")
+            Text("You can undo this in the panel with \u{2318}Z, unless a clip is too large to keep for Undo or can't be read.")
         }
     }
 

@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import SwiftUI
 
 /// Store operations `CategoryUndo` needs; a fake conforms in tests.
 protocol CategoryUndoBackend: AnyObject {
@@ -9,6 +10,21 @@ protocol CategoryUndoBackend: AnyObject {
     func setMember(clipID: Int64, categoryID: Int64, isMember: Bool)
     /// Moves a category immediately before another (`Int64.max` appends).
     func move(categoryID: Int64, before targetID: Int64)
+    /// Deletes a category; false when the delete failed (the backend surfaces why).
+    func delete(_ category: Category) -> Bool
+}
+
+extension CategoryUndoBackend {
+    /// Backends that never fail a delete need not implement it.
+    func delete(_ category: Category) -> Bool { true }
+}
+
+/// Which sidebar shortcut a key press is, decided from plain values so it is testable.
+enum SidebarShortcut {
+    /// Cmd+Z with no other modifier undoes the last category delete or reorder.
+    static func isUndo(characters: String, modifiers: EventModifiers) -> Bool {
+        modifiers == .command && characters.lowercased() == "z"
+    }
 }
 
 /// Undo stack for sidebar category delete and reorder (SBR-06). Categories are
@@ -40,6 +56,15 @@ final class CategoryUndo {
     /// True when there is something to undo.
     var canUndo: Bool { !entries.isEmpty }
 
+    /// Deletes `category` through the backend and records the undo entry only when the delete
+    /// succeeded (a failed delete used to leave an entry that undo would turn into a duplicate).
+    @discardableResult
+    func delete(_ category: Category, orderBefore: [Int64], members: [Int64]) -> Bool {
+        guard backend.delete(category) else { return false }
+        recordDelete(category, orderBefore: orderBefore, members: members)
+        return true
+    }
+
     /// Records a deletion made from `orderBefore` (which includes the deleted id).
     func recordDelete(_ category: Category, orderBefore: [Int64], members: [Int64]) {
         push(.deleted(category, orderBefore: orderBefore, members: members), name: "Delete Category")
@@ -50,16 +75,25 @@ final class CategoryUndo {
         push(.reordered(orderBefore: orderBefore), name: "Reorder Categories")
     }
 
-    /// Reverts the most recent change. Returns false when the stack is empty or restore failed.
+    /// The order after moving `id` just before `targetID` (`Int64.max` appends), as the database applies it.
+    static func movedOrder(_ order: [Int64], moving id: Int64, before targetID: Int64) -> [Int64] {
+        reorderIDs(order, draggedID: id, before: targetID)
+    }
+
+    /// Reverts the most recent change. Returns false when the stack is empty or restore failed;
+    /// a failed restore keeps the entry so it can be retried (the backend surfaces the reason).
     @discardableResult
     func undo() -> Bool {
-        guard let entry = entries.popLast() else { return false }
+        guard let entry = entries.last else { return false }
         switch entry {
         case .reordered(let order):
+            entries.removeLast()
             apply(order: order)
             return true
         case .deleted(let category, let order, let members):
+            // Pop only after the category exists again: popping first dropped the entry on failure.
             guard let restored = backend.recreate(category), let newID = restored.id else { return false }
+            entries.removeLast()
             for clipID in members { backend.setMember(clipID: clipID, categoryID: newID, isMember: true) }
             apply(order: Self.replacing(oldID: category.id, with: newID, in: order))
             return true
@@ -93,8 +127,14 @@ final class ClipStoreCategoryBackend: @MainActor CategoryUndoBackend {
     init(store: ClipStore) { self.store = store }
 
     func recreate(_ category: Category) -> Category? {
-        store.createCategory(
+        let created = store.createCategory(
             named: category.name, colorHex: category.colorHex, iconKind: category.iconKind, iconValue: category.iconValue)
+        if created == nil {
+            // createCategory published the raw cause; say which undo failed so the banner makes sense.
+            let cause = store.categoryError ?? "unknown error"
+            store.categoryError = "Couldn't restore \"\(category.name)\": \(cause)"
+        }
+        return created
     }
 
     func setMember(clipID: Int64, categoryID: Int64, isMember: Bool) {
@@ -105,5 +145,9 @@ final class ClipStoreCategoryBackend: @MainActor CategoryUndoBackend {
 
     func move(categoryID: Int64, before targetID: Int64) {
         store.moveCategory(id: categoryID, beforeCategoryID: targetID)
+    }
+
+    func delete(_ category: Category) -> Bool {
+        store.deleteCategory(category)
     }
 }

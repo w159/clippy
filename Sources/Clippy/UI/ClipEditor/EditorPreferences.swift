@@ -34,14 +34,25 @@ final class EditorPreferences {
 
     init(defaults: UserDefaults = .standard) { self.defaults = defaults }
 
-    private enum Key {
+    enum Key {
         static let fontSize = "clippy.editor.fontSize"
         static let lineNumbers = "clippy.editor.showLineNumbers"
         static let preview = "clippy.editor.previewVisible"
         static func wrap(_ category: EditorContentCategory) -> String { "clippy.editor.wrap.\(category.rawValue)" }
         static func spell(_ category: EditorContentCategory) -> String { "clippy.editor.spellCheck.\(category.rawValue)" }
         static func smart(_ category: EditorContentCategory) -> String { "clippy.editor.smartSubstitutions.\(category.rawValue)" }
+
+        /// Every key the editor can persist (both content categories), so the Editor pane's
+        /// reset and export cover what its controls write.
+        static var all: [String] {
+            let categories: [EditorContentCategory] = [.code, .prose]
+            return [fontSize, lineNumbers, preview]
+                + categories.flatMap { [wrap($0), spell($0), smart($0)] }
+        }
     }
+
+    /// Re-renders readers after "Reset this pane" or an import rewrote the keys behind their back.
+    func reloadFromDefaults() { revision &+= 1 }
 
     private func bool(_ key: String, default value: Bool) -> Bool {
         _ = revision

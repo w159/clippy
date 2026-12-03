@@ -38,6 +38,22 @@ struct PanelCommandContext {
     var moveToCategory: (Int64) -> Void = { _ in }
 }
 
+/// What the palette's Paste commands act on: the whole multi-selection (as Return does) when
+/// two or more clips are selected, otherwise the single clip.
+enum PalettePasteTarget: Equatable {
+    case many([Clip])
+    case one(Clip)
+    case nothing
+
+    /// `actionable` is the selection the list acts on; `cursor` is the highlighted row.
+    static func resolve(actionable: [Clip], cursor: Clip?) -> PalettePasteTarget {
+        if actionable.count >= 2 { return .many(actionable) }
+        if let only = actionable.first { return .one(only) }
+        if let cursor { return .one(cursor) }
+        return .nothing
+    }
+}
+
 /// The palette's built-in command set.
 enum BuiltInCommands {
     /// Stable identifiers, also used by tests.

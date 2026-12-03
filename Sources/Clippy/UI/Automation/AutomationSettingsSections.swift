@@ -35,10 +35,9 @@ struct AutomationSettingsSections: View {
     }
 
     private func install() -> String {
+        // The install location is shown in the message; a separately stored install path had no reader.
         switch CLIInstaller.install() {
-        case .success(let outcome):
-            AutomationSettings().cliInstallPath = outcome.path
-            return outcome.message
+        case .success(let outcome): return outcome.message
         case .failure(let error): return error.localizedDescription
         }
     }

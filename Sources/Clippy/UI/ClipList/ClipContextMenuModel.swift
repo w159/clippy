@@ -28,6 +28,8 @@ struct ClipContextMenuContext {
     var offersShowInTimeline: Bool
     var suggestionsEnabled: Bool
     var features: Set<ClipFeatureMenuItem>
+    /// Sensitive clips get no Edit item, as on the cards.
+    var isSensitive: Bool = false
 }
 
 /// Pure model of the single-clip context menu. HIG context menus: no more than
@@ -55,7 +57,7 @@ struct ClipContextMenuModel: Equatable {
         var primary: [ClipContextMenuItem] = [.action(.paste)]
         if isText { primary.append(.action(.pasteAlternate)) }
         if context.kind == .file { primary.append(.action(.moveHere)) }
-        if isText { primary.append(.action(.edit)) }
+        if isText && !context.isSensitive { primary.append(.action(.edit)) }
         primary.append(.action(.togglePin))
         primary.append(.action(.categories))
 

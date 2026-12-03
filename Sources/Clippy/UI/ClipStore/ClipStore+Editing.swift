@@ -61,6 +61,8 @@ extension ClipStore {
             return true
         } catch {
             ClippyLog.error("failed to rename clip: \(error)", category: ClippyLog.storage)
+            // The callers (inline rename fields) discard the Bool, so the failure must reach the banner here.
+            reportWriteFailure("Couldn't rename that clip. Try again.")
             return false
         }
     }

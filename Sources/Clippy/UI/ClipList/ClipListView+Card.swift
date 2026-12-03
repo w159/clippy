@@ -189,11 +189,8 @@ extension ClipListView {
     func categoryCreationPopover(for clip: Clip) -> some View {
         CategoryEditorView(category: nil, knownBundleIDs: store.knownBundleIDs, existingNames: store.existingCategoryNames()) { name, colorHex, iconKind, iconValue in
             // Create the category and file the clip into it in one step.
-            if let created = store.createCategory(named: name, colorHex: colorHex, iconKind: iconKind, iconValue: iconValue),
-               let categoryID = created.id,
-               let clipID = clip.id {
-                store.addClip(id: clipID, toCategory: categoryID)
-            }
+            // Filing goes through fileClip (inside), so single-category mode is respected.
+            store.createCategory(named: name, colorHex: colorHex, iconKind: iconKind, iconValue: iconValue, filing: clip.id)
         }
     }
 }

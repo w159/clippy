@@ -45,8 +45,23 @@ extension ClipStore {
         surface("updateCategory") { try tryUpdateCategory(category) }
     }
 
-    func deleteCategory(_ category: Category) {
-        surface("deleteCategory") { try tryDeleteCategory(category) }
+    /// Returns whether the delete happened, so callers record undo only after a real delete.
+    @discardableResult
+    func deleteCategory(_ category: Category) -> Bool {
+        surface("deleteCategory") { try tryDeleteCategory(category) } != nil
+    }
+
+    /// Creates a category and files `clipID` into it through `fileClip`, so single-category mode
+    /// is respected (a plain add left the clip in two categories).
+    @discardableResult
+    func createCategory(
+        named name: String, colorHex: String, iconKind: CategoryIconKind, iconValue: String,
+        filing clipID: Int64?
+    ) -> Category? {
+        guard let created = createCategory(named: name, colorHex: colorHex, iconKind: iconKind, iconValue: iconValue)
+        else { return nil }
+        if let clipID, let categoryID = created.id { fileClip(id: clipID, intoCategory: categoryID) }
+        return created
     }
 
     /// Runs `body`, publishing any failure on `categoryError`.
@@ -129,8 +144,17 @@ extension ClipStore {
         // follows the write recomputes the identical order (same reorderIDs
         // applied to the same list), so no visible correction occurs.
         if let current = categoryClipOrder[categoryID], current.contains(clipID) {
-            categoryClipOrder[categoryID] = reorderIDs(
-                current, draggedID: clipID, before: targetClipID)
+            let optimistic = reorderIDs(current, draggedID: clipID, before: targetClipID)
+            categoryClipOrder[categoryID] = optimistic
+            // A failed write leaves no observation pulse to correct the list, so put the old order back
+            // (unless a pulse already replaced the optimistic one).
+            performWrite("moveClip", rollback: { [weak self] in
+                guard let self, self.categoryClipOrder[categoryID] == optimistic else { return }
+                self.categoryClipOrder[categoryID] = current
+            }) { [database] in
+                try database.moveClip(clipID, inCategory: categoryID, before: targetClipID)
+            }
+            return
         }
         performWrite("moveClip") { [database] in
             try database.moveClip(clipID, inCategory: categoryID, before: targetClipID)

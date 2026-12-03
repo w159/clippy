@@ -30,9 +30,20 @@ final class PasteService {
     private let activationTimeout: TimeInterval
     /// Clippy's own bundle id: never a paste target.
     private let ownBundleID: String?
+    /// Writes an image clip's items in one call; injectable so a failed write is testable.
+    private let imageWriter: (NSPasteboard, [NSPasteboardItem]) -> Bool
 
     /// Called on the main thread with the final outcome of every paste.
+    /// `PanelStatusMessages.connect` assigns it at launch so the user sees failures.
     var onResult: ((PasteResult) -> Void)?
+    /// Called with a note about a paste that still happened but degraded
+    /// (for example "pasted without formatting") or a keystroke send that was refused.
+    var onNotice: ((PanelStatusNote) -> Void)?
+
+    /// Loads the RTF/HTML a list clip omits; injectable so a read failure is testable.
+    private let richContentLoader: (Clip) throws -> Clip
+    /// Set while a write falls back to plain text; reported once the write succeeded.
+    private var pendingNotice: PanelStatusNote?
 
     /// Minimum gap between the discrete Cmd+V events of a sequence: the time the
     /// target needs to read the pasteboard before it is overwritten. It is a
@@ -47,8 +58,11 @@ final class PasteService {
         frontmostBundleID: @escaping () -> String? = { NSWorkspace.shared.frontmostApplication?.bundleIdentifier },
         activationCenter: NotificationCenter = NSWorkspace.shared.notificationCenter,
         activationTimeout: TimeInterval = 0.6,
-        ownBundleID: String? = Bundle.main.bundleIdentifier
+        ownBundleID: String? = Bundle.main.bundleIdentifier,
+        richContentLoader: ((Clip) throws -> Clip)? = nil,
+        imageWriter: @escaping (NSPasteboard, [NSPasteboardItem]) -> Bool = { $0.writeObjects($1) }
     ) {
+        self.imageWriter = imageWriter
         self.monitor = monitor
         self.media = monitor.database.media
         self.flavorStore = FlavorStore(directory: monitor.database.media.sidecarDirectory)
@@ -57,6 +71,8 @@ final class PasteService {
         self.activationCenter = activationCenter
         self.activationTimeout = activationTimeout
         self.ownBundleID = ownBundleID
+        let database = monitor.database
+        self.richContentLoader = richContentLoader ?? { try database.withRichContent($0) }
     }
 
     // MARK: - Public API
@@ -148,6 +164,25 @@ final class PasteService {
         return result
     }
 
+    /// Types `clip` into the target app as keystrokes. Accessibility is checked
+    /// first: without it nothing would be typed, so the clipboard is left alone,
+    /// the user is told, and `prepare` (hiding the panel) is not run. Otherwise
+    /// `prepare` runs, the clip is copied (as before) and typing starts after `delay`.
+    @discardableResult
+    func sendAsKeystrokes(_ clip: Clip, using keystrokes: KeystrokeService, delay: TimeInterval = 0.15,
+                          prepare: () -> Void = {}) -> KeystrokePreflight {
+        let text = clip.contentText
+        let check = keystrokes.preflight(text)
+        guard check == .ready else {
+            if let note = check.note { onNotice?(note) }
+            return check
+        }
+        prepare()
+        copy(clip, asPlainText: true)
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { keystrokes.type(text) }
+        return check
+    }
+
     // MARK: - Delivery
 
     /// The app a paste should land in: the frontmost app, or the last external
@@ -191,6 +226,7 @@ final class PasteService {
     }
 
     private func write(_ clip: Clip, asPlainText: Bool) -> Result<Void, PasteError> {
+        pendingNotice = nil
         var failure: PasteError?
         let wrote = performWrite {
             switch writeContents(of: clip, asPlainText: asPlainText) {
@@ -198,7 +234,12 @@ final class PasteService {
             case .failure(let error): failure = error; return false
             }
         }
-        if wrote { return .success(()) }
+        if wrote {
+            if let note = pendingNotice { onNotice?(note) }
+            pendingNotice = nil
+            return .success(())
+        }
+        pendingNotice = nil
         return .failure(failure ?? .pasteboardWriteFailed)
     }
 
@@ -208,20 +249,31 @@ final class PasteService {
         switch clip.contentKind {
         case .image:
             guard let filename = clip.mediaFilename,
-                  let data = try? Data(contentsOf: media.url(for: filename))
+                  let data = try? Data(contentsOf: media.url(for: filename)), !data.isEmpty
             else { return .failure(.mediaMissing) }
             let flavors = flavorStore.restore(key: clip.contentKey)?.items.first?.flavors ?? []
-            pasteboard.clearContents()
-            guard pasteboard.setData(data, forType: .png) else { return .failure(.pasteboardWriteFailed) }
+            // Every representation goes into one item before the pasteboard is touched, and the
+            // item is written in one call, so a clip that cannot be written never wipes what the
+            // user had copied.
+            let item = NSPasteboardItem()
+            guard item.setData(data, forType: .png) else { return .failure(.pasteboardWriteFailed) }
             // Original flavors (JPEG, TIFF, PDF...) captured with the image go
             // back exactly as they were; a derived TIFF is only added when none
             // was preserved, because some AppKit apps only read TIFF.
             var hasTIFF = false
-            for flavor in flavors where pasteboard.setData(flavor.data, forType: NSPasteboard.PasteboardType(flavor.type)) {
+            for flavor in flavors where item.setData(flavor.data, forType: NSPasteboard.PasteboardType(flavor.type)) {
                 hasTIFF = hasTIFF || flavor.type == NSPasteboard.PasteboardType.tiff.rawValue
             }
             if !hasTIFF, let tiff = NSBitmapImageRep(data: data)?.tiffRepresentation {
-                pasteboard.setData(tiff, forType: .tiff)
+                item.setData(tiff, forType: .tiff)
+            }
+            let previous = copiesOfCurrentItems()
+            pasteboard.clearContents()
+            guard imageWriter(pasteboard, [item]) else {
+                // Put back what the user had copied; the failed write may already have cleared it.
+                pasteboard.clearContents()
+                if !previous.isEmpty { _ = pasteboard.writeObjects(previous) }
+                return .failure(.pasteboardWriteFailed)
             }
             return .success(())
         case .file:
@@ -233,17 +285,32 @@ final class PasteService {
             var source = clip
             if !asPlainText {
                 do {
-                    source = try monitor.database.withRichContent(clip)
+                    source = try richContentLoader(clip)
                 } catch {
-                    // Falls back to the plain clip, so formatting is lost; say so.
+                    // Falls back to the plain clip, so formatting is lost; tell the user, not only the log.
                     ClippyLog.error("Rich content read failed, pasting without formatting: \(error)",
                                     category: ClippyLog.storage)
+                    pendingNotice = PanelStatusNote(
+                        message: "Pasted without formatting: Clippy could not read this clip\u{2019}s stored formatting.",
+                        severity: .warning)
                 }
             }
             let items = textItems(for: source, asPlainText: asPlainText)
             guard !items.isEmpty else { return .failure(.pasteboardWriteFailed) }
             pasteboard.clearContents()
             return pasteboard.writeObjects(items) ? .success(()) : .failure(.pasteboardWriteFailed)
+        }
+    }
+
+    /// Independent copies of what is on the pasteboard now (every type of every item), kept so a
+    /// failed write can put it back.
+    private func copiesOfCurrentItems() -> [NSPasteboardItem] {
+        (pasteboard.pasteboardItems ?? []).map { original in
+            let copy = NSPasteboardItem()
+            for type in original.types {
+                if let data = original.data(forType: type) { copy.setData(data, forType: type) }
+            }
+            return copy
         }
     }
 
@@ -288,7 +355,8 @@ final class PasteService {
 
         // Fall back to the stored copy: write bytes to a per-session temp file.
         guard let mediaFilename = clip.mediaFilename else { return nil }
-        let storedURL = ClipDatabase.shared.media.url(for: mediaFilename)
+        // The injected store, not the global database's: a service built on another database reads its own media.
+        let storedURL = media.url(for: mediaFilename)
         guard FileManager.default.fileExists(atPath: storedURL.path),
               let data = try? Data(contentsOf: storedURL, options: .mappedIfSafe)
         else { return nil }
@@ -326,5 +394,40 @@ final class PasteService {
         keyDown.post(tap: .cghidEventTap)
         keyUp.post(tap: .cghidEventTap)
         return true
+    }
+}
+
+/// Finds the clip a paste hotkey should paste, keeping a read failure
+/// distinguishable from an empty history (a `try?` hid the difference).
+enum RecentClipLookup {
+    case clip(Clip)
+    /// History has no clip at that position.
+    case empty
+    /// The database read failed.
+    case failed
+
+    /// `fetch(limit)` returns the newest `limit` clips, newest first.
+    static func find(offset: Int, fetch: (Int) throws -> [Clip]) -> RecentClipLookup {
+        do {
+            let clips = try fetch(offset + 1)
+            return clips.count > offset ? .clip(clips[offset]) : .empty
+        } catch {
+            ClippyLog.error("Paste hotkey could not read the history: \(error)", category: ClippyLog.storage)
+            return .failed
+        }
+    }
+
+    /// The banner message when there is nothing to paste, nil when a clip was found.
+    var note: PanelStatusNote? {
+        switch self {
+        case .clip:
+            return nil
+        case .empty:
+            return PanelStatusNote(message: "Nothing to paste: there is no clip at that position in your history.",
+                                   severity: .warning)
+        case .failed:
+            return PanelStatusNote(message: "Nothing was pasted: Clippy could not read your clipboard history.",
+                                   severity: .danger)
+        }
     }
 }

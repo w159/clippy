@@ -1,3 +1,4 @@
+import AppKit
 import ApplicationServices
 import Carbon.HIToolbox
 import os
@@ -15,8 +16,51 @@ import os
 /// A small usleep between characters is mandatory: posting events faster than
 /// the target app's event queue drains them causes dropped characters, especially
 /// in Electron apps and remote-desktop sessions.
+/// What `KeystrokeService.preflight` found before anything is copied or typed.
+enum KeystrokePreflight: Equatable {
+    /// Typing can start.
+    case ready
+    /// Accessibility permission is missing: nothing would be typed.
+    case accessibilityNotGranted
+    /// The text is empty: nothing to type.
+    case nothingToType
+
+    /// The banner message for a refusal, nil when ready.
+    var note: PanelStatusNote? {
+        switch self {
+        case .ready:
+            return nil
+        case .accessibilityNotGranted:
+            return PanelStatusNote(
+                message: "Can\u{2019}t type for you: Accessibility access is off. Turn Clippy on in System Settings \u{203A} Privacy & Security \u{203A} Accessibility.",
+                severity: .warning, needsAccessibility: true)
+        case .nothingToType:
+            return PanelStatusNote(message: "There is no text to type.", severity: .warning)
+        }
+    }
+}
+
 @MainActor
 final class KeystrokeService {
+
+    /// Whether this process may post keyboard events (Accessibility); injectable for tests.
+    private let isTrusted: () -> Bool
+
+    init(isTrusted: @escaping () -> Bool = { AXIsProcessTrusted() }) {
+        self.isTrusted = isTrusted
+    }
+
+    /// Checks, before any side effect, that typing `text` can happen. Callers show
+    /// `note` and leave the clipboard alone when this is not `.ready`.
+    func preflight(_ text: String) -> KeystrokePreflight {
+        guard isTrusted() else { return .accessibilityNotGranted }
+        return text.isEmpty ? .nothingToType : .ready
+    }
+
+    /// Escape stops a typing run (the panel is hidden meanwhile, so this is the only stop control).
+    nonisolated static func isStopKey(_ keyCode: UInt16) -> Bool { Int(keyCode) == kVK_Escape }
+
+    private var escapeMonitor: Any?
 
     // MARK: - Public API
 
@@ -40,6 +84,26 @@ final class KeystrokeService {
         currentHandle?.cancel()
     }
 
+    /// Listens for Escape system-wide while `handle` runs, so a long run can be stopped (cancelTyping had no caller).
+    private func startEscapeMonitor(for handle: TypingHandle) {
+        stopEscapeMonitor()
+        escapeMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { event in
+            if KeystrokeService.isStopKey(event.keyCode) { handle.cancel() }
+        }
+    }
+
+    private func stopEscapeMonitor() {
+        if let escapeMonitor { NSEvent.removeMonitor(escapeMonitor) }
+        escapeMonitor = nil
+    }
+
+    /// A run ended (finished or cancelled): drop its Escape listener unless a newer run replaced it.
+    private func runEnded(_ handle: TypingHandle) {
+        guard currentHandle === handle else { return }
+        currentHandle = nil
+        stopEscapeMonitor()
+    }
+
     /// Types `text` into the frontmost app one character at a time. A new run
     /// cancels one still in progress so the two never interleave. Returns a
     /// handle to cancel this run; the handle is already finished when
@@ -48,13 +112,14 @@ final class KeystrokeService {
     @discardableResult
     func type(_ text: String) -> TypingHandle {
         let handle = TypingHandle()
-        guard AXIsProcessTrusted() else { handle.finish(); return handle }
+        guard isTrusted() else { handle.finish(); return handle }
         let previous = currentHandle
         currentHandle = handle
         previous?.cancel()
+        startEscapeMonitor(for: handle)
         let delay = AppSettings.shared.keystrokeSpeed.perCharDelayMicros
 
-        DispatchQueue.global(qos: .userInitiated).async {
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             // Created on the worker: CGEventSource is not Sendable.
             let source = CGEventSource(stateID: .combinedSessionState)
             // Iterate by Character (extended grapheme cluster), NOT unicodeScalars.
@@ -62,7 +127,10 @@ final class KeystrokeService {
             // into separate events, so "cafe\u{0301}" or a skin-tone emoji types
             // mangled. Iterating Characters keeps each user-perceived glyph intact
             // and encodes the whole cluster's UTF-16 in a single key event.
-            defer { handle.finish() }
+            defer {
+                handle.finish()
+                DispatchQueue.main.async { MainActor.assumeIsolated { self?.runEnded(handle) } }
+            }
             for character in text {
                 if handle.isCancelled { break }
                 if character == "\n" {

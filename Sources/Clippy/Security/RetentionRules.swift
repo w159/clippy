@@ -40,16 +40,23 @@ enum RetentionReason: String, Codable {
 /// Persistence for the rules, plus the SEC-01 forced check.
 struct RetentionPreferences: Sendable {
     static let rulesKey = "security.retention.rules"
+    /// Every key this type persists.
+    static let allKeys = [rulesKey]
 
     private let defaults: UserDefaults
     private let managed: ManagedPreferences
+    /// Injectable so tests can force an encode failure.
+    private let encode: @Sendable (RetentionRules) throws -> Data
 
-    init(defaults: UserDefaults = .standard, managed: ManagedPreferences = .system()) {
+    init(defaults: UserDefaults = .standard, managed: ManagedPreferences = .system(),
+         encode: @escaping @Sendable (RetentionRules) throws -> Data = { try JSONEncoder().encode($0) }) {
         self.defaults = defaults
         self.managed = managed
+        self.encode = encode
     }
 
     /// Current rules. A missing or undecodable value is "disabled, no rules".
+    /// Assigning logs an encode failure and leaves the stored rules untouched; use `save` to surface it.
     var rules: RetentionRules {
         get {
             guard let data = defaults.data(forKey: Self.rulesKey),
@@ -59,8 +66,17 @@ struct RetentionPreferences: Sendable {
             return decoded
         }
         nonmutating set {
-            guard !managed.isForced(Self.rulesKey) else { return }
-            defaults.set(try? JSONEncoder().encode(newValue), forKey: Self.rulesKey)
+            do { try save(newValue) } catch {
+                ClippyLog.error("Retention rules were not saved: \(error)", category: ClippyLog.storage)
+            }
         }
+    }
+
+    /// Persists `rules`. Throws when they cannot be encoded, and then writes nothing: the old
+    /// optional-encode write stored nil on failure, which silently cleared every rule.
+    func save(_ rules: RetentionRules) throws {
+        guard !managed.isForced(Self.rulesKey) else { return }
+        let data = try encode(rules)
+        defaults.set(data, forKey: Self.rulesKey)
     }
 }

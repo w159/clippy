@@ -77,8 +77,9 @@ final class SettingsStructureTests: XCTestCase {
 
     // MARK: Keys
 
-    /// The exportable key set before the redesign, listed key by key. Moving a control between panes must not
-    /// add or drop a persisted key.
+    /// The exportable key set, listed key by key. Moving a control between panes must not
+    /// add or drop a persisted key. The last group lists keys that Settings controls write
+    /// and that earlier panes did not list (so Reset and Export skipped them and Import rejected them).
     func testExportableKeysAreTheSameSetAsBeforeTheRedesign() {
         let before: [String] = [
             // General
@@ -118,6 +119,17 @@ final class SettingsStructureTests: XCTestCase {
             "clippy.semantic.enabled", "clippy.semantic.autoFile.enabled", "clippy.semantic.autoFile.foundationRefinement",
             // Automation
             AutomationSettings.urlSchemeWritesKey, AutomationSettings.spotlightIndexingKey,
+            // Editor (zoom, line numbers, preview, and wrap/spell/smart per code and prose)
+            "clippy.editor.fontSize", "clippy.editor.showLineNumbers", "clippy.editor.previewVisible",
+            "clippy.editor.wrap.code", "clippy.editor.wrap.prose", "clippy.editor.spellCheck.code",
+            "clippy.editor.spellCheck.prose", "clippy.editor.smartSubstitutions.code", "clippy.editor.smartSubstitutions.prose",
+            // App lock and retention rules
+            "security.appLock.enabled", "security.appLock.idleMinutes", "security.retention.rules",
+            // Paste stack and copy-twice-to-append
+            "paste.append.enabled", "paste.append.window", "paste.append.separator", "paste.stack.order",
+            "paste.merge.separator",
+            // Refine with Apple Intelligence, and the history storage ceiling
+            "clippy.suggestions.useFoundationModels", "storage.clipCeiling",
         ] + HotKeyAction.allCases.flatMap { [$0.defaultsKey, $0.disabledKey] }
             + SettingsPaneID.colorOverrideKeys
         XCTAssertEqual(SettingsPaneID.allExportableKeys, Set(before))

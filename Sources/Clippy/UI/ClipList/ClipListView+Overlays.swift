@@ -7,15 +7,24 @@ import AppKit
 extension ClipListView {
     /// Single entry point for every single-clip delete path. A clip that can be
     /// snapshotted for Cmd+Z is deleted at once with an Undo toast (asking first
-    /// and then offering Undo is two gates for one action); a clip too large to
-    /// snapshot cannot come back, so it still goes through the confirmation alert.
+    /// and then offering Undo is two gates for one action); a clip that cannot be
+    /// snapshotted cannot come back, so it still goes through the confirmation alert,
+    /// which says whether it is too large or could not be read.
+    /// The snapshot (up to 32 MB of media) is read off the main actor.
     func requestDelete(_ clip: Clip) {
-        if let snapshot = ClipUndoBuffer.snapshot(of: clip, categoryIDs: store.categoryIDs(for: clip),
-                                                  media: store.database.media,
-                                                  database: store.database) {
-            deleteWithUndo([clip], snapshots: [snapshot])
-        } else {
-            clipPendingDeletion = clip
+        let request = SnapshotRequest(clip: clip, categoryIDs: store.categoryIDs(for: clip))
+        let database = store.database
+        Task { @MainActor in
+            let results = await ClipUndoBuffer.snapshotsOffMain([request], media: database.media, database: database)
+            switch results.first {
+            case .success(let snapshot)?:
+                deleteWithUndo([clip], snapshots: [snapshot])
+            case .failure(let reason)?:
+                deletionGateReason = reason
+                clipPendingDeletion = clip
+            case nil:
+                break
+            }
         }
     }
 

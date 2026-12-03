@@ -7,6 +7,13 @@ struct LockView: View {
     var onClose: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    /// The line shown after a failed attempt: the known cause (no passcode, lockout, cancel),
+    /// or the generic wording when none was kept.
+    static func failureText(reason: String?) -> String {
+        if let reason, !reason.isEmpty { return reason }
+        return "Authentication failed or was cancelled."
+    }
+
     var body: some View {
         VStack(spacing: 12) {
             Image(systemName: "lock.fill")
@@ -20,7 +27,7 @@ struct LockView: View {
                 Text("Clippy is locked")
                     .font(.title3.weight(.semibold))
                 if lock.lastAttemptFailed {
-                    Label("Authentication failed or was cancelled.", systemImage: "exclamationmark.triangle.fill")
+                    Label(Self.failureText(reason: lock.lastFailureMessage), systemImage: "exclamationmark.triangle.fill")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 } else {

@@ -43,20 +43,34 @@ extension ClipListView {
         }
     }
 
-    /// Reports a finished paste when it needs attention (clean pastes are silent).
+    /// Reports a finished paste, merge, append or keystroke send when it needs
+    /// attention (clean pastes are silent). `object` is a `PasteResult` or a `PanelStatusNote`.
     func handlePasteResult(_ object: Any?) {
-        guard let result = object as? PasteResult,
-              let status = PanelStatusMessages.status(for: result) else { return }
-        let severity: StatusSeverity = status.severity == .danger ? .failure : .warning
-        if case .copiedOnly(.accessibilityNotGranted) = result {
+        let note: PanelStatusNote?
+        if let direct = object as? PanelStatusNote {
+            note = direct
+        } else if let result = object as? PasteResult {
+            note = PanelStatusMessages.note(for: result)
+        } else {
+            note = nil
+        }
+        guard let note else { return }
+        let severity: StatusSeverity
+        switch note.severity {
+        case .danger: severity = .failure
+        case .warning: severity = .warning
+        case .success: severity = .success
+        case .neutral: severity = .info
+        }
+        if note.needsAccessibility {
             // The warning names a fix; give it a button that goes straight there.
-            showStatusBanner(status.message, severity: severity, actionTitle: "Open Privacy Settings") {
+            showStatusBanner(note.message, severity: severity, actionTitle: "Open Privacy Settings") {
                 if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
                     NSWorkspace.shared.open(url)
                 }
             }
         } else {
-            showStatusBanner(status.message, severity: severity)
+            showStatusBanner(note.message, severity: severity)
         }
     }
 

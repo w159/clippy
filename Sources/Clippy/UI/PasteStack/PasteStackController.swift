@@ -16,14 +16,21 @@ final class PasteStackController {
     static let shared = PasteStackController()
 
     let stack: PasteStack
-    private let hud = PasteStackHUD()
+    private let toast: (String, BannerSeverity) -> Void
     private var observers: [NSObjectProtocol] = []
     private var isPasting = false
     private var paste: ((Clip, @escaping (PasteResult) -> Void) -> Void)?
     private var newestClip: (() -> Clip?)?
 
-    init(stack: PasteStack = .shared) {
+    /// `toast` is injectable for tests; the default is the floating `PasteStackHUD`.
+    init(stack: PasteStack = .shared, toast: ((String, BannerSeverity) -> Void)? = nil) {
         self.stack = stack
+        if let toast {
+            self.toast = toast
+        } else {
+            let hud = PasteStackHUD()
+            self.toast = { message, severity in hud.show(message, severity: severity) }
+        }
     }
 
     /// Launch hook: call once after the database and paste service exist, e.g.
@@ -72,7 +79,7 @@ final class PasteStackController {
     /// Toggles collect mode and shows the "Stack: N" toast.
     func toggleCollecting() {
         stack.isCollecting.toggle()
-        hud.show(stack.isCollecting ? "Stack: \(stack.count) (collecting)" : "Stack paused: \(stack.count)")
+        toast(stack.isCollecting ? "Stack: \(stack.count) (collecting)" : "Stack paused: \(stack.count)", .neutral)
     }
 
     /// Adds `clip` to the stack; toast shows the new count or the refusal reason.
@@ -80,10 +87,10 @@ final class PasteStackController {
     func add(_ clip: Clip) -> Bool {
         switch stack.add(clip) {
         case .success(let count):
-            hud.show("Stack: \(count)")
+            toast("Stack: \(count)", .neutral)
             return true
         case .failure(let refusal):
-            hud.show(refusal.message, severity: .warning)
+            toast(refusal.message, .warning)
             return false
         }
     }
@@ -94,11 +101,12 @@ final class PasteStackController {
         add(clip)
     }
 
-    /// Pastes the next item into the frontmost app; the item is consumed unless
-    /// the write failed. Ignored while a previous paste is still delivering.
+    /// Pastes the next item into the frontmost app; the item is consumed only
+    /// once a paste was delivered (copy-only and failed pastes keep it, and the
+    /// paste service already told the user why). Ignored while a previous paste is still delivering.
     func pasteNext() {
         guard !isPasting, let item = stack.upcoming, let paste else {
-            if stack.upcoming == nil { hud.show("Stack is empty", severity: .warning) }
+            if stack.upcoming == nil { toast("Stack is empty", .warning) }
             return
         }
         isPasting = true
@@ -106,9 +114,10 @@ final class PasteStackController {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.isPasting = false
-                if case .failed = result { return }
+                // Copy-only means nothing reached the target app: keep the item for the retry.
+                guard case .pasted = result else { return }
                 self.stack.remove(id: item.id)
-                self.hud.show("Stack: \(self.stack.count)")
+                self.toast("Stack: \(self.stack.count)", .neutral)
             }
         }
     }

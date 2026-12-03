@@ -63,6 +63,7 @@ enum SettingsPaneID: String, CaseIterable, Identifiable {
 
     /// UserDefaults keys this pane owns. Drives "Reset this pane" and export/import.
     /// Panes owned by other areas list only keys registered in AppSettings/CapturePreferences.
+    /// Every key a control in the pane writes must be listed here, or reset and export skip it and import rejects it.
     var keys: [String] {
         typealias Keys = AppSettings.Keys
         typealias Capture = CapturePreferences.Key
@@ -81,14 +82,17 @@ enum SettingsPaneID: String, CaseIterable, Identifiable {
                     LinkPreviewPreferences.allowKey, LinkPreviewPreferences.denyKey]
                 + Self.colorOverrideKeys
         case .paste:
+            // The paste-stack and copy-twice-to-append controls live in this pane.
             return [Keys.pastePlainTextByDefault, Keys.movePastedItemToTop, Keys.clickCopyOnly, Keys.keystrokeSpeed,
-                    Keys.keystrokeWarnThreshold, Capture.pasteProfiles]
+                    Keys.keystrokeWarnThreshold, Capture.pasteProfiles] + AppendPreferences.Key.all
         case .capture:
             return [Keys.pollingIntervalMs, Keys.captureImages, Keys.maxImageSizeMB, Keys.captureFiles, Keys.maxFileSizeMB,
                     Keys.captureSoundEnabled, Keys.captureSoundName, Keys.captureSoundID, Keys.captureSoundVolume,
                     Keys.ignoredBundleIDs, Capture.captureOnLaunch, Capture.typeBlocklist, Capture.ocrLanguages]
         case .history:
-            return [Keys.maxHistoryItems, Keys.allowMultipleCategories]
+            // The storage ceiling stepper and the retention rules editor are shown in the History pane.
+            return [Keys.maxHistoryItems, Keys.allowMultipleCategories, StorageCeiling.defaultsKey,
+                    RetentionPreferences.rulesKey]
         case .data:
             return [Keys.iCloudSyncEnabled]
         case .ai:
@@ -97,9 +101,11 @@ enum SettingsPaneID: String, CaseIterable, Identifiable {
                     Keys.aiAutoSuggestTitles, Keys.aiAgentAllowScripts, Keys.aiAgentAllowCodeExecution, Keys.aiAgentAllowWebSearch]
         case .intelligence:
             return [Keys.suggestionsEnabled, Keys.suggestionsLimit, Keys.suggestionsUseWindowText, Keys.suggestionsAutoOpen,
+                    SuggestionTuning.useFoundationModelsKey,
                     "clippy.semantic.enabled", "clippy.semantic.autoFile.enabled", "clippy.semantic.autoFile.foundationRefinement"]
         case .security:
-            return [Capture.sensitiveAutoClearSeconds, Capture.autoClearDeletesHistory]
+            return [Capture.sensitiveAutoClearSeconds, Capture.autoClearDeletesHistory,
+                    AppLockPreferences.enabledKey, AppLockPreferences.idleMinutesKey]
         case .integrations:
             return [Keys.onePasswordEnabled, Keys.onePasswordVault, Keys.onePasswordAutoClearClipboard,
                     Keys.onePasswordAutoClearDelaySecs, Keys.mcpEnabled, Keys.mcpPort,
@@ -108,7 +114,7 @@ enum SettingsPaneID: String, CaseIterable, Identifiable {
             return ["clippy.snippets.expansionEnabled", "clippy.snippets.triggerMode", "clippy.snippets.caseSensitive",
                     "clippy.snippets.excludedBundleIDs", "clippy.snippets.allowEnvPlaceholder"]
         case .editor:
-            return [ExternalEditorPreference.defaultsKey]
+            return [ExternalEditorPreference.defaultsKey] + EditorPreferences.Key.all
         case .about:
             return [Keys.logLevel]
         case .scripts: return []

@@ -155,6 +155,8 @@ final class PanelController: NSObject, NSWindowDelegate {
         panel.orderOut(nil)
         // Privacy: drop screen-derived context when the panel closes.
         store.clearSuggestions()
+        // Release paged-in history and drop any page still loading, so a hidden panel holds only the resident window.
+        store.resetOlder()
     }
 
     /// Kicks off an off-main Accessibility read of the frontmost app and feeds

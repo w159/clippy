@@ -9,6 +9,8 @@ import Foundation
 enum StorageCeiling {
     /// UserDefaults key. Prefixed with the storage area.
     static let defaultsKey = "storage.clipCeiling"
+    /// Every key this type persists.
+    static let allKeys = [defaultsKey]
     static let defaultValue = 10_000
     /// Floor so a mistyped value cannot make every insert evict the history.
     static let minimum = 100
