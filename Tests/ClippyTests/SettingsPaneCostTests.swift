@@ -46,53 +46,10 @@ final class SettingsPaneCostTests: XCTestCase {
         XCTAssertEqual(first.map(\.code), first.map(\.code).sorted(), "still sorted and deduplicated")
     }
 
-    // MARK: - Visited-pane bookkeeping
-
-    func testVisitedPanesMountLazilyAndKeepEveryVisitedPane() {
-        var visited = SettingsVisitedPanes()
-        XCTAssertEqual(visited.mounted(selected: .general), [.general], "only the selected pane before any visit")
-        XCTAssertTrue(visited.visit(.general))
-        XCTAssertTrue(visited.visit(.history))
-        XCTAssertFalse(visited.visit(.history), "a revisit is not a new mount")
-        // Switching away keeps the pane mounted; the selected pane is always included.
-        XCTAssertEqual(visited.mounted(selected: .capture), [.general, .capture, .history])
-        XCTAssertEqual(visited.mounted(selected: .general), [.general, .history])
-    }
-
-    func testMountedOrderIsStableRegardlessOfVisitOrder() {
-        var forward = SettingsVisitedPanes()
-        var backward = SettingsVisitedPanes()
-        let panes: [SettingsPaneID] = [.appearance, .capture, .integrations]
-        for pane in panes { forward.visit(pane) }
-        for pane in panes.reversed() { backward.visit(pane) }
-        XCTAssertEqual(forward.mounted(selected: .about), backward.mounted(selected: .about))
-        XCTAssertEqual(forward.mounted(selected: .about), [.appearance, .capture, .integrations, .about])
-    }
-
-    func testScriptsIsNotRetainedAfterItIsLeft() {
-        var visited = SettingsVisitedPanes()
-        XCTAssertFalse(SettingsPaneID.scripts.retainsView)
-        XCTAssertFalse(visited.visit(.scripts))
-        XCTAssertEqual(visited.mounted(selected: .scripts), [.scripts], "mounted while selected")
-        XCTAssertEqual(visited.mounted(selected: .general), [.general], "dropped once another pane is selected")
-        XCTAssertTrue(SettingsPaneID.allCases.filter { $0 != .scripts }.allSatisfy(\.retainsView))
-    }
-
-    func testDeckHoldsOnlyRetainedPanesInStableOrder() {
-        var visited = SettingsVisitedPanes()
-        visited.visit(.about)
-        visited.visit(.appearance)
-        visited.visit(.scripts)
-        XCTAssertEqual(visited.deck(selected: .scripts), [.appearance, .about], "Scripts renders in its own layer, not the deck")
-        XCTAssertEqual(visited.deck(selected: .capture), [.appearance, .capture, .about], "a retained selected pane is in the deck")
-        XCTAssertEqual(visited.deck(selected: .about), [.appearance, .about])
-        XCTAssertEqual(SettingsVisitedPanes().deck(selected: .scripts), [], "nothing in the deck before any retained visit")
-    }
-
     // MARK: - Activation hook
 
-    /// A kept-alive pane runs `onSettingsPaneActivated` on its first appearance while active and again on every
-    /// later activation, never while hidden. Needs a window server, so it runs only with `CLIPPY_UI_HARNESS=1`.
+    /// `onSettingsPaneActivated` runs on first appearance while active and again on every later activation,
+    /// never while the environment reads inactive. Needs a window server, so it runs only with `CLIPPY_UI_HARNESS=1`.
     @MainActor
     func testActivationHookRunsOnEveryActivation() throws {
         guard ProcessInfo.processInfo.environment["CLIPPY_UI_HARNESS"] == "1" else {

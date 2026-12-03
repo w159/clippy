@@ -148,34 +148,6 @@ enum SettingsPaneID: String, CaseIterable, Identifiable {
 
     /// True when the pane offers "Reset this pane".
     var isResettable: Bool { !keys.isEmpty }
-
-    /// True when the window keeps the pane's view alive after the first visit, so revisits do not rebuild it.
-    /// Scripts is a full editor whose state (open script, dialogs) must reset when it is left.
-    var retainsView: Bool { self != .scripts }
-}
-
-/// Which panes have been visited, so the window mounts each one lazily on first visit and then keeps it.
-struct SettingsVisitedPanes: Equatable {
-    private(set) var visited: Set<SettingsPaneID> = []
-
-    init() {}
-
-    /// Records a visit. Returns true when the pane was newly retained (false for repeats and unretained panes).
-    @discardableResult
-    mutating func visit(_ pane: SettingsPaneID) -> Bool {
-        guard pane.retainsView else { return false }
-        return visited.insert(pane).inserted
-    }
-
-    /// Panes to keep mounted, in a stable sidebar-independent order: every visited pane plus the selected one.
-    func mounted(selected: SettingsPaneID) -> [SettingsPaneID] {
-        SettingsPaneID.allCases.filter { $0 == selected || visited.contains($0) }
-    }
-
-    /// The kept-alive deck: `mounted(selected:)` minus panes that are not retained (those render in their own layer).
-    func deck(selected: SettingsPaneID) -> [SettingsPaneID] {
-        mounted(selected: selected).filter(\.retainsView)
-    }
 }
 
 /// A labeled group of panes in the sidebar.
@@ -217,13 +189,13 @@ enum SettingsPaneRegistry {
     }
 }
 
-/// True for the pane that is currently shown. Kept-alive panes that are not shown read false.
+/// True for the pane that is currently shown. Only the selected pane is mounted, so it defaults to true.
 private struct SettingsPaneActiveKey: EnvironmentKey {
     static let defaultValue = true
 }
 
 extension EnvironmentValues {
-    /// Whether the pane containing this view is the visible one. Hidden, kept-alive panes read false.
+    /// Whether the pane containing this view is the visible one.
     var settingsPaneActive: Bool {
         get { self[SettingsPaneActiveKey.self] }
         set { self[SettingsPaneActiveKey.self] = newValue }
@@ -251,40 +223,24 @@ private struct SettingsPaneActivationTask: ViewModifier {
 }
 
 extension View {
-    /// Runs `action` when the view appears in the visible pane, and again each time its kept-alive pane is shown.
+    /// Runs `action` when the view appears in the visible pane.
     /// Replaces `.onAppear` for loads that must refresh on every visit.
     func onSettingsPaneActivated(_ action: @escaping () -> Void) -> some View {
         modifier(SettingsPaneActivation(action: action))
     }
 
-    /// Async variant of `onSettingsPaneActivated`, cancelled when the pane is hidden.
+    /// Async variant of `onSettingsPaneActivated`, cancelled when the pane goes away.
     func settingsPaneTask(_ action: @escaping @MainActor () async -> Void) -> some View {
         modifier(SettingsPaneActivationTask(action: action))
     }
 }
 
-/// Stacks every subview at the container's origin at the container's full size. Unlike ZStack it never measures
-/// its subviews, so adding or removing a kept-alive pane does not re-measure the others.
-private struct SettingsPaneDeck: Layout {
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        proposal.replacingUnspecifiedDimensions()
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        for subview in subviews {
-            subview.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(bounds.size))
-        }
-    }
-}
-
-/// The detail area: every visited pane stays mounted, only the selected one is visible and interactive.
-/// Panes mount lazily on first visit, so opening the window does not pay for panes never opened.
+/// The detail area: only the selected pane is mounted, so a switch builds one pane and tears the old one down.
 struct SettingsPaneStack: View {
     let model: SettingsShellModel
     let reduceMotion: Bool
     /// Runs after a pane switch lays out (returns focus to the search field).
     let settle: @MainActor () async -> Void
-    @State private var visited = SettingsVisitedPanes()
 
     init(model: SettingsShellModel, reduceMotion: Bool, settle: @escaping @MainActor () async -> Void) {
         self.model = model
@@ -294,61 +250,41 @@ struct SettingsPaneStack: View {
 
     var body: some View {
         let selected = model.selection
-        // The panes sit in an overlay of a flexible clear base, so no pane's intrinsic size (hidden ones included)
+        // The pane sits in an overlay of a flexible clear base, so no pane's intrinsic size
         // can change the detail area or the window: it is always exactly what the window gives it.
         Color.clear
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay {
-                SettingsPaneDeck {
-                    ForEach(visited.deck(selected: selected)) { pane in
-                        SettingsPaneSlot(pane: pane, model: model, isActive: pane == selected, reduceMotion: reduceMotion)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .zIndex(pane == selected ? 1 : 0)
-                    }
-                }
-            }
-            // A pane that is not retained (Scripts) lives only while selected, above the deck, so entering or
-            // leaving it never changes the deck's child set.
-            .overlay {
-                if !selected.retainsView {
-                    SettingsPaneSlot(pane: selected, model: model, isActive: true, reduceMotion: reduceMotion)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
+                SettingsPaneSlot(pane: selected, model: model, reduceMotion: reduceMotion)
+                    .id(selected)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .clipped()
-        .onChange(of: selected, initial: true) { _, pane in _ = visited.visit(pane) }
         .task(id: selected) { await settle() }
         // The pane title lives in the window toolbar, the same for every pane.
         .navigationTitle(selected.title)
     }
 }
 
-/// One mounted pane. Hidden panes are invisible, ignore hits, are skipped by VoiceOver and are disabled,
-/// so they never take keyboard focus or fire shortcuts.
+/// The mounted pane, with the shell model and the search-jump flash row in its environment.
 private struct SettingsPaneSlot: View {
     let pane: SettingsPaneID
     let model: SettingsShellModel
-    let isActive: Bool
     let reduceMotion: Bool
 
     var body: some View {
         ScrollViewReader { proxy in
             SettingsPaneRegistry.view(for: pane)
                 .onChange(of: model.jumpToken) { _, _ in scrollToPendingJump(proxy) }
-                // A kept-alive pane that becomes active while a jump is pending (token already changed) still scrolls.
-                .onChange(of: isActive) { _, now in if now { scrollToPendingJump(proxy) } }
+                // A search jump into another pane mounts it fresh with the jump pending; scroll once it has laid out.
+                .onAppear { DispatchQueue.main.async { scrollToPendingJump(proxy) } }
         }
         .environment(\.settingsShell, model)
-        .environment(\.settingsFlashRow, isActive ? model.flashRow : nil)
-        .environment(\.settingsPaneActive, isActive)
-        .disabled(!isActive)
-        .opacity(isActive ? 1 : 0)
-        .allowsHitTesting(isActive)
-        .accessibilityHidden(!isActive)
+        .environment(\.settingsFlashRow, model.flashRow)
     }
 
     private func scrollToPendingJump(_ proxy: ScrollViewProxy) {
-        guard isActive, let target = model.flashRow else { return }
+        guard let target = model.flashRow else { return }
         withAnimation(ClippyMotion.animation(.standard, reduce: reduceMotion)) { proxy.scrollTo(target, anchor: .center) }
     }
 }
