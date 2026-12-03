@@ -156,6 +156,9 @@ final class ClipListCursorRenderTests: XCTestCase {
             ("categoryFilter", probe.categoryFilterRunCount),
             ("visibleClipsCalls", probe.visibleClipsCallCount),
             ("visibleClipsRecompute", probe.visibleClipsRecomputeCount),
+            ("gateEqualsCalls", probe.gateEqualsCalls),
+            ("gateEqualsFalse", probe.gateEqualsFalse),
+            ("gateInits", probe.gateInits),
         ]
         for (name, value) in counts {
             print("PERFMEASURE render.\(phase).\(name) \(value) runs [\(variant)]")

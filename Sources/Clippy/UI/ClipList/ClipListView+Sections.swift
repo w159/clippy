@@ -343,6 +343,11 @@ struct ListBuildKey: Equatable {
     let stamp: Int
     let columns: Int
     let density: ClipDensity
+
+    #if DEBUG
+    /// `<stamp>/<columns>/<density>` for the gate diagnostics.
+    var debugLabel: String { "\(stamp)/\(columns)/\(density)" }
+    #endif
 }
 
 /// Runs `content` in its own body, and skips it when only a parent re-evaluation (a `GeometryReader` size change)
@@ -354,13 +359,29 @@ struct ListBuildGate<Content: View>: View, @MainActor Equatable {
     init(key: ListBuildKey, @ViewBuilder content: @escaping () -> Content) {
         self.key = key
         self.content = content
+        #if DEBUG
+        ClipListRenderProbe.gateInits += 1
+        #endif
     }
 
-    static func == (lhs: Self, rhs: Self) -> Bool { lhs.key == rhs.key }
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        let equal = lhs.key == rhs.key
+        #if DEBUG
+        ClipListRenderProbe.gateEqualsCalls += 1
+        if !equal { ClipListRenderProbe.gateEqualsFalse += 1 }
+        if ClipListRenderProbe.printChanges {
+            print("GATEEQ lhs=\(lhs.key.debugLabel) rhs=\(rhs.key.debugLabel) -> \(equal)")
+        }
+        #endif
+        return equal
+    }
 
     var body: some View {
         #if DEBUG
         let _ = ClipListRenderProbe.logChanges(Self.self)
+        let _ = {
+            if ClipListRenderProbe.printChanges { print("GATEBODY key=\(key.debugLabel)") }
+        }()
         #endif
         content()
     }

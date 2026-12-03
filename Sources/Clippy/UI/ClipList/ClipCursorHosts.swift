@@ -39,6 +39,11 @@ enum ClipListRenderProbe {
     /// `ClipListView.clips(for:)` calls, hit or miss.
     static var visibleClipsCallCount = 0
 
+    /// `ListBuildGate.==` calls, how many found differing keys, and `ListBuildGate.init` calls.
+    static var gateEqualsCalls = 0
+    static var gateEqualsFalse = 0
+    static var gateInits = 0
+
     /// When true, the probed bodies call `View._printChanges()` and print which dependency invalidated them.
     /// Set by `ClipListCursorRenderTests` around the keystroke and publish phases only.
     static var printChanges = false
@@ -64,6 +69,9 @@ enum ClipListRenderProbe {
         categoryFilterRunCount = 0
         visibleClipsRecomputeCount = 0
         visibleClipsCallCount = 0
+        gateEqualsCalls = 0
+        gateEqualsFalse = 0
+        gateInits = 0
         ClipQueryParseCounter.reset()
     }
 
