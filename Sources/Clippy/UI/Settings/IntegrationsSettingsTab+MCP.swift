@@ -204,7 +204,9 @@ struct McpPreviewSheet: View {
         .frame(width: 460)
         .task {
             let target = client
-            let value = await Task.detached { Result { try McpInstallService.preview(target, port: port) } }.value
+            // Resolve the environment off the cooperative pool first: its binary probes can block.
+            let env = await McpInstallEnvironment.liveAsync()
+            let value = await Task.detached { Result { try McpInstallService.preview(target, port: port, env: env) } }.value
             preview = value
         }
     }

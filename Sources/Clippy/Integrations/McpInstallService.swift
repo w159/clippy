@@ -86,6 +86,16 @@ struct McpInstallEnvironment {
         liveCache.withLock { $0 = (env, Date()) }
         return env
     }
+
+    /// `live()` for async callers: the binary probes block (login shell, up to 5 s each), so
+    /// they run on a utility queue instead of the cooperative pool or the main thread.
+    static func liveAsync() async -> McpInstallEnvironment {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .utility).async {
+                continuation.resume(returning: live())
+            }
+        }
+    }
 }
 
 /// Dry-run result: exactly what installing would write, with the token masked so it
@@ -249,8 +259,9 @@ enum McpInstallService {
     /// Write (or merge) the Clippy MCP entry for the given client. Idempotent. Other
     /// servers are preserved; a config that fails to parse is backed up and left
     /// untouched (never overwritten).
-    static func install(_ client: McpClient, port: Int, env: McpInstallEnvironment = .live(),
+    static func install(_ client: McpClient, port: Int, env: McpInstallEnvironment? = nil,
                         tokenProvider: McpTokenProvider = .shared) async -> Result<String, Error> {
+        let env = await resolved(env)
         if client == .claudeCode, let claude = env.claudePath,
            let node = env.nodePath, let script = env.scriptPath {
             // The CLI takes no secrets here: stdio needs none. An HTTP install would put the
@@ -320,9 +331,10 @@ enum McpInstallService {
     /// Re-write the entry for every client that already has one, so a port change or
     /// token rotation does not leave stale configs behind. Returns per-client results.
     @discardableResult
-    static func resyncInstalledClients(port: Int, env: McpInstallEnvironment = .live(),
+    static func resyncInstalledClients(port: Int, env: McpInstallEnvironment? = nil,
                                        tokenProvider: McpTokenProvider = .shared)
         async -> [McpClient: Result<String, Error>] {
+        let env = await resolved(env)
         var results: [McpClient: Result<String, Error>] = [:]
         for client in McpClient.allCases where await isInstalled(client, env: env) {
             results[client] = await install(client, port: port, env: env, tokenProvider: tokenProvider)
@@ -333,7 +345,8 @@ enum McpInstallService {
     // MARK: Uninstall
 
     /// Remove the Clippy entry. Idempotent. A config that fails to parse is left alone.
-    static func remove(_ client: McpClient, env: McpInstallEnvironment = .live()) async -> Result<String, Error> {
+    static func remove(_ client: McpClient, env: McpInstallEnvironment? = nil) async -> Result<String, Error> {
+        let env = await resolved(env)
         if client == .claudeCode, let claude = env.claudePath,
            case .success(let output) = await runCLI(claude, args: ["mcp", "remove", serverName, "-s", "user"]) {
             let msg = output.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -347,13 +360,20 @@ enum McpInstallService {
     // MARK: Is installed
 
     /// Best-effort check that a "clippy" entry exists. CLI probes are bounded by `cliTimeout`.
-    static func isInstalled(_ client: McpClient, env: McpInstallEnvironment = .live()) async -> Bool {
+    static func isInstalled(_ client: McpClient, env: McpInstallEnvironment? = nil) async -> Bool {
+        let env = await resolved(env)
         if client == .claudeCode, let claude = env.claudePath,
            case .success(let output) = await runCLI(claude, args: ["mcp", "list"]),
            output.contains(serverName) {
             return true
         }
         return hasMcpEntry(topKey: client.serversKey, fileURL: configURL(for: client, env: env))
+    }
+
+    /// The injected environment, or the real machine's resolved off the cooperative pool.
+    private static func resolved(_ env: McpInstallEnvironment?) async -> McpInstallEnvironment {
+        if let env { return env }
+        return await McpInstallEnvironment.liveAsync()
     }
 
     // MARK: - CLI runner

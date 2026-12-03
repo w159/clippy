@@ -93,14 +93,18 @@ func perfStartSampler(outputPath: String, seconds: Int = 6) -> PerfSampler? {
 func perfFinishSampler(_ sampler: PerfSampler?, outputPath: String, phase: String, stopEarly: Bool = false) {
     guard let sampler else { return }
     let process = sampler.process
-    if stopEarly && process.isRunning { process.interrupt() }
-    let deadline = sampler.startedAt.addingTimeInterval(Double(sampler.seconds) + 30)
+    var deadline = sampler.startedAt.addingTimeInterval(Double(sampler.seconds) + 30)
+    if stopEarly && process.isRunning {
+        process.interrupt()
+        // A stuck sampler must not stall the test: after an interrupt it gets 10 s to write its report.
+        deadline = min(deadline, Date().addingTimeInterval(10))
+    }
     while process.isRunning && Date() < deadline {
         Thread.sleep(forTimeInterval: 0.1)
     }
     if process.isRunning {
-        process.terminate()
-        print("SAMPLE[\(phase)] unavailable: sample did not exit within \(sampler.seconds + 30) s of its start")
+        kill(process.processIdentifier, SIGKILL)
+        print("SAMPLE[\(phase)] unavailable: sample did not exit before its deadline")
         print("SAMPLE[\(phase)] stderr tail: \(perfTail(sampler.stderrPath))")
         return
     }
@@ -125,7 +129,7 @@ func perfFinishSampler(_ sampler: PerfSampler?, outputPath: String, phase: Strin
 
     guard let graph = lines.firstIndex(where: { $0.hasPrefix("Call graph:") }),
           let mainStart = lines[graph...].firstIndex(where: {
-              $0.contains("Thread_") && ($0.contains("com.apple.main-thread") || $0.contains("DispatchQueue_1"))
+              $0.contains("Thread_") && $0.contains("com.apple.main-thread")
           })
     else {
         print("SAMPLE[\(phase)] unavailable: main thread block not found")
@@ -222,8 +226,9 @@ extension PanelHarnessTests {
             press(.downArrow)
             RunLoop.main.run(until: Date().addingTimeInterval(0.001))
         }
-        if sampleEnabled { perfFinishSampler(sampler, outputPath: samplePath, phase: "scroll", stopEarly: true) }
+        // Measured before the sampler is finished: its report wait is not part of the scroll.
         let scrolled = perfMilliseconds(since: scrollStart)
+        if sampleEnabled { perfFinishSampler(sampler, outputPath: samplePath, phase: "scroll", stopEarly: true) }
         // `press` itself pumps the run loop for 10 ms (KeyboardHarness.swift:62) and the loop adds 1 ms, so
         // subtract that fixed 11 ms per press to leave the app's own cost.
         let presses = max(1, rows - 1)

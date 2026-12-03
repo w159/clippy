@@ -27,6 +27,13 @@ final class SubprocessTimeoutTests: XCTestCase {
                        "empty-stderr timeout should surface the 'Timed out' fallback")
     }
 
+    // MARK: - Subprocess.findBinaryAsync
+
+    func testFindBinaryAsyncReturnsAnExecutableCandidateWithoutProbing() async {
+        let found = await Subprocess.findBinaryAsync(named: "sh", candidates: ["/nonexistent/sh", "/bin/sh"])
+        XCTAssertEqual(found, "/bin/sh")
+    }
+
     // MARK: - ScriptRunner (via Subprocess.run)
 
     func testScriptRunnerTimedOutTrueForSlowScript() async {

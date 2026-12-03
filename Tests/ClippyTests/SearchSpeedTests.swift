@@ -23,30 +23,38 @@ final class SearchSpeedTests: XCTestCase {
 
     // MARK: - Migration
 
+    /// Names of the indexes on clips whose only column is createdAt.
+    private func createdAtIndexNames(_ queue: any DatabaseReader) throws -> [String] {
+        try queue.read { conn in
+            var names: [String] = []
+            for name in try String.fetchAll(conn, sql: "SELECT name FROM pragma_index_list('clips')") {
+                let columns = try String.fetchAll(
+                    conn, sql: "SELECT name FROM pragma_index_info(?)", arguments: [name])
+                if columns == ["createdAt"] { names.append(name) }
+            }
+            return names.sorted()
+        }
+    }
+
     func testMigrationCreatesTheCreatedAtIndex() throws {
         let db = try makeTestDatabase(self)
-        let names = try indexNames(db.dbQueue)
-        XCTAssertTrue(names.contains("clips_on_createdAt"), "\(names)")
+        XCTAssertEqual(try createdAtIndexNames(db.dbQueue), ["index_clips_on_createdAt"])
         let applied = try db.dbQueue.read { conn in
             try String.fetchAll(conn, sql: "SELECT identifier FROM grdb_migrations")
         }
         XCTAssertTrue(applied.contains(ClipDatabase.searchCreatedAtIndexMigration), "\(applied)")
     }
 
-    func testMigrationRestoresAMissingCreatedAtIndexWithoutDuplicating() throws {
+    func testMigrationDropsADuplicateCreatedAtIndexFromAnEarlierDevBuild() throws {
         let queue = try DatabaseQueue()
         let migrator = ClipDatabase.makeMigrator()
         try migrator.migrate(queue, upTo: "v14-blobs-last")
-        try queue.write { conn in try conn.execute(sql: "DROP INDEX IF EXISTS clips_on_createdAt") }
-        XCTAssertFalse(try indexNames(queue).contains("clips_on_createdAt"))
-        try migrator.migrate(queue)
-        let names = try indexNames(queue)
-        XCTAssertEqual(names.filter { $0 == "clips_on_createdAt" }.count, 1, "\(names)")
-        let onCreatedAt = try queue.read { conn in
-            try String.fetchAll(
-                conn, sql: "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'clips' AND sql LIKE '%(createdAt)%'")
+        try queue.write { conn in
+            try conn.execute(sql: "CREATE INDEX IF NOT EXISTS clips_on_createdAt ON clips (createdAt)")
         }
-        XCTAssertEqual(onCreatedAt, ["clips_on_createdAt"])
+        XCTAssertEqual(try createdAtIndexNames(queue).count, 2)
+        try migrator.migrate(queue)
+        XCTAssertEqual(try createdAtIndexNames(queue), ["index_clips_on_createdAt"])
     }
 
     func testMigrationLeavesAnExistingIndexAlone() throws {
@@ -126,7 +134,7 @@ final class SearchSpeedTests: XCTestCase {
 
     private func numbered(_ count: Int, title: String? = nil) -> [Clip] {
         (0..<count).map { index in
-            var clip = makeTextClip("clip \(index)")
+            var clip = makeTextClip("clip \(index)", createdAt: Date(timeIntervalSince1970: TimeInterval(index)))
             clip.id = Int64(index + 1)
             clip.userTitle = title
             return clip

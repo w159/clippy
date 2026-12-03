@@ -388,14 +388,11 @@ extension ClipDatabase {
         }
     }
 
-    /// v15: the newest-first order every search tier and list read walks.
+    /// v15: keeps the newest-first createdAt index to the one v1 made.
     private static func registerSearchIndexMigrations(_ migrator: inout DatabaseMigrator) {
         migrator.registerMigration(searchCreatedAtIndexMigration) { connection in
-            // v1 created this index and v14's table rebuild re-created it from sqlite_master,
-            // but a database that lost it would sort every matching row before LIMIT. Same name
-            // GRDB gives `create(indexOn:)`, so a database that has it is untouched and none ever
-            // holds two copies for the planner to pick from.
-            try connection.execute(sql: "CREATE INDEX IF NOT EXISTS clips_on_createdAt ON clips (createdAt)")
+            // v1 already indexes createdAt as index_clips_on_createdAt; this drops a duplicate an earlier dev build created.
+            try connection.execute(sql: "DROP INDEX IF EXISTS clips_on_createdAt")
         }
     }
 

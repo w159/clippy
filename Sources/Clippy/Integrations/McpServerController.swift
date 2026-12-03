@@ -133,12 +133,14 @@ final class McpServerController {
     /// so we check known Homebrew / system paths before falling back to a login shell
     /// (which picks up nvm, volta, asdf, etc.).
     nonisolated static func findNodeBinary() -> String? {
-        Subprocess.findBinary(named: "node", candidates: [
-            "/opt/homebrew/bin/node",
-            "/usr/local/bin/node",
-            "/usr/bin/node",
-        ])
+        Subprocess.findBinary(named: "node", candidates: nodeCandidates)
     }
+
+    private nonisolated static let nodeCandidates = [
+        "/opt/homebrew/bin/node",
+        "/usr/local/bin/node",
+        "/usr/bin/node",
+    ]
 
     // MARK: - Script path resolution
 
@@ -289,7 +291,9 @@ final class McpServerController {
         }
     }
 
-    private nonisolated static func locateNodeBinary() async -> String? { findNodeBinary() }
+    private nonisolated static func locateNodeBinary() async -> String? {
+        await Subprocess.findBinaryAsync(named: "node", candidates: nodeCandidates)
+    }
     private nonisolated static func locateServerScript() async -> String? { findServerScript() }
     private nonisolated static func readToken(_ provider: McpTokenProvider) async throws -> String {
         try provider.token()

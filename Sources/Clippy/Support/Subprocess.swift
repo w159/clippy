@@ -71,7 +71,8 @@ enum Subprocess {
     /// back to a login-shell `which` probe. GUI apps launched from Finder get a
     /// stripped PATH, so the candidate list covers common Homebrew / system
     /// prefixes; the shell fallback picks up nvm, volta, asdf, and similar
-    /// version managers.
+    /// version managers. Blocks for up to 5 s: call it only off the main thread and off
+    /// the cooperative pool (a plain thread or queue); async callers use `findBinaryAsync`.
     static func findBinary(named name: String, candidates: [String]) -> String? {
         for path in candidates {
             if FileManager.default.isExecutableFile(atPath: path) {
@@ -100,6 +101,16 @@ enum Subprocess {
             }
         } catch {}
         return nil
+    }
+
+    /// `findBinary` for async callers: the blocking login-shell probe runs on a dedicated
+    /// utility queue, never on the cooperative pool or the main thread.
+    static func findBinaryAsync(named name: String, candidates: [String]) async -> String? {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .utility).async {
+                continuation.resume(returning: findBinary(named: name, candidates: candidates))
+            }
+        }
     }
 
     /// Launch a long-lived process and return it immediately. stderr is drained
