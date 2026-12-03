@@ -157,6 +157,57 @@ extension SettingsLatencyHarnessTests {
         XCTAssertEqual(model.selection, panes.last)
     }
 
+    /// Integrations, Scripts, About and General switched eight times each on a warmed `SettingsView` (every pane
+    /// visited once beforehand), sampled across the loop, so the sample shows where the hot switches spend time.
+    func testSampledSettingsScriptsAboutSwitches() throws {
+        let model = SettingsShellModel(
+            requestedSection: "",
+            paneDefaults: UserDefaults(suiteName: "clippy.tests.\(UUID().uuidString)")!)
+        model.selection = .general
+        let window = NSWindow(contentRect: NSRect(x: 80, y: 80, width: 715, height: 540),
+                              styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.orderOut(nil) }
+        window.contentView = NSHostingView(rootView: SettingsView(model: model))
+        window.makeKeyAndOrderFront(nil)
+        window.contentView?.layoutSubtreeIfNeeded()
+        window.displayIfNeeded()
+        perfPump(0.8)
+
+        for pane in SettingsPaneSection.all.flatMap(\.panes) {
+            model.selection = pane
+            RunLoop.main.run(mode: .default, before: Date())
+            window.contentView?.layoutSubtreeIfNeeded()
+            window.displayIfNeeded()
+        }
+        perfPump(0.5)
+
+        let sequence: [SettingsPaneID] = [.integrations, .scripts, .about, .general]
+        let phase = "settings-hot"
+        let sampler = startPhaseSampler(phase)
+        let phaseStart = ContinuousClock.now
+        var samples: [SettingsPaneID: [Double]] = [:]
+        for _ in 0..<8 {
+            for pane in sequence {
+                let start = ContinuousClock.now
+                model.selection = pane
+                RunLoop.main.run(mode: .default, before: Date())
+                window.contentView?.layoutSubtreeIfNeeded()
+                window.displayIfNeeded()
+                samples[pane, default: []].append(perfMilliseconds(since: start))
+            }
+        }
+        finishPhaseSampler(sampler, phase: phase, since: phaseStart)
+
+        for pane in sequence {
+            let sorted = (samples[pane] ?? []).sorted()
+            guard !sorted.isEmpty else { continue }
+            perfReport("settings.hot.\(pane.rawValue).p50", sorted[sorted.count / 2], "ms")
+        }
+        XCTAssertEqual(model.selection, .general)
+    }
+
     private func latencyCycleReport(_ samples: [Double]) {
         guard !samples.isEmpty else { return }
         let sorted = samples.sorted()

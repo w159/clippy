@@ -15,6 +15,11 @@ on:
         tags-ignore: ["v*"] # the release workflow covers tags
     pull_request:
     workflow_dispatch:
+        inputs:
+            perf_sample:
+                description: "Attach /usr/bin/sample to the UI harness phases"
+                type: boolean
+                default: false
 
 concurrency:
     group: ci-${{ github.ref }}
@@ -79,6 +84,7 @@ jobs:
             - name: UI harness
               env:
                   CLIPPY_UI_HARNESS: "1"
+                  CLIPPY_PERF_SAMPLE: ${{ github.event_name == 'workflow_dispatch' && inputs.perf_sample && '1' || '0' }}
                   CLIPPY_SCREENSHOT_DIR: ${{ runner.temp }}/screenshots
               run: |
                   set -o pipefail
@@ -198,6 +204,7 @@ jobs:
             - name: UI harness
               env:
                   CLIPPY_UI_HARNESS: "1"
+                  CLIPPY_PERF_SAMPLE: ${{ github.event_name == 'workflow_dispatch' && inputs.perf_sample && '1' || '0' }}
                   CLIPPY_SCREENSHOT_DIR: ${{ runner.temp }}/screenshots
               run: |
                   set -o pipefail
