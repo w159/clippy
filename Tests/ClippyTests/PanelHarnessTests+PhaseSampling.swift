@@ -5,17 +5,16 @@ import XCTest
 
 /// Sampled phases: each test runs one user-visible phase under `/usr/bin/sample`, so the next CI run attributes
 /// the time. Lines are tagged by phase: `SAMPLE[panel-open]`, `SAMPLE[settings]`, `SAMPLE[typing]` (and
-/// `SAMPLETOP[...]`), next to the usual `PERFMEASURE` totals. Gated by `CLIPPY_PERF_SAMPLE=1` on top of the harness
-/// gate (`CLIPPY_UI_HARNESS=1`), so a normal run skips them.
+/// `SAMPLETOP[...]`), next to the usual `PERFMEASURE` totals. The phases run under the harness gate
+/// (`CLIPPY_UI_HARNESS=1`); the sampler attaches only with `CLIPPY_PERF_SAMPLE=1`.
 
 /// Upper bound for a phase sampler (seconds). The sampler is interrupted when the phase ends, so this only has to
 /// be longer than the slowest phase.
 private let phaseSampleCap = 100
 
-private func requirePerfSampling() throws {
-    guard ProcessInfo.processInfo.environment["CLIPPY_PERF_SAMPLE"] == "1" else {
-        throw XCTSkip("Set CLIPPY_PERF_SAMPLE=1 to sample this phase")
-    }
+/// The phases always run and report their `PERFMEASURE` timings; only the `/usr/bin/sample` attach is opt-in.
+private var perfSamplingEnabled: Bool {
+    ProcessInfo.processInfo.environment["CLIPPY_PERF_SAMPLE"] == "1"
 }
 
 private func phaseSamplePath(_ phase: String) -> String {
@@ -25,12 +24,14 @@ private func phaseSamplePath(_ phase: String) -> String {
 /// Starts the phase sampler; `perfStartSampler` returns only once `sample` has attached, so the phase that follows is
 /// what gets sampled.
 private func startPhaseSampler(_ phase: String) -> PerfSampler? {
-    perfStartSampler(outputPath: phaseSamplePath(phase), seconds: phaseSampleCap)
+    guard perfSamplingEnabled else { return nil }
+    return perfStartSampler(outputPath: phaseSamplePath(phase), seconds: phaseSampleCap)
 }
 
 /// Prints the phase wall time, then stops the sampler and prints its tagged call tree.
 private func finishPhaseSampler(_ sampler: PerfSampler?, phase: String, since start: ContinuousClock.Instant) {
     perfReport("\(phase).sampled.ms", perfMilliseconds(since: start), "ms")
+    guard perfSamplingEnabled else { return }
     perfFinishSampler(sampler, outputPath: phaseSamplePath(phase), phase: phase, stopEarly: true)
 }
 
@@ -38,7 +39,6 @@ extension PanelHarnessTests {
     /// The real `PanelController` shown and hidden ten times (what a user does with the hotkey), sampled across the
     /// whole loop. Each open is timed from `show()` to laid out and drawn; the first also to its first row.
     func testSampledPanelOpenClose() throws {
-        try requirePerfSampling()
         store = try latencySeededStore()
         pump(until: "clips loaded") { !self.store.clips.isEmpty }
         let controller = PanelController(store: store)
@@ -76,7 +76,6 @@ extension PanelHarnessTests {
 
     /// Types "budget" then deletes it, three times, sampled across the keys, the wait for results and the clear.
     func testSampledSearchTypingAndDelete() throws {
-        try requirePerfSampling()
         try openLatencyPanel()
         let query = "budget"
 
@@ -119,7 +118,6 @@ extension SettingsLatencyHarnessTests {
     /// Every Settings pane selected in order, twice (first visit, then coming back), on the real `SettingsView`,
     /// sampled across the whole cycle. The window open and settle time are outside the sample.
     func testSampledSettingsPaneCycle() throws {
-        try requirePerfSampling()
         let model = SettingsShellModel(
             requestedSection: "",
             paneDefaults: UserDefaults(suiteName: "clippy.tests.\(UUID().uuidString)")!)
