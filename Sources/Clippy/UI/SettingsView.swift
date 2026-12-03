@@ -189,8 +189,7 @@ struct SettingsView: View {
     // MARK: - Detail
 
     private var detail: some View {
-        // Every visited pane stays mounted (Scripts, a full editor, is the exception): switching panes
-        // shows or hides a view instead of tearing one down and building another.
+        // Only the selected pane is mounted: switching panes tears the old one down and builds the new one fresh.
         SettingsPaneStack(model: model, reduceMotion: reduceMotion) { await clearInitialTextFocus() }
     }
 

@@ -132,7 +132,6 @@ struct ClipRowView: View, @MainActor Equatable {
     var body: some View {
         #if DEBUG
         let _ = ClipListRenderProbe.noteRow(clip.id)
-        let _ = ClipListRenderProbe.logChanges(Self.self)
         #endif
         HStack(spacing: 8) {
             leadingGlyph

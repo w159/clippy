@@ -205,10 +205,7 @@ final class ClipListCursorRenderTests: XCTestCase {
         XCTAssertTrue(window.firstResponder is NSTextView, "the search field must have focus")
         guard settleListRender(variant: variant) else { return }
         ClipListRenderProbe.reset()
-        // _printChanges names the dependency that invalidated each probed body; on only for the keystroke and publish phases.
         print("PRINTCHANGES begin keystroke [\(variant)]")
-        ClipListRenderProbe.printChanges = true
-        defer { ClipListRenderProbe.printChanges = false }
         let ms = keystrokeSample { press(.letter("b")) }
         print("PRINTCHANGES end keystroke [\(variant)]")
         XCTAssertEqual(store.query, "b", "the key must reach the search field")
@@ -233,7 +230,6 @@ final class ClipListCursorRenderTests: XCTestCase {
         window.contentView?.layoutSubtreeIfNeeded()
         window.displayIfNeeded()
         print("PRINTCHANGES end publish [\(variant)]")
-        ClipListRenderProbe.printChanges = false
         let parts = (ContinuousClock.now - waitStart).components
         print("PERFMEASURE render.publish.ms \(String(format: "%.1f", Double(parts.seconds) * 1000 + Double(parts.attoseconds) / 1e15)) ms [\(variant)]")
         printRenderCounts("publish", variant: variant)

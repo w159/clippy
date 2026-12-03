@@ -378,20 +378,11 @@ struct ListBuildGate<Content: View>: View, @MainActor Equatable {
         #if DEBUG
         ClipListRenderProbe.gateEqualsCalls += 1
         if !equal { ClipListRenderProbe.gateEqualsFalse += 1 }
-        if ClipListRenderProbe.printChanges {
-            print("GATEEQ lhs=\(lhs.key.debugLabel) rhs=\(rhs.key.debugLabel) -> \(equal)")
-        }
         #endif
         return equal
     }
 
     var body: some View {
-        #if DEBUG
-        let _ = ClipListRenderProbe.logChanges(Self.self)
-        let _ = {
-            if ClipListRenderProbe.printChanges { print("GATEBODY key=\(key.debugLabel)") }
-        }()
-        #endif
         content()
     }
 }
@@ -407,9 +398,6 @@ struct GridPreferencesReader<Content: View>: View {
     }
 
     var body: some View {
-        #if DEBUG
-        let _ = ClipListRenderProbe.logChanges(Self.self)
-        #endif
         content(prefs)
     }
 }

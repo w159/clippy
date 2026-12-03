@@ -46,7 +46,7 @@ struct OCRSettingsSections: View {
                 }
             }
             // Task and dialog modifiers sit on one section: on a Group they would apply to each child.
-            // The pending count is live state: the poll stops while the kept-alive pane is hidden and restarts when it is shown.
+            // The pending count is live state: the poll stops when the pane goes away and restarts when it is built again.
             .task(id: PendingPollKey(indexEnabled: indexEnabled, paneActive: paneActive)) {
                 if paneActive { await refreshPending() }
             }

@@ -44,15 +44,6 @@ enum ClipListRenderProbe {
     static var gateEqualsFalse = 0
     static var gateInits = 0
 
-    /// When true, the probed bodies call `View._printChanges()` and print which dependency invalidated them.
-    /// Set by `ClipListCursorRenderTests` around the keystroke and publish phases only.
-    static var printChanges = false
-
-    /// Call as `let _ = ClipListRenderProbe.logChanges(Self.self)` at the top of a body.
-    static func logChanges<V: View>(_ type: V.Type) {
-        if printChanges { V._printChanges() }
-    }
-
     static func reset() {
         parentBodyCount = 0
         previewBodyCount = 0
@@ -148,7 +139,6 @@ struct ClipPreviewHost: View {
     var body: some View {
         #if DEBUG
         let _ = ClipListRenderProbe.notePreview()
-        let _ = ClipListRenderProbe.logChanges(Self.self)
         #endif
         // completedQuery (the query whose results are shown), not the live query: a keystroke must not rebuild the column.
         ClipPreviewColumn(
@@ -218,9 +208,6 @@ struct CursorCountHost<Content: View>: View {
     }
 
     var body: some View {
-        #if DEBUG
-        let _ = ClipListRenderProbe.logChanges(Self.self)
-        #endif
         content(cursor.multiCount)
     }
 }
