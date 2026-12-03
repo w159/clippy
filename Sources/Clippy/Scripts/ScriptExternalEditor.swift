@@ -78,11 +78,14 @@ final class ScriptExternalEditor {
         for id in Array(sessions.keys) { stop(scriptID: id) }
     }
 
-    private func launch(_ url: URL) -> Bool {
-        guard let editor = Self.editorURL else { return NSWorkspace.shared.open(url) }
+    /// Launches `url`; replaced in tests so no editor opens. Returns whether an editor was launched.
+    var launcher: @MainActor (URL) -> Bool = { url in
+        guard let editor = ScriptExternalEditor.editorURL else { return NSWorkspace.shared.open(url) }
         NSWorkspace.shared.open([url], withApplicationAt: editor, configuration: NSWorkspace.OpenConfiguration())
         return true
     }
+
+    private func launch(_ url: URL) -> Bool { launcher(url) }
 
     private func watch(_ url: URL, scriptID: UUID) -> DispatchSourceFileSystemObject? {
         let descriptor = Darwin.open(url.path, O_EVTONLY)

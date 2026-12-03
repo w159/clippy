@@ -15,29 +15,24 @@ extension CategorySidePane {
 
     /// Arrows move, Return/Space activate, F2 renames, Delete confirms, Cmd+Z undoes.
     func handleKey(_ press: KeyPress) -> KeyPress.Result {
-        guard renamingID == nil else { return .ignored }
-        // The sidebar documents Cmd+Z for category delete/reorder; nothing handled it before.
-        if SidebarShortcut.isUndo(characters: press.characters, modifiers: press.modifiers) {
-            guard undo.canUndo else { return .ignored }
-            undo.undo()
-            return .handled
-        }
-        if press.characters == "\u{F705}" {
-            guard case .category(let categoryID)? = focus, let category = store.categories.first(where: { $0.id == categoryID }) else { return .ignored }
+        let command = SidebarKeyCommand.resolve(
+            key: press.key, characters: press.characters, modifiers: press.modifiers, focus: focus,
+            rows: orderedRows, categoryIDs: Set(store.categories.compactMap(\.id)),
+            canUndo: undo.canUndo, isRenaming: renamingID != nil)
+        switch command {
+        case .ignored: return .ignored
+        case .undo: undo.undo()
+        case .rename(let categoryID):
+            guard let category = store.categories.first(where: { $0.id == categoryID }) else { return .ignored }
             beginRename(category)
-            return .handled
-        }
-        switch press.key {
-        case .upArrow: focus = SidebarNavigation.step(in: orderedRows, from: focus, delta: -1)
-        case .downArrow: focus = SidebarNavigation.step(in: orderedRows, from: focus, delta: 1)
-        case .return, .space: guard let row = focus else { return .ignored }; activate(row)
-        case .tab:
-            // Tab ring: sidebar, search, list. Shift+Tab goes back to the list.
-            if press.modifiers.contains(.shift) { PanelFocusRequest.shared.requestList() } else { PanelFocusRequest.shared.request() }
-        case .delete, .deleteForward:
-            guard case .category(let categoryID)? = focus, let category = store.categories.first(where: { $0.id == categoryID }) else { return .ignored }
+        case .moveFocus(let row): focus = row
+        case .activate(let row): activate(row)
+        // Tab ring: sidebar, search, list. Shift+Tab goes back to the list.
+        case .tabBackward: PanelFocusRequest.shared.requestList()
+        case .tabForward: PanelFocusRequest.shared.request()
+        case .confirmDelete(let categoryID):
+            guard let category = store.categories.first(where: { $0.id == categoryID }) else { return .ignored }
             categoryToDelete = category
-        default: return .ignored
         }
         return .handled
     }
@@ -130,5 +125,40 @@ extension CategorySidePane {
             store.moveCategory(id: draggedID, beforeCategoryID: targetID)
         }
         return true
+    }
+}
+
+/// What a sidebar key press does, decided without touching view state so it can be unit tested.
+enum SidebarKeyCommand: Equatable {
+    case ignored
+    case undo
+    case rename(Int64)
+    case moveFocus(SidebarRowID?)
+    case activate(SidebarRowID)
+    case tabForward
+    case tabBackward
+    case confirmDelete(Int64)
+
+    /// Arrows move, Return/Space activate, F2 renames, Delete confirms, Cmd+Z undoes, Tab cycles the focus ring.
+    static func resolve(key: KeyEquivalent, characters: String, modifiers: EventModifiers, focus: SidebarRowID?,
+                        rows: [SidebarRowID], categoryIDs: Set<Int64>, canUndo: Bool, isRenaming: Bool) -> SidebarKeyCommand {
+        guard !isRenaming else { return .ignored }
+        if SidebarShortcut.isUndo(characters: characters, modifiers: modifiers) { return canUndo ? .undo : .ignored }
+        if characters == "\u{F705}" {
+            guard case .category(let categoryID)? = focus, categoryIDs.contains(categoryID) else { return .ignored }
+            return .rename(categoryID)
+        }
+        switch key {
+        case .upArrow: return .moveFocus(SidebarNavigation.step(in: rows, from: focus, delta: -1))
+        case .downArrow: return .moveFocus(SidebarNavigation.step(in: rows, from: focus, delta: 1))
+        case .return, .space:
+            guard let focus else { return .ignored }
+            return .activate(focus)
+        case .tab: return modifiers.contains(.shift) ? .tabBackward : .tabForward
+        case .delete, .deleteForward:
+            guard case .category(let categoryID)? = focus, categoryIDs.contains(categoryID) else { return .ignored }
+            return .confirmDelete(categoryID)
+        default: return .ignored
+        }
     }
 }

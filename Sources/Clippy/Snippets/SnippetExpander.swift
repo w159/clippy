@@ -17,8 +17,39 @@ final class SnippetExpander {
     /// Supplies the clipboard text for `{clipboard}`; set by the integrator (default: empty).
     var clipboardProvider: () -> String = { "" }
 
+    /// Posts the key events of an expansion. Tests replace it with a recorder; the default posts real keys.
+    struct KeyOutput: Sendable {
+        /// Presses Delete `count` times (runs on a worker queue).
+        var deleteBackward: @Sendable (Int) -> Void
+        /// Starts typing `text` and returns a poll for "typing finished".
+        var type: @MainActor @Sendable (String) -> (@Sendable () -> Bool)
+        /// Presses Left Arrow `count` times (runs on a worker queue).
+        var moveLeft: @Sendable (Int) -> Void
+
+        @MainActor
+        static func live(_ keystrokes: KeystrokeService) -> KeyOutput {
+            KeyOutput(
+                deleteBackward: { count in
+                    let source = CGEventSource(stateID: .combinedSessionState)
+                    for _ in 0..<count { SnippetExpander.press(CGKeyCode(kVK_Delete), source: source) }
+                },
+                type: { text in
+                    let handle = keystrokes.type(text)
+                    return { handle.isFinished }
+                },
+                moveLeft: { count in
+                    let source = CGEventSource(stateID: .combinedSessionState)
+                    for _ in 0..<count { SnippetExpander.press(CGKeyCode(kVK_LeftArrow), source: source) }
+                })
+        }
+    }
+
     private let store: SnippetStore
     private let keystrokes = KeystrokeService()
+    /// Key output for expansions; replaced in tests.
+    lazy var output: KeyOutput = .live(keystrokes)
+    /// Replaces the live safety check (Accessibility, secure input, lock, excluded app) in tests.
+    var activeOverride: (() -> Bool)?
     private var matcher = TriggerMatcher()
     private var tap: CFMachPort?
     private var source: CFRunLoopSource?
@@ -78,14 +109,41 @@ final class SnippetExpander {
             return
         }
         guard type == .keyDown, !injecting else { return }
-        guard isActive else { matcher.reset(); return }
         let flags = event.flags
-        if flags.contains(.maskCommand) || flags.contains(.maskControl) || flags.contains(.maskAlternate) { matcher.reset(); return }
+        let modifierHeld = flags.contains(.maskCommand) || flags.contains(.maskControl) || flags.contains(.maskAlternate)
         let keyCode = Int(event.getIntegerValueField(.keyboardEventKeycode))
-        if keyCode == kVK_Delete { matcher.deleteBackward(); return }
-        guard let character = Self.character(of: event, keyCode: keyCode) else { matcher.reset(); return }
-        guard let match = matcher.feed(character) else { return }
-        DispatchQueue.main.async { [weak self] in self?.expand(match) }
+        let key: TypedKey
+        if keyCode == kVK_Delete {
+            key = .delete
+        } else if let character = Self.character(of: event, keyCode: keyCode) {
+            key = .character(character)
+        } else {
+            key = .other
+        }
+        process(key, modifierHeld: modifierHeld)
+    }
+
+    /// A key down reduced to what the matcher cares about.
+    enum TypedKey: Equatable {
+        case delete
+        case character(Character)
+        /// Navigation, function or multi-character key: breaks the typed run.
+        case other
+    }
+
+    /// Feeds one key down through the safety guards and the matcher; a matched trigger schedules `expand`.
+    func process(_ key: TypedKey, modifierHeld: Bool) {
+        guard isActive else { matcher.reset(); return }
+        if modifierHeld { matcher.reset(); return }
+        switch key {
+        case .delete:
+            matcher.deleteBackward()
+        case .other:
+            matcher.reset()
+        case .character(let character):
+            guard let match = matcher.feed(character) else { return }
+            DispatchQueue.main.async { [weak self] in self?.expand(match) }
+        }
     }
 
     /// The single typed character of a key event, or nil for navigation/function/multi-character keys.
@@ -108,6 +166,7 @@ final class SnippetExpander {
 
     /// True when every safety condition allows expansion right now.
     private var isActive: Bool {
+        if let activeOverride { return activeOverride() }
         guard SnippetSettings.isExpansionEnabled, CaretLocator.isTrusted, !IsSecureEventInputEnabled() else { return false }
         if MainActor.assumeIsolated({ AppLock.shared.isLocked }) { return false }
         let bundle = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
@@ -141,19 +200,16 @@ final class SnippetExpander {
         injecting = true
         let deleteCount = match.deleteCount
         let cursorBack = expansion.cursorOffsetFromEnd ?? 0
+        let output = self.output
         Task { [weak self] in
             // Key posting sleeps between events, so it runs on a worker queue; typing
             // itself starts from the main actor (`KeystrokeService` is main-actor).
-            await Self.onWorker {
-                let source = CGEventSource(stateID: .combinedSessionState)
-                for _ in 0..<deleteCount { Self.press(CGKeyCode(kVK_Delete), source: source) }
-            }
+            await Self.onWorker { output.deleteBackward(deleteCount) }
             guard let self else { return }
-            let handle = self.keystrokes.type(expansion.text)
+            let isFinished = output.type(expansion.text)
             await Self.onWorker {
-                while !handle.isFinished { usleep(2_000) }
-                let source = CGEventSource(stateID: .combinedSessionState)
-                for _ in 0..<cursorBack { Self.press(CGKeyCode(kVK_LeftArrow), source: source) }
+                while !isFinished() { usleep(2_000) }
+                output.moveLeft(cursorBack)
             }
             self.injecting = false
             self.matcher.reset()

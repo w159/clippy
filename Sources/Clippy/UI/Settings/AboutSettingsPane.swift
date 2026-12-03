@@ -4,6 +4,30 @@ import SwiftUI
 
 // About pane: version/build, update check, links, licenses, content-free diagnostics.
 
+/// What the About pane needs from Sparkle; `SparkleUpdateChecker` wraps `SPUUpdater`, tests use a fake.
+@MainActor
+protocol UpdateChecking: AnyObject {
+    var canCheckForUpdates: Bool { get }
+    func checkForUpdates()
+}
+
+/// Adapts `SPUUpdater` (not main-actor isolated) to `UpdateChecking`.
+@MainActor
+final class SparkleUpdateChecker: UpdateChecking {
+    private let updater: SPUUpdater
+    init(_ updater: SPUUpdater) { self.updater = updater }
+    var canCheckForUpdates: Bool { updater.canCheckForUpdates }
+    func checkForUpdates() { updater.checkForUpdates() }
+}
+
+/// Behavior of the "Check for Updates" button: disabled while Sparkle cannot check, otherwise starts a check.
+@MainActor
+struct UpdateCheckModel {
+    let checker: UpdateChecking
+    var isDisabled: Bool { !checker.canCheckForUpdates }
+    func perform() { checker.checkForUpdates() }
+}
+
 struct AboutSettingsPane: View {
     @Bindable private var settings = AppSettings.shared
     @Environment(\.clippyTokens) private var tokens
@@ -28,8 +52,9 @@ struct AboutSettingsPane: View {
                 LabeledContent("Version", value: Bundle.main.shortVersion)
                 LabeledContent("Build", value: Bundle.main.buildNumber)
                 if let updater = Self.updater {
-                    Button("Check for Updates\u{2026}") { updater.checkForUpdates() }
-                        .disabled(!updater.canCheckForUpdates)
+                    let check = UpdateCheckModel(checker: SparkleUpdateChecker(updater))
+                    Button("Check for Updates\u{2026}") { check.perform() }
+                        .disabled(check.isDisabled)
                 } else {
                     SettingsNote("Updates are available in the packaged Clippy.app.")
                 }

@@ -514,7 +514,8 @@ final class AppSettings {
 
     // MARK: - Init
 
-    private init(defaults: UserDefaults = .standard) {
+    /// Internal so tests can build an instance over an isolated suite; production uses `shared`.
+    init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
 
         // Register all defaults so UserDefaults.standard returns correct values
