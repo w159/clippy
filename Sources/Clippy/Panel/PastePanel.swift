@@ -73,6 +73,17 @@ final class PastePanel: NSPanel {
     /// would discard them.
     var onCancel: (() -> Void)?
 
+    /// Escape closes an open command palette first, whichever view has focus (or none does).
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown, event.keyCode == 53,
+           event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+               .subtracting([.capsLock, .numericPad, .function]).isEmpty,
+           PanelPaletteState.shared.dismissIfOpen() {
+            return
+        }
+        super.sendEvent(event)
+    }
+
     override func cancelOperation(_ sender: Any?) {
         let settings = AppSettings.shared
         // Pinned panel ignores all auto-hide triggers, including Escape.

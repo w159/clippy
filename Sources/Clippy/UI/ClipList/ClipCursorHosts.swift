@@ -218,11 +218,17 @@ struct PaletteSlot: View {
     let cursor: ClipCursorModel
     let commands: () -> [any PaletteCommand]
     let onDismiss: () -> Void
+    @State private var registration: UUID?
 
     var body: some View {
         let _ = cursor.cursorID
         let _ = cursor.multiCount
         CommandPaletteHost(commands: commands(), onDismiss: onDismiss)
+            .onAppear { registration = PanelPaletteState.shared.register(onDismiss) }
+            .onDisappear {
+                if let registration { PanelPaletteState.shared.unregister(registration) }
+                registration = nil
+            }
     }
 }
 

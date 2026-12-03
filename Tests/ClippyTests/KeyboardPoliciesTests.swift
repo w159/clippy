@@ -16,6 +16,31 @@ final class KeyboardPoliciesTests: XCTestCase {
         XCTAssertEqual(PaletteKeyRoute.route(paletteVisible: true, isEscape: false), .swallow)
     }
 
+    @MainActor
+    func testPanelPaletteStateRoutesEscapeOnlyWhileOpen() {
+        let state = PanelPaletteState()
+        XCTAssertFalse(state.isOpen)
+        XCTAssertFalse(state.dismissIfOpen(), "nothing to close while no palette is open")
+
+        var firstRuns = 0
+        let first = state.register { firstRuns += 1 }
+        XCTAssertTrue(state.isOpen)
+        XCTAssertTrue(state.dismissIfOpen())
+        XCTAssertEqual(firstRuns, 1)
+        XCTAssertFalse(state.isOpen, "dismissing drops the registration")
+        XCTAssertFalse(state.dismissIfOpen(), "a second Escape is not swallowed")
+        XCTAssertEqual(firstRuns, 1)
+
+        var secondRuns = 0
+        let second = state.register { secondRuns += 1 }
+        state.unregister(first)
+        XCTAssertTrue(state.isOpen, "a stale token must not clear a newer registration")
+        state.unregister(second)
+        XCTAssertFalse(state.isOpen)
+        XCTAssertFalse(state.dismissIfOpen())
+        XCTAssertEqual(secondRuns, 0)
+    }
+
     func testQuickPasteIndexMapping() {
         XCTAssertEqual(QuickPasteMap.index(forDigit: "1", visibleCount: 5), 0)
         XCTAssertEqual(QuickPasteMap.index(forDigit: "5", visibleCount: 5), 4)

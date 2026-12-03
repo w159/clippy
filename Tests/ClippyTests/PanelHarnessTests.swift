@@ -664,6 +664,8 @@ final class PanelHarnessTests: XCTestCase {
         pressEscape()
         pump(until: "Escape closed the palette with nothing focused") { !self.isShown("Copy as Plain Text") }
         XCTAssertTrue(window.isVisible, "Escape closed the palette, not the panel")
+        // With the palette closed, Escape is the panel's again: the next one must not be swallowed by a stale registration.
+        XCTAssertFalse(PanelPaletteState.shared.isOpen, "the closed palette unregistered itself")
     }
 
     func testDarkPanelScreenshots() throws {
