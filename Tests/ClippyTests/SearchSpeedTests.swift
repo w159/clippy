@@ -28,7 +28,8 @@ final class SearchSpeedTests: XCTestCase {
         try queue.read { conn in
             var names: [String] = []
             for name in try String.fetchAll(conn, sql: "SELECT name FROM pragma_index_list('clips')") {
-                let columns = try String.fetchAll(
+                // Expression/rowid index columns report a NULL name; treat as non-createdAt.
+                let columns = try String?.fetchAll(
                     conn, sql: "SELECT name FROM pragma_index_info(?)", arguments: [name])
                 if columns == ["createdAt"] { names.append(name) }
             }
