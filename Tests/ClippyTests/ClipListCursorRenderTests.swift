@@ -150,8 +150,12 @@ final class ClipListCursorRenderTests: XCTestCase {
         try openPanel()
         pressAndSettle(.downArrow)
         let ids = store.clips.compactMap(\.id)
-        // After the first Down the cursor is on ids[1]; Shift+Down extends to ids[2]. Flags change on those two.
-        let anchorID = ids[1], newID = ids[2]
+        // The first Shift+Down takes the selection from 0 to 2, which shows the batch bar above the footer
+        // (ClipListView.swift panelLayout, CursorCountHost). The bar shrinks the list's frame, so every visible row
+        // lays out once: a one-time transition, not a per-press cost. Do it first and measure the steady state.
+        pressAndSettle(.downArrow, flags: [.shift])
+        // Cursor is now on ids[2]; the second Shift+Down extends to ids[3]. Flags change on those two.
+        let anchorID = ids[2], newID = ids[3]
         ClipListRenderProbe.reset()
         pressAndSettle(.downArrow, flags: [.shift])
 

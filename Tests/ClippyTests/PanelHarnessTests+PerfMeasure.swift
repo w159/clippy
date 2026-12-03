@@ -3,19 +3,157 @@ import SwiftUI
 import XCTest
 @testable import Clippy
 
+// MARK: - Shared perf helpers (file scope: used by PanelHarnessTests and SettingsLatencyHarnessTests)
+
+/// Prints `PERFMEASURE <key> <value> <unit>`.
+func perfReport(_ key: String, _ value: Double, _ unit: String) {
+    print("PERFMEASURE \(key) \(String(format: "%.1f", value)) \(unit)")
+}
+
+func perfMilliseconds(since start: ContinuousClock.Instant) -> Double {
+    let parts = (ContinuousClock.now - start).components
+    return Double(parts.seconds) * 1000 + Double(parts.attoseconds) / 1e15
+}
+
+/// Last `count` lines of a text file (empty when unreadable).
+func perfTail(_ path: String, count: Int = 20) -> String {
+    guard let text = try? String(contentsOfFile: path, encoding: .utf8) else { return "" }
+    return text.components(separatedBy: "\n").suffix(count).joined(separator: "\n")
+}
+
+/// Runs the main run loop for `seconds`.
+func perfPump(_ seconds: TimeInterval) {
+    let end = Date().addingTimeInterval(seconds)
+    while Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+}
+
+struct PerfSampler {
+    let process: Process
+    /// When the process started; the exit deadline counts from here.
+    let startedAt: Date
+    /// Length given to `/usr/bin/sample`; the exit deadline is this plus a grace period.
+    let seconds: Int
+    let stdoutPath: String
+    let stderrPath: String
+}
+
+/// Blocks until `sample` reports "Sampling process" (it has attached and is taking samples), so the phase that follows
+/// is what gets sampled and not the wait. Gives up after 10 s (then waits 1.5 s more as a last resort) or as soon as
+/// the process has exited. Sleeps the main thread: `sample` attaches from outside and needs nothing from this
+/// process's run loop.
+private func perfWaitForSamplerAttach(_ sampler: PerfSampler) {
+    let deadline = Date().addingTimeInterval(10)
+    while sampler.process.isRunning {
+        let output = perfTail(sampler.stdoutPath, count: 50) + perfTail(sampler.stderrPath, count: 50)
+        if output.contains("Sampling process") { return }
+        if Date() >= deadline {
+            Thread.sleep(forTimeInterval: 1.5)
+            return
+        }
+        Thread.sleep(forTimeInterval: 0.05)
+    }
+}
+
+/// Starts `/usr/bin/sample` on this process (`seconds` long, 1 ms interval). Never fails the test; returns nil when
+/// unavailable. stdout and stderr go to files, not pipes: nobody reads a pipe while the walk runs, and a full pipe
+/// blocks the child.
+func perfStartSampler(outputPath: String, seconds: Int = 6) -> PerfSampler? {
+    let stdoutPath = outputPath + ".stdout"
+    let stderrPath = outputPath + ".stderr"
+    for path in [outputPath, stdoutPath, stderrPath] { try? FileManager.default.removeItem(atPath: path) }
+    guard FileManager.default.createFile(atPath: stdoutPath, contents: nil),
+          FileManager.default.createFile(atPath: stderrPath, contents: nil),
+          let stdoutHandle = FileHandle(forWritingAtPath: stdoutPath),
+          let stderrHandle = FileHandle(forWritingAtPath: stderrPath)
+    else {
+        print("SAMPLE unavailable: could not create the sampler log files")
+        return nil
+    }
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/usr/bin/sample")
+    process.arguments = [String(getpid()), String(seconds), "1", "-mayDie", "-file", outputPath]
+    process.standardOutput = stdoutHandle
+    process.standardError = stderrHandle
+    do {
+        try process.run()
+        let sampler = PerfSampler(process: process, startedAt: Date(), seconds: seconds,
+                                  stdoutPath: stdoutPath, stderrPath: stderrPath)
+        perfWaitForSamplerAttach(sampler)
+        return sampler
+    } catch {
+        print("SAMPLE unavailable: \(error)")
+        return nil
+    }
+}
+
+/// Waits for the sampler (deadline: its length plus 30 s from its start), then prints the main thread call tree and
+/// the top-of-stack summary, every line tagged `SAMPLE[<phase>]` / `SAMPLETOP[<phase>]`. With `stopEarly` the sampler
+/// is interrupted first (SIGINT makes `sample` write its report), so a phase that is shorter than the sampler's
+/// length is not padded with idle time.
+func perfFinishSampler(_ sampler: PerfSampler?, outputPath: String, phase: String, stopEarly: Bool = false) {
+    guard let sampler else { return }
+    let process = sampler.process
+    if stopEarly && process.isRunning { process.interrupt() }
+    let deadline = sampler.startedAt.addingTimeInterval(Double(sampler.seconds) + 30)
+    while process.isRunning && Date() < deadline {
+        Thread.sleep(forTimeInterval: 0.1)
+    }
+    if process.isRunning {
+        process.terminate()
+        print("SAMPLE[\(phase)] unavailable: sample did not exit within \(sampler.seconds + 30) s of its start")
+        print("SAMPLE[\(phase)] stderr tail: \(perfTail(sampler.stderrPath))")
+        return
+    }
+    guard process.terminationStatus == 0,
+          let text = try? String(contentsOfFile: outputPath, encoding: .utf8) else {
+        print("SAMPLE[\(phase)] unavailable: exit status \(process.terminationStatus), output file "
+            + (FileManager.default.fileExists(atPath: outputPath) ? "present" : "missing"))
+        print("SAMPLE[\(phase)] stderr tail: \(perfTail(sampler.stderrPath))")
+        print("SAMPLE[\(phase)] stdout tail: \(perfTail(sampler.stdoutPath))")
+        return
+    }
+    let lines = text.components(separatedBy: "\n")
+
+    func indent(_ line: String) -> Int { line.prefix { $0 == " " }.count }
+    func sampleCount(_ line: String) -> Int {
+        let digits = line.drop { !$0.isNumber }.prefix { $0.isNumber }
+        return Int(digits) ?? 0
+    }
+    func isTerminator(_ line: String) -> Bool {
+        line.contains("Total number in stack") || line.contains("Sort by top of stack")
+    }
+
+    guard let graph = lines.firstIndex(where: { $0.hasPrefix("Call graph:") }),
+          let mainStart = lines[graph...].firstIndex(where: {
+              $0.contains("Thread_") && ($0.contains("com.apple.main-thread") || $0.contains("DispatchQueue_1"))
+          })
+    else {
+        print("SAMPLE[\(phase)] unavailable: main thread block not found")
+        return
+    }
+    let mainIndent = indent(lines[mainStart])
+    var printed = 0
+    var cursor = mainStart
+    while cursor < lines.count, printed < 400 {
+        let line = lines[cursor]
+        if cursor > mainStart,
+           isTerminator(line) || (line.contains("Thread_") && indent(line) == mainIndent) { break }
+        if cursor == mainStart || sampleCount(line) >= 8 {
+            print("SAMPLE[\(phase)] \(line)")
+            printed += 1
+        }
+        cursor += 1
+    }
+
+    if let top = lines.firstIndex(where: { $0.contains("Sort by top of stack, same collapsed") }) {
+        for line in lines[(top + 1)...].prefix(40) { print("SAMPLETOP[\(phase)] \(line)") }
+    }
+}
+
 /// Panel timing and idle cost, printed as `PERFMEASURE <key> <value> <unit>` lines. Same gate as the rest of the
 /// harness (`CLIPPY_UI_HARNESS=1`). Bounds are generous safety nets; the printed numbers are the evidence.
 extension PanelHarnessTests {
     private static let perfClipCount = 5_000
-
-    private func perfReport(_ key: String, _ value: Double, _ unit: String) {
-        print("PERFMEASURE \(key) \(String(format: "%.1f", value)) \(unit)")
-    }
-
-    private func perfMilliseconds(since start: ContinuousClock.Instant) -> Double {
-        let parts = (ContinuousClock.now - start).components
-        return Double(parts.seconds) * 1000 + Double(parts.attoseconds) / 1e15
-    }
 
     private func perfSeededStore() throws -> ClipStore {
         let db = try makeTestDatabase(self)
@@ -58,109 +196,6 @@ extension PanelHarnessTests {
         return status == KERN_SUCCESS ? Double(info.resident_size) / 1_048_576 : 0
     }
 
-    private struct PerfSampler {
-        let process: Process
-        /// When the process started; the exit deadline counts from here.
-        let startedAt: Date
-        let stdoutPath: String
-        let stderrPath: String
-    }
-
-    /// Last `count` lines of a text file (empty when unreadable).
-    private func perfTail(_ path: String, count: Int = 20) -> String {
-        guard let text = try? String(contentsOfFile: path, encoding: .utf8) else { return "" }
-        return text.components(separatedBy: "\n").suffix(count).joined(separator: "\n")
-    }
-
-    /// Starts `/usr/bin/sample` on this process (6 s, 1 ms interval). Never fails the test; returns nil when unavailable.
-    /// stdout and stderr go to files, not pipes: nobody reads a pipe while the walk runs, and a full pipe blocks the child.
-    private func perfStartSampler(outputPath: String) -> PerfSampler? {
-        let stdoutPath = outputPath + ".stdout"
-        let stderrPath = outputPath + ".stderr"
-        for path in [outputPath, stdoutPath, stderrPath] { try? FileManager.default.removeItem(atPath: path) }
-        guard FileManager.default.createFile(atPath: stdoutPath, contents: nil),
-              FileManager.default.createFile(atPath: stderrPath, contents: nil),
-              let stdoutHandle = FileHandle(forWritingAtPath: stdoutPath),
-              let stderrHandle = FileHandle(forWritingAtPath: stderrPath)
-        else {
-            print("SAMPLE unavailable: could not create the sampler log files")
-            return nil
-        }
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/sample")
-        process.arguments = [String(getpid()), "6", "1", "-mayDie", "-file", outputPath]
-        process.standardOutput = stdoutHandle
-        process.standardError = stderrHandle
-        do {
-            try process.run()
-            return PerfSampler(process: process, startedAt: Date(), stdoutPath: stdoutPath, stderrPath: stderrPath)
-        } catch {
-            print("SAMPLE unavailable: \(error)")
-            return nil
-        }
-    }
-
-    /// Waits for the sampler (deadline 120 s from its start), then prints the main thread call tree and the
-    /// top-of-stack summary.
-    private func perfFinishSampler(_ sampler: PerfSampler?, outputPath: String) {
-        guard let sampler else { return }
-        let process = sampler.process
-        let deadline = sampler.startedAt.addingTimeInterval(120)
-        while process.isRunning && Date() < deadline {
-            Thread.sleep(forTimeInterval: 0.1)
-        }
-        if process.isRunning {
-            process.terminate()
-            print("SAMPLE unavailable: sample did not exit within 120 s of its start")
-            print("SAMPLE stderr tail: \(perfTail(sampler.stderrPath))")
-            return
-        }
-        guard process.terminationStatus == 0,
-              let text = try? String(contentsOfFile: outputPath, encoding: .utf8) else {
-            print("SAMPLE unavailable: exit status \(process.terminationStatus), output file "
-                + (FileManager.default.fileExists(atPath: outputPath) ? "present" : "missing"))
-            print("SAMPLE stderr tail: \(perfTail(sampler.stderrPath))")
-            print("SAMPLE stdout tail: \(perfTail(sampler.stdoutPath))")
-            return
-        }
-        let lines = text.components(separatedBy: "\n")
-
-        func indent(_ line: String) -> Int { line.prefix { $0 == " " }.count }
-        func sampleCount(_ line: String) -> Int {
-            let digits = line.drop { !$0.isNumber }.prefix { $0.isNumber }
-            return Int(digits) ?? 0
-        }
-        func isTerminator(_ line: String) -> Bool {
-            line.contains("Total number in stack") || line.contains("Sort by top of stack")
-        }
-
-        guard let graph = lines.firstIndex(where: { $0.hasPrefix("Call graph:") }),
-              let mainStart = lines[graph...].firstIndex(where: {
-                  $0.contains("Thread_") && ($0.contains("com.apple.main-thread") || $0.contains("DispatchQueue_1"))
-              })
-        else {
-            print("SAMPLE unavailable: main thread block not found")
-            return
-        }
-        let mainIndent = indent(lines[mainStart])
-        var printed = 0
-        var cursor = mainStart
-        while cursor < lines.count, printed < 400 {
-            let line = lines[cursor]
-            if cursor > mainStart,
-               isTerminator(line) || (line.contains("Thread_") && indent(line) == mainIndent) { break }
-            if cursor == mainStart || sampleCount(line) >= 8 {
-                print("SAMPLE \(line)")
-                printed += 1
-            }
-            cursor += 1
-        }
-
-        if let top = lines.firstIndex(where: { $0.contains("Sort by top of stack, same collapsed") }) {
-            for line in lines[(top + 1)...].prefix(40) { print("SAMPLETOP \(line)") }
-        }
-    }
-
     func testPerfPanelOpenAndScroll() throws {
         store = try perfSeededStore()
         pump(until: "clips loaded") { !self.store.clips.isEmpty }
@@ -180,13 +215,14 @@ extension PanelHarnessTests {
         let rows = store.clips.count
         let samplePath = (NSTemporaryDirectory() as NSString).appendingPathComponent("clippy-scroll-sample.txt")
         let sampleEnabled = ProcessInfo.processInfo.environment["CLIPPY_PERF_SAMPLE"] == "1"
-        let sampler = sampleEnabled ? perfStartSampler(outputPath: samplePath) : nil
+        // 100 s is only a cap: perfFinishSampler interrupts it when the walk ends, so the report covers the walk only.
+        let sampler = sampleEnabled ? perfStartSampler(outputPath: samplePath, seconds: 100) : nil
         let scrollStart = ContinuousClock.now
         for _ in 0..<max(0, rows - 1) {
             press(.downArrow)
             RunLoop.main.run(until: Date().addingTimeInterval(0.001))
         }
-        if sampleEnabled { perfFinishSampler(sampler, outputPath: samplePath) }
+        if sampleEnabled { perfFinishSampler(sampler, outputPath: samplePath, phase: "scroll", stopEarly: true) }
         let scrolled = perfMilliseconds(since: scrollStart)
         // `press` itself pumps the run loop for 10 ms (KeyboardHarness.swift:62) and the loop adds 1 ms, so
         // subtract that fixed 11 ms per press to leave the app's own cost.
