@@ -53,9 +53,10 @@ struct ClipRowView: View, @MainActor Equatable {
     let parsedQuery: ParsedQuery?
     let actions: ClipRowActions
     let isPinnedCategoryIcon: Category?
-    @Binding var isRenaming: Bool
-    /// `isRenaming` as of `init`, for `==` (the live binding would always compare equal).
-    private let isRenamingAtInit: Bool
+    /// Value, compared in `==`. (A `Binding` is a dynamic property: a fresh one per list build re-ran every row body.)
+    let isRenaming: Bool
+    /// Begins (`true`) or ends (`false`) the rename; ignored in `==`, like `onRename`.
+    let setRenaming: (Bool) -> Void
     let onRename: (String?) -> Void
     /// Drawn-field fingerprint of `clip` taken in `init`, for the cheap `==`.
     private let signature: ClipRowSignature
@@ -88,7 +89,7 @@ struct ClipRowView: View, @MainActor Equatable {
         density: ClipDensity, query: String, parsedQuery: ParsedQuery? = nil,
         showAppIcons: Bool = AppSettings.shared.showAppIcons,
         actions: ClipRowActions,
-        pinnedCategory: Category? = nil, isRenaming: Binding<Bool> = .constant(false),
+        pinnedCategory: Category? = nil, isRenaming: Bool = false, setRenaming: @escaping (Bool) -> Void = { _ in },
         onRename: @escaping (String?) -> Void = { _ in }
     ) {
         self.clip = clip
@@ -102,8 +103,8 @@ struct ClipRowView: View, @MainActor Equatable {
         self.isPinnedCategoryIcon = pinnedCategory
         self.visual = model.isSensitive ? ClipVisualKind(style: .text, label: "Sensitive", symbol: "lock.fill")
             : ClipPreviewProvider.visual(for: clip)
-        self._isRenaming = isRenaming
-        self.isRenamingAtInit = isRenaming.wrappedValue
+        self.isRenaming = isRenaming
+        self.setRenaming = setRenaming
         self.onRename = onRename
         self.signature = ClipRowSignature(clip)
     }
@@ -113,9 +114,8 @@ struct ClipRowView: View, @MainActor Equatable {
     /// clip and reference-backed state (store, `@State` storage), never the cursor index, so an
     /// older closure set still acts on the right clip. Only whether `actions.edit`,
     /// `extractText` and `findSimilar` are present is compared, since that changes the row menu.
-    /// `isRenaming` is compared through `isRenamingAtInit`, a snapshot taken in `init`, because
-    /// the live binding reads the same value on both sides; `@State` and `@Environment` (hover,
-    /// tokens) invalidate the row on their own. The clip is compared through `signature` (every
+    /// `isRenaming` is compared by value; `setRenaming` is ignored (it captures only reference-backed state).
+    /// `@State` and `@Environment` (hover, tokens) invalidate the row on their own. The clip is compared through `signature` (every
     /// drawn field, text by `ClipTextSignature`), not `Clip ==`, which walks whole strings and blobs.
     /// `parsedQuery` is derived from `query` and needs no comparison of its own. Selection is not compared:
     /// the row reads `rowState` itself (`model.isSelected` is normalized away).
@@ -123,7 +123,7 @@ struct ClipRowView: View, @MainActor Equatable {
         lhs.signature == rhs.signature && lhs.model.selected(false) == rhs.model.selected(false)
             && lhs.showAppIcons == rhs.showAppIcons && lhs.density == rhs.density
             && lhs.query == rhs.query && lhs.isPinnedCategoryIcon == rhs.isPinnedCategoryIcon
-            && lhs.isRenamingAtInit == rhs.isRenamingAtInit
+            && lhs.isRenaming == rhs.isRenaming
             && (lhs.actions.edit == nil) == (rhs.actions.edit == nil)
             && (lhs.actions.extractText == nil) == (rhs.actions.extractText == nil)
             && (lhs.actions.findSimilar == nil) == (rhs.actions.findSimilar == nil)
@@ -317,14 +317,14 @@ struct ClipRowView: View, @MainActor Equatable {
             textColor: NSColor(tokens.textPrimary),
             accessibilityLabel: "Rename clip",
             onCommit: { value in
-                isRenaming = false
+                setRenaming(false)
                 switch RenameOutcome.resolve(input: value, seeded: seed, sourceAppName: clip.sourceAppName) {
                 case .unchanged: break
                 case .clear: onRename(nil)
                 case .set(let title): onRename(title)
                 }
             },
-            onCancel: { isRenaming = false }
+            onCancel: { setRenaming(false) }
         )
         .frame(minHeight: 16)
     }

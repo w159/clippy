@@ -72,7 +72,7 @@ extension ClipListView {
 
     /// True when the preview column is on, the panel is wide enough and the pane lists at least one clip.
     var showsPreviewColumn: Bool {
-        guard PreviewColumnPreferences.isVisible(panelWidth: features.panelWidth, enabled: previewColumnEnabled) else { return false }
+        guard PreviewColumnPreferences.isVisible(panelWidth: features.panelWidth, enabled: previewColumn.isEnabled) else { return false }
         switch selection {
         case .suggestions: return true
         // An empty list (no clips, no search results) gives its empty state the whole width.

@@ -128,10 +128,11 @@ extension ClipListView {
             parsedQuery: parsedQuery,
             isKeyRevealed: clip.id != nil && clip.id == revealedClipID
         )
-        let renaming = Binding(
-            get: { renamingClipID == clip.id },
-            set: { active in if active { beginRename(of: clip.id) } else { renamingClipID = nil } }
-        )
+        // PERF: a value plus a closure, not a `Binding`: a fresh Binding per build re-ran every row body.
+        let renaming = renamingClipID == clip.id
+        let setRenaming: (Bool) -> Void = { active in
+            if active { beginRename(of: clip.id) } else { renamingClipID = nil }
+        }
         let density = env.density
         let extract: (() -> Void)? = clip.isImageLike ? { runOCR(on: clip) } : nil
         let similar: (() -> Void)? = env.suggestionsEnabled && clip.contentKind == .text
@@ -147,6 +148,7 @@ extension ClipListView {
                     pinnedCategory: meta?.pinnedCategory,
                     query: highlightQuery,
                     isRenaming: renaming,
+                    setRenaming: setRenaming,
                     onActivate: { handleRowClick(clip, at: index, modifiers: []) },
                     onPaste: { onPaste(clip, settings.pastePlainTextByDefault) },
                     onPastePlain: { onPaste(clip, true) },
@@ -184,6 +186,7 @@ extension ClipListView {
                     ),
                     pinnedCategory: meta?.pinnedCategory,
                     isRenaming: renaming,
+                    setRenaming: setRenaming,
                     onRename: { store.renameClip(clip, userTitle: $0) }
                 )
                 .equatable()

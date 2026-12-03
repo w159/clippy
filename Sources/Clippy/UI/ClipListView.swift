@@ -121,8 +121,9 @@ struct ClipListView: View {
     @State var sectionsCache = SectionsCache()
     /// Numbers each panel-body evaluation for `sectionedList` (see `ListBuildGate`).
     @State var listBuildStamp = ListBuildStamp()
-    /// Preview column opt-in, observed so the Settings pane and palette toggles apply live.
-    @AppStorage(PreviewColumnPreferences.enabledKey) var previewColumnEnabled = PreviewColumnPreferences.defaultEnabled
+    /// Preview column opt-in, observed so the Settings pane and palette toggles apply live. Unlike `@AppStorage`
+    /// it invalidates the body only when the value itself changes, not on every UserDefaults write.
+    let previewColumn = PreviewColumnSetting.shared
 
     /// Active theme token table; every color below reads from this.
     var tokens: ThemeTokens { settings.theme }

@@ -44,7 +44,9 @@ struct ClipCardView: View {
     /// Thumbnail decoded off-main on a cache miss. Tagged with its filename so a reused
     /// card never shows the previous clip's image while the task re-runs.
     @State var decodedThumbnail: DecodedThumbnail?
-    @Binding var isRenaming: Bool
+    /// Value (a per-build `Binding` would re-run every card body); `setRenaming` begins/ends the rename.
+    let isRenaming: Bool
+    let setRenaming: (Bool) -> Void
     @ScaledMetric(relativeTo: .body) var placeholderIconSize: CGFloat = 24
 
     /// Actions stay reachable for keyboard users through selection.
@@ -65,7 +67,8 @@ struct ClipCardView: View {
         categoryColors: [Color],
         pinnedCategory: Category?,
         query: String = "",
-        isRenaming: Binding<Bool> = .constant(false),
+        isRenaming: Bool = false,
+        setRenaming: @escaping (Bool) -> Void = { _ in },
         onActivate: @escaping () -> Void,
         onPaste: @escaping () -> Void,
         onPastePlain: @escaping () -> Void,
@@ -88,7 +91,8 @@ struct ClipCardView: View {
         self.categoryColors = categoryColors
         self.pinnedCategory = pinnedCategory
         self.query = query
-        self._isRenaming = isRenaming
+        self.isRenaming = isRenaming
+        self.setRenaming = setRenaming
         self.onActivate = onActivate
         self.onPaste = onPaste
         self.onPastePlain = onPastePlain

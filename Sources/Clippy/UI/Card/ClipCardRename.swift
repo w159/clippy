@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Inline rename for `ClipCardView`: the editable title field, its fill color and
-/// the begin/commit/cancel handlers driven by the `isRenaming` binding.
+/// the begin/commit/cancel handlers driven by the `isRenaming` value and `setRenaming` closure.
 extension ClipCardView {
     /// Inline rename field. The background is the standard editable-field color
     /// (white in light themes, dark in dark themes), which contrasts the card
@@ -41,14 +41,14 @@ extension ClipCardView {
     }
 
     func beginRename() {
-        isRenaming = true
+        setRenaming(true)
     }
 
     /// Text the rename field starts with; commit compares against this exact value.
     var renameSeed: String { clip.userTitle ?? clip.displayTitle }
 
     func commitRename(_ value: String) {
-        isRenaming = false
+        setRenaming(false)
         switch RenameOutcome.resolve(input: value, seeded: renameSeed, sourceAppName: clip.sourceAppName) {
         case .unchanged: break
         case .clear: onRename(nil)
@@ -57,6 +57,6 @@ extension ClipCardView {
     }
 
     func cancelRename() {
-        isRenaming = false
+        setRenaming(false)
     }
 }

@@ -1,3 +1,4 @@
+import Observation
 import Synchronization
 import XCTest
 @testable import Clippy
@@ -78,6 +79,32 @@ final class PreviewLogicTests: XCTestCase {
         XCTAssertTrue(PreviewColumnPreferences.isEnabled(defaults))
         PreviewColumnPreferences.setEnabled(false, defaults: defaults)
         XCTAssertFalse(PreviewColumnPreferences.isEnabled(defaults))
+    }
+
+    /// The panel reads the preview-column flag through `PreviewColumnSetting`. The `@AppStorage` it replaced re-ran
+    /// the whole panel body on any UserDefaults write (CI `_printChanges` showed "ClipListView:
+    /// _previewColumnEnabled changed." on a search keystroke). This pins that an unrelated write and a same-value
+    /// rewrite notify nobody, and that a real change notifies once and is read live.
+    func testPreviewColumnSettingNotifiesOnlyOnRealChange() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "PreviewLogicTests.\(UUID().uuidString)"))
+        let setting = PreviewColumnSetting(defaults: defaults)
+        XCTAssertTrue(setting.isEnabled)
+
+        let counter = ObservationCounter()
+        withObservationTracking { _ = setting.isEnabled } onChange: { counter.increment() }
+        defaults.set("x", forKey: "unrelated.key")
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        XCTAssertEqual(counter.count, 0, "an unrelated key write must not fire the observer")
+        XCTAssertTrue(setting.isEnabled)
+
+        PreviewColumnPreferences.setEnabled(true, defaults: defaults)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        XCTAssertEqual(counter.count, 0, "rewriting the same value must not fire the observer")
+
+        PreviewColumnPreferences.setEnabled(false, defaults: defaults)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        XCTAssertEqual(counter.count, 1, "a changed enabled value must fire the observer once")
+        XCTAssertFalse(setting.isEnabled)
     }
 
     /// Tight space collapses the sidebar to its rail instead of squeezing the list.
