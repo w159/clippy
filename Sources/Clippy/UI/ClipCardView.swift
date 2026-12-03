@@ -120,6 +120,7 @@ struct ClipCardView: View {
     var body: some View {
         #if DEBUG
         let _ = ClipListRenderProbe.noteRow(clip.id)
+        let _ = ClipListRenderProbe.logChanges(Self.self)
         #endif
         // Presentational (no Button): a Button would swallow the press and block
         // .draggable. Clicks are routed by the parent's tap gestures.

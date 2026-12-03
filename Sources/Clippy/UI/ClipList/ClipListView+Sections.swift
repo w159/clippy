@@ -358,7 +358,12 @@ struct ListBuildGate<Content: View>: View, @MainActor Equatable {
 
     static func == (lhs: Self, rhs: Self) -> Bool { lhs.key == rhs.key }
 
-    var body: some View { content() }
+    var body: some View {
+        #if DEBUG
+        let _ = ClipListRenderProbe.logChanges(Self.self)
+        #endif
+        content()
+    }
 }
 
 /// Observes `GridPreferences` so only the list body re-renders on a density or
@@ -371,6 +376,11 @@ struct GridPreferencesReader<Content: View>: View {
         self.content = content
     }
 
-    var body: some View { content(prefs) }
+    var body: some View {
+        #if DEBUG
+        let _ = ClipListRenderProbe.logChanges(Self.self)
+        #endif
+        content(prefs)
+    }
 }
 

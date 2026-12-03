@@ -216,6 +216,7 @@ struct ClipListView: View {
     var body: some View {
         #if DEBUG
         ClipListRenderProbe.noteParent()
+        ClipListRenderProbe.logChanges(Self.self)
         #endif
         return keystrokeAlertLayer
     }

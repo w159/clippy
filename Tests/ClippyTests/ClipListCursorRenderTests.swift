@@ -172,7 +172,12 @@ final class ClipListCursorRenderTests: XCTestCase {
         let variant = "\(clips) clips"
         XCTAssertTrue(window.firstResponder is NSTextView, "the search field must have focus")
         ClipListRenderProbe.reset()
+        // _printChanges names the dependency that invalidated each probed body; on only for the keystroke and publish phases.
+        print("PRINTCHANGES begin keystroke [\(variant)]")
+        ClipListRenderProbe.printChanges = true
+        defer { ClipListRenderProbe.printChanges = false }
         let ms = keystrokeSample { press(.letter("b")) }
+        print("PRINTCHANGES end keystroke [\(variant)]")
         XCTAssertEqual(store.query, "b", "the key must reach the search field")
         print("PERFMEASURE render.keystroke.ms \(String(format: "%.1f", ms)) ms [\(variant)]")
         printRenderCounts("keystroke", variant: variant)
@@ -187,12 +192,15 @@ final class ClipListCursorRenderTests: XCTestCase {
 
         // The debounced search lands: the same wait as testLatencySearchTyping.
         ClipListRenderProbe.reset()
+        print("PRINTCHANGES begin publish [\(variant)]")
         let waitStart = ContinuousClock.now
         pump(until: "results for the query", timeout: 10) {
             self.store.completedQuery == "b" && !self.store.hasPendingSearch
         }
         window.contentView?.layoutSubtreeIfNeeded()
         window.displayIfNeeded()
+        print("PRINTCHANGES end publish [\(variant)]")
+        ClipListRenderProbe.printChanges = false
         let parts = (ContinuousClock.now - waitStart).components
         print("PERFMEASURE render.publish.ms \(String(format: "%.1f", Double(parts.seconds) * 1000 + Double(parts.attoseconds) / 1e15)) ms [\(variant)]")
         printRenderCounts("publish", variant: variant)
