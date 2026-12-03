@@ -16,6 +16,16 @@ extension ClipListView {
         )
     }
 
+    /// Resets for a presentation this list has not applied yet, then applies the launch request that waited for
+    /// it. Idempotent per generation, so `onChange` and `onAppear` can both call it.
+    func applyPendingPresentation() {
+        let generation = PanelPresentation.shared.generation
+        guard generation != appliedPresentation else { return }
+        appliedPresentation = generation
+        resetForNewPresentation()
+        applyLaunchRequest()
+    }
+
     /// Puts the view back to what a newly built panel showed: History pane, cursor on the top row, no
     /// selection, no overlays, alerts, sheets or status banner, and the search field focused.
     func resetForNewPresentation() {

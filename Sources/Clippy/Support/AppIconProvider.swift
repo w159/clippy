@@ -11,8 +11,15 @@ import SwiftUI
 final class AppIconProvider {
     static let shared = AppIconProvider()
 
-    /// The only observed state: a view that read a missing icon is invalidated when it is filled in.
-    private var iconCache: [String: NSImage] = [:]
+    /// One observable slot per bundle id. A view observes only the slots it read, so a finished load
+    /// invalidates the views showing that app, not every view that read any icon.
+    @MainActor @Observable
+    private final class IconSlot {
+        var image: NSImage?
+    }
+
+    /// The slots themselves are not observed (only each slot's `image` is).
+    @ObservationIgnored private var slots: [String: IconSlot] = [:]
     @ObservationIgnored private var colorCache: [String: NSColor] = [:]
     @ObservationIgnored private var missingBundleIDs: Set<String> = []
     @ObservationIgnored private var loading: Set<String> = []
@@ -22,13 +29,22 @@ final class AppIconProvider {
     /// The icon when it is cached, else nil and a background load that fills it in.
     func icon(forBundleID bundleID: String?) -> NSImage? {
         guard let bundleID, !missingBundleIDs.contains(bundleID) else { return nil }
-        if let cached = iconCache[bundleID] { return cached }
+        let iconSlot = slot(for: bundleID)
+        // Reading `image` registers this view on this bundle id's slot alone.
+        if let cached = iconSlot.image { return cached }
         startLoading(bundleID)
         return nil
     }
 
     /// True once `bundleID` has a cached icon.
-    func hasCachedIcon(forBundleID bundleID: String) -> Bool { iconCache[bundleID] != nil }
+    func hasCachedIcon(forBundleID bundleID: String) -> Bool { slots[bundleID]?.image != nil }
+
+    private func slot(for bundleID: String) -> IconSlot {
+        if let existing = slots[bundleID] { return existing }
+        let created = IconSlot()
+        slots[bundleID] = created
+        return created
+    }
 
     private func startLoading(_ bundleID: String) {
         guard loading.insert(bundleID).inserted else { return }
@@ -41,7 +57,7 @@ final class AppIconProvider {
     private func finishLoading(_ bundleID: String, _ loaded: LoadedIcon) {
         loading.remove(bundleID)
         if let image = loaded.image {
-            iconCache[bundleID] = image
+            slot(for: bundleID).image = image
         } else {
             missingBundleIDs.insert(bundleID)
         }

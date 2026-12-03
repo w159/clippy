@@ -129,6 +129,9 @@ final class PanelController: NSObject, NSWindowDelegate {
         let interactionAtShow = panelInteractionGeneration
         panel.setFrame(initialFrame, display: false)
         panel.makeKeyAndOrderFront(nil)
+        // The list's own reset focuses the search field, but it may run before the window is key. Ask again once
+        // the window is key so every show (including the first one after unlock) lands in the search field.
+        if !locked { requestSearchFocusWhenKey() }
         if settings.positionMode == .caret {
             // AX can block in another process. Let the panel appear now, then
             // query the app that had focus before Clippy's panel took focus.
@@ -163,6 +166,8 @@ final class PanelController: NSObject, NSWindowDelegate {
             settings.panelHeight = panel.frame.height
         }
         panel.orderOut(nil)
+        // The hidden panel keeps its event monitors off; the next show starts them again.
+        PanelPresentation.shared.end()
         // Privacy: drop screen-derived context when the panel closes.
         store.clearSuggestions()
         // Release paged-in history and drop any page still loading, so a hidden panel holds only the resident window.

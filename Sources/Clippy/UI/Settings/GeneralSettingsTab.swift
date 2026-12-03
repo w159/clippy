@@ -19,7 +19,7 @@ struct GeneralSettingsTab: View {
             SettingsPaneActionsSection()
         }
         .formStyle(.grouped)
-        .task { launchStatus = LaunchAtLogin.status }
+        .onSettingsPaneActivated { launchStatus = LaunchAtLogin.status }
         .confirmationDialog("Reset all settings to defaults?", isPresented: $showResetConfirmation, titleVisibility: .visible) {
             Button("Reset All Settings", role: .destructive) { settings.resetAllToDefaults() }
             Button("Cancel", role: .cancel) {}

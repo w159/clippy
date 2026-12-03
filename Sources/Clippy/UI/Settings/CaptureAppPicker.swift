@@ -57,7 +57,7 @@ struct AppPickerMenu: View {
         }
         .menuIndicator(.visible)
         .fixedSize()
-        .task { await reloadRunning(excluding: excluded) }
+        .settingsPaneTask { await reloadRunning(excluding: excluded) }
         .onChange(of: excluded) { _, newValue in Task { await reloadRunning(excluding: newValue) } }
     }
 

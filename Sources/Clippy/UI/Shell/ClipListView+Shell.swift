@@ -106,6 +106,8 @@ extension ClipListView {
 
     /// Runs the `clippy://` request waiting for the panel, if any.
     func applyLaunchRequest() {
+        // While the lock view is up the request stays queued; the list applies it when it is shown after unlock.
+        guard !PanelPresentation.shared.lockShowing else { return }
         guard let action = PanelLaunchRequest.shared.take() else { return }
         switch action {
         case .search(let query):

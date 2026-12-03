@@ -1,7 +1,10 @@
 import AppKit
+import Observation
 import SwiftUI
 import XCTest
 @testable import Clippy
+
+private final class ChangeCounter: @unchecked Sendable { var n = 0 }
 
 /// The panel builds its SwiftUI tree once and reuses it across show/hide. These tests pin that reuse and
 /// that everything a fresh view used to reset is reset on the next show.
@@ -19,19 +22,41 @@ final class PanelReuseTests: XCTestCase {
 
     // MARK: - No window needed
 
-    func testBeginPostsOneNotificationAndCountsGenerations() {
-        let center = NotificationCenter()
-        var received = 0
-        let token = center.addObserver(forName: .clippyPanelPresentationBegan, object: nil, queue: nil) { _ in
-            received += 1
-        }
-        defer { center.removeObserver(token) }
+    func testBeginAdvancesObservedGenerationEachTime() {
         let presentation = PanelPresentation()
-        presentation.begin(center: center)
-        presentation.begin(center: center)
-        XCTAssertEqual(received, 2)
+        let counter = ChangeCounter()
+        func arm() {
+            withObservationTracking { _ = presentation.generation } onChange: { counter.n += 1 }
+        }
+        arm()
+        presentation.begin()
+        XCTAssertEqual(counter.n, 1, "a begin() is observable, so onChange(of: generation) fires")
+        arm()
+        presentation.begin()
+        XCTAssertEqual(counter.n, 2)
         XCTAssertEqual(presentation.generation, 2)
         XCTAssertEqual(presentation.resetCount, 0, "only a list that resets itself records a reset")
+    }
+
+    func testEndMarksPresentationHiddenAndBeginShowsAgain() {
+        let presentation = PanelPresentation()
+        XCTAssertFalse(presentation.isShown)
+        presentation.begin()
+        XCTAssertTrue(presentation.isShown)
+        presentation.end()
+        XCTAssertFalse(presentation.isShown, "hide() stops the list's event monitors through this flag")
+        presentation.begin()
+        XCTAssertTrue(presentation.isShown)
+        XCTAssertEqual(presentation.generation, 2)
+    }
+
+    func testLaunchRequestStaysQueuedUntilTaken() {
+        var queue = PanelLaunchQueue()
+        let now = Date()
+        queue.post(.palette, now: now)
+        // Nothing consumed it while the lock view was up; the first take after unlock still gets it.
+        XCTAssertEqual(queue.take(now: now.addingTimeInterval(5)), .palette)
+        XCTAssertNil(queue.take(now: now.addingTimeInterval(5)), "taken once")
     }
 
     func testRecordResetKeepsBeforeAndAfter() {
@@ -94,6 +119,45 @@ final class PanelReuseTests: XCTestCase {
         XCTAssertFalse(reset.after.filtersExpanded)
         XCTAssertFalse(reset.after.deletionPromptOpen)
         XCTAssertEqual(reset.after.query, "")
+    }
+
+    func testTwoHideShowCyclesEachResetThroughTheGeneration() throws {
+        let controller = try makeController()
+        controller.show()
+        pump(until: "first reset") { PanelPresentation.shared.resetCount > 0 }
+        for _ in 0..<2 {
+            let resets = PanelPresentation.shared.resetCount
+            let generation = PanelPresentation.shared.generation
+            controller.hide()
+            controller.show()
+            XCTAssertEqual(PanelPresentation.shared.generation, generation + 1)
+            pump(until: "reset for the new generation") { PanelPresentation.shared.resetCount > resets }
+            XCTAssertEqual(PanelPresentation.shared.lastReset?.after.cursorIndex, 0)
+        }
+    }
+
+    func testLaunchRequestWhileLockedIsNotConsumedByTheList() throws {
+        let controller = try makeController()
+        controller.show()
+        pump(until: "list mounted") { PanelPresentation.shared.resetCount > 0 }
+        PanelPresentation.shared.lockShowing = true
+        PanelLaunchRequest.shared.post(.palette)
+        pump(seconds: 0.5)
+        XCTAssertEqual(PanelLaunchRequest.shared.take(), .palette, "the list left the request queued while the lock view showed")
+        PanelPresentation.shared.lockShowing = false
+    }
+
+    func testEventMonitorsRunOnlyWhileShown() throws {
+        let controller = try makeController()
+        let baseline = PanelEventMonitor.installedCount
+        controller.show()
+        pump(until: "monitors installed") { PanelEventMonitor.installedCount > baseline }
+        controller.hide()
+        pump(until: "monitors removed") { PanelEventMonitor.installedCount == baseline }
+        controller.show()
+        pump(until: "monitors installed again") { PanelEventMonitor.installedCount > baseline }
+        controller.hide()
+        pump(until: "monitors removed again") { PanelEventMonitor.installedCount == baseline }
     }
 
     // MARK: - Helpers

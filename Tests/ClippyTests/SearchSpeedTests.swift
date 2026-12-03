@@ -6,7 +6,7 @@ import XCTest
 /// whole-word tier fills the page, an unchanged result order, and cheap result publishing.
 @MainActor
 final class SearchSpeedTests: XCTestCase {
-    private func indexNames(_ queue: DatabaseQueue) throws -> [String] {
+    private func indexNames(_ queue: any DatabaseReader) throws -> [String] {
         try queue.read { db in
             try String.fetchAll(
                 db, sql: "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'clips'")

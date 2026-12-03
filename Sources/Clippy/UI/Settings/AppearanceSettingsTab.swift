@@ -287,7 +287,7 @@ struct CustomColorRow: View {
         } label: {
             Text(title).lineLimit(1)
         }
-        .task {
+        .onSettingsPaneActivated {
             draft = hex.wrappedValue
             pickerColor = displayedColor
             showsWell = true

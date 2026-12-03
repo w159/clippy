@@ -1,4 +1,5 @@
 import AppKit
+import os
 
 /// Local NSEvent monitors for the panel: right-clicks (so a right-clicked card
 /// can be selected before its context menu builds, KEY-07) and modifier changes
@@ -12,14 +13,23 @@ final class PanelEventMonitor {
         if let token = NSEvent.addLocalMonitorForEvents(matching: .rightMouseDown, handler: { event in
             onRightMouseDown()
             return event
-        }) { tokens.append(token) }
+        }) { tokens.append(token); Self.installed.withLock { $0 += 1 } }
         if let token = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged, handler: { event in
             onFlagsChanged(event.modifierFlags)
             return event
-        }) { tokens.append(token) }
+        }) { tokens.append(token); Self.installed.withLock { $0 += 1 } }
     }
 
+    /// True while the monitors are installed.
+    var isRunning: Bool { !tokens.isEmpty }
+
+    /// Monitors installed across every instance (tests assert a hidden panel holds none).
+    static var installedCount: Int { installed.withLock { $0 } }
+    private static let installed = OSAllocatedUnfairLock(initialState: 0)
+
     func stop() {
+        guard !tokens.isEmpty else { return }
+        Self.installed.withLock { $0 -= tokens.count }
         tokens.forEach(NSEvent.removeMonitor)
         tokens.removeAll()
     }

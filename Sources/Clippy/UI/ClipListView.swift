@@ -78,6 +78,8 @@ struct ClipListView: View {
     @State var listHeight: CGFloat = 0
     /// Local event monitor for right-click and modifier changes.
     @State var eventMonitor = PanelEventMonitor()
+    /// The last `PanelPresentation.generation` this list reset for (see `applyPendingPresentation`).
+    @State var appliedPresentation = 0
     /// AI runner used by the context-menu AI submenu.
     @State var aiRunner = AIActionRunner()
     /// The clip the AI action is being run against (needed so onApply can write back).
@@ -233,13 +235,20 @@ struct ClipListView: View {
         panelLayout
         .onReceive(NotificationCenter.default.publisher(for: .clippyPasteResult)) { handlePasteResult($0.object) }
         // The panel reuses this view across show/hide; each show resets what a fresh view started with.
-        .onReceive(NotificationCenter.default.publisher(for: .clippyPanelPresentationBegan)) { _ in resetForNewPresentation() }
+        // The reset is driven by an observed generation, not a notification: a list re-attached after the lock
+        // view swap applies any generation it missed in onAppear, so a reset can never be lost to subscription timing.
+        .onChange(of: PanelPresentation.shared.generation) { _, _ in applyPendingPresentation() }
+        // Event monitors live only while the panel is shown.
+        .onChange(of: PanelPresentation.shared.isShown) { _, shown in
+            if shown { startEventMonitor() } else { eventMonitor.stop() }
+        }
         .onChange(of: store.storageWarning) { _, usage in handleStorageWarning(usage) }
         .onChange(of: store.categoryError) { _, message in handleCategoryError(message) }
         .onAppear {
             // The cursor model is not derived from the list on every body: seed it with the clips already shown.
             handleClipsChanged()
-            startEventMonitor()
+            if PanelPresentation.shared.isShown { startEventMonitor() }
+            applyPendingPresentation()
         }
         .onDisappear { eventMonitor.stop() }
         // Preserve selection across DB pulses instead of wiping it on every
@@ -290,7 +299,11 @@ struct ClipListView: View {
     private var launchLayer: some View {
         trackedLayout
         .onAppear { applyLaunchRequest() }
-        .onChange(of: PanelLaunchRequest.shared.token) { _, _ in applyLaunchRequest() }
+        .onChange(of: PanelLaunchRequest.shared.token) { _, _ in
+            // A request posted right after show() must land after that show's reset, not be wiped by it.
+            applyPendingPresentation()
+            applyLaunchRequest()
+        }
     }
 
     private var sheetsLayer: some View {

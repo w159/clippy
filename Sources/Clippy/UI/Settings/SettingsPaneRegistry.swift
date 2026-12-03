@@ -275,13 +275,20 @@ struct SettingsPaneStack: View {
 
     var body: some View {
         let selected = model.selection
-        ZStack {
-            ForEach(visited.mounted(selected: selected)) { pane in
-                SettingsPaneSlot(pane: pane, model: model, isActive: pane == selected, reduceMotion: reduceMotion)
-                    .zIndex(pane == selected ? 1 : 0)
+        // The panes sit in an overlay of a flexible clear base, so no pane's intrinsic size (hidden ones included)
+        // can change the detail area or the window: it is always exactly what the window gives it.
+        Color.clear
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overlay {
+                ZStack {
+                    ForEach(visited.mounted(selected: selected)) { pane in
+                        SettingsPaneSlot(pane: pane, model: model, isActive: pane == selected, reduceMotion: reduceMotion)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .zIndex(pane == selected ? 1 : 0)
+                    }
+                }
             }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
         .onChange(of: selected, initial: true) { _, pane in _ = visited.visit(pane) }
         .task(id: selected) { await settle() }
         // The pane title lives in the window toolbar, the same for every pane.
@@ -300,10 +307,9 @@ private struct SettingsPaneSlot: View {
     var body: some View {
         ScrollViewReader { proxy in
             SettingsPaneRegistry.view(for: pane)
-                .onChange(of: model.jumpToken) { _, _ in
-                    guard isActive, let target = model.flashRow else { return }
-                    withAnimation(ClippyMotion.animation(.standard, reduce: reduceMotion)) { proxy.scrollTo(target, anchor: .center) }
-                }
+                .onChange(of: model.jumpToken) { _, _ in scrollToPendingJump(proxy) }
+                // A kept-alive pane that becomes active while a jump is pending (token already changed) still scrolls.
+                .onChange(of: isActive) { _, now in if now { scrollToPendingJump(proxy) } }
         }
         .environment(\.settingsShell, model)
         .environment(\.settingsFlashRow, isActive ? model.flashRow : nil)
@@ -312,5 +318,10 @@ private struct SettingsPaneSlot: View {
         .opacity(isActive ? 1 : 0)
         .allowsHitTesting(isActive)
         .accessibilityHidden(!isActive)
+    }
+
+    private func scrollToPendingJump(_ proxy: ScrollViewProxy) {
+        guard isActive, let target = model.flashRow else { return }
+        withAnimation(ClippyMotion.animation(.standard, reduce: reduceMotion)) { proxy.scrollTo(target, anchor: .center) }
     }
 }

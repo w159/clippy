@@ -141,7 +141,7 @@ extension ClipListView {
             .onChange(of: store.query) { _, _ in proxy.scrollTo(Self.topAnchorID, anchor: .top) }
             .onChange(of: selection) { _, _ in proxy.scrollTo(Self.topAnchorID, anchor: .top) }
             // A reused panel shows at the top: its scroll offset belonged to the previous presentation.
-            .onReceive(NotificationCenter.default.publisher(for: .clippyPanelPresentationBegan)) { _ in
+            .onChange(of: PanelPresentation.shared.generation) { _, _ in
                 Task { @MainActor in proxy.scrollTo(Self.topAnchorID, anchor: .top) }
             }
             // KEY-06: the list itself takes focus and handles navigation keys.
@@ -181,6 +181,9 @@ extension ClipListView {
             // The foot coming on screen is the scroll trigger; the store chains pages while it stays visible.
             .onAppear { store.setOlderFooterVisible(true) }
             .onDisappear { store.setOlderFooterVisible(false) }
+            // `resetOlder` cleared footerVisible on hide; a foot still in the hierarchy would not fire onAppear
+            // again, so each applied presentation recreates it and the trigger re-arms.
+            .id(appliedPresentation)
         }
     }
 

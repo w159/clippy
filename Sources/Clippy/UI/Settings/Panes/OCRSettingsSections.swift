@@ -13,6 +13,12 @@ struct OCRSettingsSections: View {
     @State private var indexEnabled = OCRIndexPreferences.isEnabled
     @State private var pending: Int?
     @State private var confirmOff = false
+    @Environment(\.settingsPaneActive) private var paneActive
+
+    private struct PendingPollKey: Hashable {
+        let indexEnabled: Bool
+        let paneActive: Bool
+    }
 
     /// Creates the sections.
     init(notice: Binding<PaneNotice?>) { self._notice = notice }
@@ -40,7 +46,10 @@ struct OCRSettingsSections: View {
                 }
             }
             // Task and dialog modifiers sit on one section: on a Group they would apply to each child.
-            .task(id: indexEnabled) { await refreshPending() }
+            // The pending count is live state: the poll stops while the kept-alive pane is hidden and restarts when it is shown.
+            .task(id: PendingPollKey(indexEnabled: indexEnabled, paneActive: paneActive)) {
+                if paneActive { await refreshPending() }
+            }
             .confirmationDialog("Turn off OCR indexing?", isPresented: $confirmOff, titleVisibility: .visible) {
                 Button("Turn Off and Delete Recognized Text", role: .destructive) { applyIndex(false, deleteText: true) }
                 Button("Turn Off, Keep Text") { applyIndex(false, deleteText: false) }

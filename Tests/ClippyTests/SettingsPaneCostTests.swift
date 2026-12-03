@@ -1,3 +1,6 @@
+import AppKit
+import Observation
+import SwiftUI
 import XCTest
 @testable import Clippy
 
@@ -75,6 +78,41 @@ final class SettingsPaneCostTests: XCTestCase {
         XCTAssertTrue(SettingsPaneID.allCases.filter { $0 != .scripts }.allSatisfy(\.retainsView))
     }
 
+    // MARK: - Activation hook
+
+    /// A kept-alive pane runs `onSettingsPaneActivated` on its first appearance while active and again on every
+    /// later activation, never while hidden. Needs a window server, so it runs only with `CLIPPY_UI_HARNESS=1`.
+    @MainActor
+    func testActivationHookRunsOnEveryActivation() throws {
+        guard ProcessInfo.processInfo.environment["CLIPPY_UI_HARNESS"] == "1" else {
+            throw XCTSkip("Set CLIPPY_UI_HARNESS=1 to host a view in a real window")
+        }
+        let probe = ActivationProbe()
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 100),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = NSHostingView(rootView: ActivationProbeView(probe: probe))
+        window.orderFrontRegardless()
+        defer { window.orderOut(nil) }
+
+        func pump() {
+            let end = Date().addingTimeInterval(0.3)
+            while Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        }
+        pump()
+        XCTAssertEqual(probe.runs, 1, "first appearance while active")
+        probe.active = false
+        pump()
+        XCTAssertEqual(probe.runs, 1, "hiding the pane does not refresh")
+        probe.active = true
+        pump()
+        XCTAssertEqual(probe.runs, 2, "second visit refreshes")
+        probe.active = false
+        pump()
+        probe.active = true
+        pump()
+        XCTAssertEqual(probe.runs, 3, "third visit refreshes")
+    }
+
     // MARK: - Off-main loads
 
     func testStorageUsageLoadRunsOffTheMainThread() async {
@@ -108,6 +146,22 @@ final class SettingsPaneCostTests: XCTestCase {
         XCTAssertEqual(sections[0].options.map(\.id), ["a", "c"])
         XCTAssertEqual(sections[1].options.map(\.id), ["b"])
         XCTAssertEqual(sections.flatMap(\.options).count, options.count, "no option is lost")
+    }
+}
+
+@MainActor @Observable
+private final class ActivationProbe {
+    var active = true
+    var runs = 0
+}
+
+private struct ActivationProbeView: View {
+    let probe: ActivationProbe
+
+    var body: some View {
+        Color.clear
+            .onSettingsPaneActivated { probe.runs += 1 }
+            .environment(\.settingsPaneActive, probe.active)
     }
 }
 

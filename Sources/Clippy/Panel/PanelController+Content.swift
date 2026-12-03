@@ -19,6 +19,7 @@ extension PanelController {
     /// `PanelPresentation.begin()` instead of rebuilding the SwiftUI tree.
     func installContent(in panel: PastePanel, locked: Bool) {
         showsLockView = locked
+        PanelPresentation.shared.lockShowing = locked
         if locked {
             let view = LockView(lock: AppLock.shared, onClose: { [weak self] in self?.hide() })
             panel.contentView = Self.clearHostingView(view.clippyDesignSystem())
@@ -60,8 +61,16 @@ extension PanelController {
                   locked != self.showsLockView else { return }
             self.installContent(in: panel, locked: locked)
             // The reused list was detached while the lock view showed: start it from a clean state.
-            if !locked { PanelPresentation.shared.begin() }
+            if !locked {
+                PanelPresentation.shared.begin()
+                self.requestSearchFocusWhenKey()
+            }
         }
+    }
+
+    /// Asks the search field for focus on the next main-queue turn, after the window has become key.
+    func requestSearchFocusWhenKey() {
+        DispatchQueue.main.async { MainActor.assumeIsolated { PanelFocusRequest.shared.request() } }
     }
 
     /// Hosts SwiftUI content with a clear layer and no titlebar safe area, so the
