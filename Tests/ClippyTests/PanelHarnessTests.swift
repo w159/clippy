@@ -649,6 +649,35 @@ final class PanelHarnessTests: XCTestCase {
         pump(until: "Escape closed the actions") { !self.isShown("Copy as Plain Text") }
     }
 
+    /// Keys sent right after Shift-F10, before the palette field has taken focus, still reach the
+    /// list's key handler. Escape must close the palette and Return must not paste the list clip.
+    func testPaletteKeysBeforeItTakesFocus() throws {
+        try openPanel(appearance: .aqua)
+        try skipUnlessVisionWorks()
+        press(.downArrow)
+        pump(seconds: 0.5)
+
+        // Escape sent in the same turn as Shift-F10 closes the palette, not the panel.
+        press(.f10, flags: .shift)
+        pressEscape()
+        // Give a palette that missed the Escape time to render, so the check below cannot pass early.
+        pump(seconds: 0.8)
+        XCTAssertFalse(isShown("Copy as Plain Text"), "Escape sent before the palette took focus closed it")
+        XCTAssertTrue(window.isVisible, "the Escape closed the palette, not the panel")
+
+        // Return sent in the same turn as Shift-F10 must not paste the clip under the list cursor.
+        pasted = []
+        pastedMany = []
+        press(.f10, flags: .shift)
+        pressReturn()
+        pump(seconds: 0.8)
+        XCTAssertTrue(pasted.isEmpty && pastedMany.isEmpty,
+                      "Return sent before the palette took focus must not paste the list clip")
+        pump(until: "the palette opened") { self.isShown("Copy as Plain Text") }
+        pressEscape()
+        pump(until: "Escape closed the palette") { !self.isShown("Copy as Plain Text") }
+    }
+
     func testDarkPanelScreenshots() throws {
         try openPanel(appearance: .darkAqua)
         screenshot("04-panel-dark")
