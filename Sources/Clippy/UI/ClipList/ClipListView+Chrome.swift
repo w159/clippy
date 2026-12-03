@@ -99,6 +99,9 @@ extension ClipListView {
     }
 
     private func footerContent(selectedCount: Int) -> some View {
+        #if DEBUG
+        ClipListRenderProbe.noteFooter()
+        #endif
         let space = designTokens.metrics.space
         // Footer text lives in the content layer: plain text and a solid badge
         // fill, no Liquid Glass.

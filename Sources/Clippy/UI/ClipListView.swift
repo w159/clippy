@@ -147,6 +147,9 @@ struct ClipListView: View {
     /// selection-change handler can resolve the outgoing pane's anchored clip
     /// (for the assistant context chip) after `selection` has already changed.
     func clips(for selection: PanelSelection) -> [Clip] {
+        #if DEBUG
+        ClipListRenderProbe.noteVisibleClipsCall()
+        #endif
         switch selection {
         case .history, .category:
             // Read the observed inputs on every call (cheap) so SwiftUI keeps tracking them
@@ -167,6 +170,9 @@ struct ClipListView: View {
     }
 
     private func computeClips(for selection: PanelSelection) -> [Clip] {
+        #if DEBUG
+        ClipListRenderProbe.noteVisibleClipsRecompute()
+        #endif
         switch selection {
         case .history:
             let shown = smartFiltered(HistoryPanePolicy.visible(store.clips, query: store.query, isFiled: { store.isPinned($0) }))

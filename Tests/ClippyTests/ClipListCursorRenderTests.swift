@@ -12,6 +12,8 @@ import XCTest
 final class ClipListCursorRenderTests: XCTestCase {
     private static let clipCount = 50
 
+    /// Clips to seed; the keystroke measurement raises it above `clipCount`.
+    private var seedCount = ClipListCursorRenderTests.clipCount
     private var window: NSWindow!
     private var store: ClipStore!
 
@@ -34,9 +36,9 @@ final class ClipListCursorRenderTests: XCTestCase {
     private func seededStore() throws -> ClipStore {
         let db = try makeTestDatabase(self)
         let base = Date().addingTimeInterval(-3600)
-        for index in 0..<Self.clipCount {
+        for index in 0..<seedCount {
             var clip = makeTextClip("Cursor render clip number \(index)", createdAt: base.addingTimeInterval(Double(index) * 60))
-            try db.saveCapturedClip(&clip, cap: 1000)
+            try db.saveCapturedClip(&clip, cap: max(1000, seedCount))
         }
         return ClipStore(database: db, pasteboard: NSPasteboard(name: NSPasteboard.Name("ClippyCursorRender-\(UUID())")))
     }
@@ -62,7 +64,10 @@ final class ClipListCursorRenderTests: XCTestCase {
         window = panel
         makeKeyInActiveApp(panel)
         pump(seconds: 0.5)
-        pump(until: "clips loaded") { self.store.clips.count == Self.clipCount }
+        // A bigger seed loads in pages, so only the default fixture can expect every clip at once.
+        pump(until: "clips loaded") {
+            self.seedCount == Self.clipCount ? self.store.clips.count == Self.clipCount : !self.store.clips.isEmpty
+        }
         pump(until: "search field focused") { self.window.firstResponder is NSTextView }
         pump(seconds: 0.5)
     }
@@ -115,6 +120,81 @@ final class ClipListCursorRenderTests: XCTestCase {
         pump(seconds: 0.3)
         window.contentView?.layoutSubtreeIfNeeded()
         window.displayIfNeeded()
+    }
+
+    // MARK: - Keystroke render measurement
+
+    /// Same timing as `PanelHarnessTests.latencySample`: the action, one run loop pass, layout and draw.
+    private func keystrokeSample(_ action: () -> Void) -> Double {
+        let start = ContinuousClock.now
+        action()
+        RunLoop.main.run(mode: .default, before: Date())
+        window.contentView?.layoutSubtreeIfNeeded()
+        window.displayIfNeeded()
+        let parts = (ContinuousClock.now - start).components
+        return Double(parts.seconds) * 1000 + Double(parts.attoseconds) / 1e15
+    }
+
+    /// One `PERFMEASURE render.<phase>.<name> <n> runs` line per counter.
+    private func printRenderCounts(_ phase: String, variant: String) {
+        let probe = ClipListRenderProbe.self
+        let counts: [(String, Int)] = [
+            ("parent", probe.parentBodyCount),
+            ("searchBar", probe.searchBarCount),
+            ("searchField", probe.searchFieldCount),
+            ("filterRow", probe.filterRowCount),
+            ("listBuilder", probe.listBuilderCount),
+            ("rows", probe.rowBodyCounts.values.reduce(0, +)),
+            ("rowIDs", probe.rowBodyCounts.count),
+            ("gates", probe.gateBodyCounts.values.reduce(0, +)),
+            ("decorations", probe.decorationBodyCounts.values.reduce(0, +)),
+            ("footer", probe.footerCount),
+            ("sidebar", probe.sidebarBodyCount),
+            ("sidebarCountsBuild", probe.sidebarCountsBuildCount),
+            ("preview", probe.previewBodyCount),
+            ("parse", probe.parseCount),
+            ("categoryFilter", probe.categoryFilterRunCount),
+            ("visibleClipsCalls", probe.visibleClipsCallCount),
+            ("visibleClipsRecompute", probe.visibleClipsRecomputeCount),
+        ]
+        for (name, value) in counts {
+            print("PERFMEASURE render.\(phase).\(name) \(value) runs [\(variant)]")
+        }
+    }
+
+    /// What one letter typed into the search field re-renders, measured with the counters in `ClipListRenderProbe`.
+    /// Prints the counts right after the key (the 180 ms search debounce has not fired) and again once the search
+    /// has published. The only assertion is that the query changed, so it cannot pass without typing.
+    private func measureOneKeystroke(clips: Int) throws {
+        seedCount = clips
+        try openPanel()
+        let variant = "\(clips) clips"
+        XCTAssertTrue(window.firstResponder is NSTextView, "the search field must have focus")
+        ClipListRenderProbe.reset()
+        let ms = keystrokeSample { press(.letter("b")) }
+        XCTAssertEqual(store.query, "b", "the key must reach the search field")
+        print("PERFMEASURE render.keystroke.ms \(String(format: "%.1f", ms)) ms [\(variant)]")
+        printRenderCounts("keystroke", variant: variant)
+
+        // The debounced search lands: the same wait as testLatencySearchTyping.
+        ClipListRenderProbe.reset()
+        let waitStart = ContinuousClock.now
+        pump(until: "results for the query", timeout: 10) {
+            self.store.completedQuery == "b" && !self.store.hasPendingSearch
+        }
+        window.contentView?.layoutSubtreeIfNeeded()
+        window.displayIfNeeded()
+        let parts = (ContinuousClock.now - waitStart).components
+        print("PERFMEASURE render.publish.ms \(String(format: "%.1f", Double(parts.seconds) * 1000 + Double(parts.attoseconds) / 1e15)) ms [\(variant)]")
+        printRenderCounts("publish", variant: variant)
+    }
+
+    func testOneSearchKeystrokeRenderCounts() throws {
+        try measureOneKeystroke(clips: 300)
+    }
+
+    func testOneSearchKeystrokeRenderCounts2000() throws {
+        try measureOneKeystroke(clips: 2000)
     }
 
     // MARK: - Tests

@@ -89,7 +89,11 @@ extension ClipListView {
     var showsSearchExtras: Bool { !searchWarnings.isEmpty || showsFilterRow }
 
     /// Warning notice and filter chips stacked under the header.
+    @ViewBuilder
     var searchBar: some View {
+        #if DEBUG
+        let _ = ClipListRenderProbe.noteSearchBar()
+        #endif
         VStack(alignment: .leading, spacing: 2) {
             if !searchWarnings.isEmpty { searchNotice }
             if showsFilterRow {
@@ -104,7 +108,11 @@ extension ClipListView {
     }
 
     /// The text field with a search glyph, grammar help and a clear button.
+    @ViewBuilder
     var searchField: some View {
+        #if DEBUG
+        let _ = ClipListRenderProbe.noteSearchField()
+        #endif
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass")
                 .font(.callout.weight(.medium))

@@ -24,6 +24,9 @@ struct SearchChipsRow: View {
     ]
 
     var body: some View {
+        #if DEBUG
+        let _ = ClipListRenderProbe.noteFilterRow()
+        #endif
         ScrollView(.horizontal, showsIndicators: false) {
             GlassCluster(spacing: tokens.metrics.space.one) {
                 HStack(spacing: tokens.metrics.space.one) {

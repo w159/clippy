@@ -20,6 +20,25 @@ enum ClipListRenderProbe {
     /// `RowDecorations` body runs per clip id.
     static var decorationBodyCounts: [Int64: Int] = [:]
 
+    /// `ClipListView.searchBar` evaluations (the warning notice and chip row container).
+    static var searchBarCount = 0
+    /// `ClipListView.searchField` evaluations (the text field row).
+    static var searchFieldCount = 0
+    /// `SearchChipsRow` body runs (the filter row).
+    static var filterRowCount = 0
+    /// Footer content (`footerContent`) runs.
+    static var footerCount = 0
+    /// `CategorySidePane` body runs.
+    static var sidebarBodyCount = 0
+    /// `SidebarCounts.snapshot` rebuilds (a `ClipStore.sidebarCountsSnapshot` cache miss).
+    static var sidebarCountsBuildCount = 0
+    /// `ClipStore.clipsForCategory` runs that did the filter (cache miss with a query).
+    static var categoryFilterRunCount = 0
+    /// `ClipListView.computeClips` runs (a `visibleClips` memo miss, or an uncached pane).
+    static var visibleClipsRecomputeCount = 0
+    /// `ClipListView.clips(for:)` calls, hit or miss.
+    static var visibleClipsCallCount = 0
+
     static func reset() {
         parentBodyCount = 0
         previewBodyCount = 0
@@ -27,7 +46,29 @@ enum ClipListRenderProbe {
         listBuilderCount = 0
         gateBodyCounts = [:]
         decorationBodyCounts = [:]
+        searchBarCount = 0
+        searchFieldCount = 0
+        filterRowCount = 0
+        footerCount = 0
+        sidebarBodyCount = 0
+        sidebarCountsBuildCount = 0
+        categoryFilterRunCount = 0
+        visibleClipsRecomputeCount = 0
+        visibleClipsCallCount = 0
+        ClipQueryParseCounter.reset()
     }
+
+    static func noteSearchBar() { searchBarCount += 1 }
+    static func noteSearchField() { searchFieldCount += 1 }
+    static func noteFilterRow() { filterRowCount += 1 }
+    static func noteFooter() { footerCount += 1 }
+    static func noteSidebar() { sidebarBodyCount += 1 }
+    static func noteSidebarCountsBuild() { sidebarCountsBuildCount += 1 }
+    static func noteCategoryFilterRun() { categoryFilterRunCount += 1 }
+    static func noteVisibleClipsRecompute() { visibleClipsRecomputeCount += 1 }
+    static func noteVisibleClipsCall() { visibleClipsCallCount += 1 }
+    /// `ClipQueryParser.parse` calls from any thread (the search runs off the main actor).
+    static var parseCount: Int { ClipQueryParseCounter.count }
 
     static func noteParent() { parentBodyCount += 1 }
     static func notePreview() { previewBodyCount += 1 }
@@ -35,6 +76,30 @@ enum ClipListRenderProbe {
     static func noteList() { listBuilderCount += 1 }
     static func noteGate(_ id: Int64?) { gateBodyCounts[id ?? -1, default: 0] += 1 }
     static func noteDecorations(_ id: Int64?) { decorationBodyCounts[id ?? -1, default: 0] += 1 }
+}
+
+/// Thread-safe counter for `ClipQueryParser.parse`, which the database search calls off the main actor.
+enum ClipQueryParseCounter {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var value = 0
+
+    static var count: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return value
+    }
+
+    static func note() {
+        lock.lock()
+        value += 1
+        lock.unlock()
+    }
+
+    static func reset() {
+        lock.lock()
+        value = 0
+        lock.unlock()
+    }
 }
 #endif
 

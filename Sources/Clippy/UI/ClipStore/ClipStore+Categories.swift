@@ -112,6 +112,9 @@ extension ClipStore {
             ordered = recents.filter { membership[$0.id ?? -1]?.contains(categoryID) == true }
         }
         guard !trimmed.isEmpty else { return ordered }
+        #if DEBUG
+        ClipListRenderProbe.noteCategoryFilterRun()
+        #endif
         let parsed = parsedLocalQuery(trimmed)
         // A clip the History search found belongs here too, so both panes find the same clips.
         let filtered = ordered.filter { hitsByID[$0.id ?? -1] != nil || $0.matchesLocally(parsed) }
@@ -192,6 +195,9 @@ extension ClipStore {
         _ = clips
         let version = categoryPaneVersion
         if let cached = sidebarCountsCache, cached.version == version { return cached }
+        #if DEBUG
+        ClipListRenderProbe.noteSidebarCountsBuild()
+        #endif
         let built = SidebarCounts.snapshot(clipIDs: clips.map(\.id), membership: membership, version: version)
         sidebarCountsCache = built
         return built

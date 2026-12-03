@@ -193,6 +193,9 @@ enum ClipKindToken: String, CaseIterable, Codable {
 
 enum ClipQueryParser {
     static func parse(_ raw: String, now: Date = Date(), calendar: Calendar = .current) -> ParsedQuery {
+        #if DEBUG
+        ClipQueryParseCounter.note()
+        #endif
         var builder = Builder(now: now, calendar: calendar)
         for token in QueryTokenizer.tokens(in: raw) { builder.consume(token) }
         return builder.finish()

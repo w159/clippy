@@ -51,6 +51,9 @@ struct CategorySidePane: View {
     }
 
     var body: some View {
+        #if DEBUG
+        let _ = ClipListRenderProbe.noteSidebar()
+        #endif
         Group {
             if isRail { rail } else { expanded }
         }
