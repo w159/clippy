@@ -134,7 +134,9 @@ extension ClipListView {
                                                 followsTop: selectionFollowsTop, previousIndex: selectedIndex)
         let anchor = clips.indices.contains(index) ? clips[index].id : nil
         // The anchor is recomputed from the new list, so it is set here, not by the commit.
+        // The commit also re-publishes the cursor clip when its content changed under the same id (edit, rename, OCR).
         cursor.commit(index: index, clips: clips, published: keptIDs, updateAnchor: false)
+        cursor.prune(keeping: newIDs)
         if anchor != anchoredClipID { anchoredClipID = anchor }
         attemptPendingReveal()
     }

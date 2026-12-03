@@ -180,4 +180,47 @@ final class ClipCursorModelTests: XCTestCase {
         XCTAssertNil(model.cursorClip)
         XCTAssertNil(model.cursorID)
     }
+
+    // MARK: - Follow-up: cursor clip refresh, flag pruning, auto-file state
+
+    func testCursorClipRefreshesWhenTheSameIDChangesContentAndTheRowShifts() {
+        var clips = makeClips(5)
+        let model = ClipCursorModel()
+        model.commit(index: 2, clips: clips, published: [])
+        // A new capture lands above and the cursor clip (id 3) is edited in the same pulse.
+        clips[2].userTitle = "Edited"
+        var newTop = makeTextClip("new")
+        newTop.id = 99
+        let updated = [newTop] + clips
+        model.commit(index: 3, clips: updated, published: [], updateAnchor: false)
+        XCTAssertEqual(model.cursorID, 3)
+        XCTAssertEqual(model.cursorClip?.userTitle, "Edited")
+    }
+
+    func testPruneKeepsOnlyFlagsOfPresentIDsPlusTheCursorAndHoverRows() {
+        let clips = makeClips(10)
+        let model = ClipCursorModel()
+        for id in 1...10 { _ = model.rowState(for: Int64(id)) }
+        model.commit(index: 0, clips: clips, published: [])
+        model.hoverChanged(id: 2, inside: true)
+        XCTAssertEqual(model.flagCount, 10)
+        model.prune(keeping: [4, 5, 6])
+        // 4, 5, 6 present; 1 is the cursor row; 2 is hovered.
+        XCTAssertEqual(model.flagCount, 5)
+        // A pruned row that comes back gets flags built from the current state.
+        XCTAssertFalse(model.rowState(for: 9).isSelected)
+        XCTAssertTrue(model.rowState(for: 1).isCursor)
+    }
+
+    func testAutoFileStateWritesOnlyOnChange() {
+        let model = ClipCursorModel()
+        model.setAutoFile(clipID: nil, items: [])
+        XCTAssertNil(model.autoFileClipID)
+        XCTAssertTrue(model.autoFileItems.isEmpty)
+        model.setAutoFile(clipID: 7, items: [], contentKey: "k")
+        XCTAssertEqual(model.autoFileClipID, 7)
+        XCTAssertEqual(model.autoFileContentKey, "k")
+        model.reset()
+        XCTAssertNil(model.autoFileClipID)
+    }
 }

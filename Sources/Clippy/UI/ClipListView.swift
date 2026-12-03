@@ -223,7 +223,7 @@ struct ClipListView: View {
         .background(paletteShortcut)
         .ocrResultSheet(store: store, onPaste: onPaste)
         .background {
-            CursorSideEffects(cursor: cursor, store: store, features: $features, revealedClipID: $revealedClipID)
+            CursorSideEffects(cursor: cursor, store: store, revealedClipID: $revealedClipID)
         }
         .modifier(ClipListFeatureModifier(store: store, smartCollections: smartCollections, features: $features))
     }
@@ -250,7 +250,7 @@ struct ClipListView: View {
         // Filing or pinning changes what a pane lists without touching
         // store.clips; the cursor must be re-clamped then too.
         .onChange(of: store.membership) { _, _ in handleClipsChanged() }
-        .onChange(of: suggestionClipIDs) { _, _ in handleClipsChanged() }
+        .onChange(of: suggestionClips) { _, _ in handleClipsChanged() }
         // The cursor clip is a stored value now (not re-read from the list each body): refresh it when the pane's
         // list changes without store.clips (smart filter, category reorder).
         .onChange(of: features.smartClips) { _, _ in handleClipsChanged() }

@@ -11,18 +11,6 @@ final class PreviewAndFeatureStateTests: XCTestCase {
 
     // MARK: - Auto-file state (cursor-path writes)
 
-    func testFreshFeatureStateHoldsNoAutoFileState() {
-        XCTAssertFalse(ClipListFeatureState().hasAutoFileState)
-    }
-
-    func testAutoFileStateIsDetectedByClipIDOrItems() {
-        var state = ClipListFeatureState()
-        state.autoFileClipID = 7
-        XCTAssertTrue(state.hasAutoFileState)
-        state.autoFileClipID = nil
-        XCTAssertFalse(state.hasAutoFileState)
-    }
-
     func testAutoFileOptInDefaultsToOffInThrowawayDefaults() throws {
         let suite = "PreviewAndFeatureStateTests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

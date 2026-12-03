@@ -4,8 +4,9 @@ import AppKit
 // Suggestions pane wiring for `ClipListView` (selection == .suggestions).
 
 extension ClipListView {
-    /// Ids of the current suggestions, observed so dismissing or replacing them re-clamps the cursor.
-    var suggestionClipIDs: [Int64?] { store.suggestions.map { $0.clip.id } }
+    /// The current suggestion clips, observed so dismissing or replacing them re-clamps the cursor.
+    /// Compared by value, so a suggestion clip edited in place (same id) refreshes the cursor clip too.
+    var suggestionClips: [Clip] { store.suggestions.map(\.clip) }
 
     /// Smart Suggestions pane: hero header, then either a state view or the
     /// ranked clips as cards wrapped in reason chips, keycaps 1-9 and a row menu.

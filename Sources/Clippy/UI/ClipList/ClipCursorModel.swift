@@ -35,6 +35,10 @@ final class ClipCursorModel {
     private(set) var multiCount = 0
     /// True while Cmd+Option is held: shows the quick-paste digit badges (FEAT-03).
     private(set) var quickPasteVisible = false
+    /// Auto-file suggestion held for `autoFileClipID` (the tray follows it). Lives here, not in the panel's
+    /// `@State`, so a cursor move onto a row with a suggestion does not re-run `ClipListView.body`.
+    private(set) var autoFileClipID: Int64?
+    private(set) var autoFileItems: [AutoFileTrayItem] = []
 
     /// Row index of the cursor in the visible clips.
     @ObservationIgnored private(set) var cursorIndex = 0
@@ -55,6 +59,9 @@ final class ClipCursorModel {
     @ObservationIgnored private var effective: Set<Int64> = []
     @ObservationIgnored private var flaggedCursorID: Int64?
     @ObservationIgnored private var flags: [Int64: RowSelectionFlags] = [:]
+
+    /// Content key of the suggestion in the tray (read only when it is dismissed).
+    @ObservationIgnored private(set) var autoFileContentKey = ""
 
     /// Test seam: how many flag values were written (a plain move writes 2).
     @ObservationIgnored private(set) var flagWrites = 0
@@ -100,7 +107,29 @@ final class ClipCursorModel {
         if cursorClip != nil { cursorClip = nil }
         anchoredClipID = nil
         applyFlags(selected: [], cursor: nil)
+        setAutoFile(clipID: nil, items: [])
     }
+
+    /// Shows `items` in the auto-file tray for `clipID`. Writes only values that differ.
+    func setAutoFile(clipID: Int64?, items: [AutoFileTrayItem], contentKey: String? = nil) {
+        if let contentKey, autoFileContentKey != contentKey { autoFileContentKey = contentKey }
+        if autoFileItems != items { autoFileItems = items }
+        if autoFileClipID != clipID { autoFileClipID = clipID }
+    }
+
+    /// Hides the tray's items (accepted or dismissed), keeping the clip id.
+    func clearAutoFileItems() {
+        if !autoFileItems.isEmpty { autoFileItems = [] }
+    }
+
+    /// Drops the flags of rows that left the list (`ids` is the pane's current ids); the cursor and hover
+    /// rows keep theirs. A live row that is not in `ids` is leaving, and a later row rebuilds its flags.
+    func prune(keeping ids: Set<Int64>) {
+        flags = flags.filter { ids.contains($0.key) || $0.key == flaggedCursorID || $0.key == hoveredClipID }
+    }
+
+    /// Test seam: number of rows holding flags.
+    var flagCount: Int { flags.count }
 
     /// Cmd+Option held or released.
     func setQuickPasteVisible(_ visible: Bool) {

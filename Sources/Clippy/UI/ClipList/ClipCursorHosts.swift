@@ -66,14 +66,12 @@ struct ClipPreviewHost: View {
 /// Auto-file tray, shown while the cursor clip is the one the suggestion was made for.
 struct AutoFileTrayHost: View {
     let cursor: ClipCursorModel
-    let autoFileClipID: Int64?
-    let items: [AutoFileTrayItem]
     let onAccept: (AutoFileSuggestion) -> Void
     let onDismiss: (AutoFileSuggestion) -> Void
 
     var body: some View {
-        if let id = cursor.cursorID, id == autoFileClipID, !items.isEmpty {
-            AutoFileTray(items: items, onAccept: onAccept, onDismiss: onDismiss)
+        if let id = cursor.cursorID, id == cursor.autoFileClipID, !cursor.autoFileItems.isEmpty {
+            AutoFileTray(items: cursor.autoFileItems, onAccept: onAccept, onDismiss: onDismiss)
         }
     }
 }
@@ -83,7 +81,6 @@ struct AutoFileTrayHost: View {
 struct CursorSideEffects: View {
     let cursor: ClipCursorModel
     let store: ClipStore
-    @Binding var features: ClipListFeatureState
     @Binding var revealedClipID: Int64?
 
     var body: some View {
@@ -98,18 +95,14 @@ struct CursorSideEffects: View {
 
     /// Passive suggestion for the cursor uncategorized text clip; runs only with the auto-file opt-in.
     private func refreshAutoFile() async {
-        // Runs on every cursor move: clear the tray only when it holds something (with the feature off it never does).
-        if features.hasAutoFileState {
-            features.autoFileItems = []
-            features.autoFileClipID = nil
-        }
+        // Runs on every cursor move: the suggestion state lives on the cursor model (not the panel's @State),
+        // so none of these writes re-evaluates `ClipListView.body`; each writes only on change.
+        cursor.setAutoFile(clipID: nil, items: [])
         guard SemanticSearchPreferences.standard.isAutoFileEnabled, let clip = cursor.cursorClip, clip.contentKind == .text,
               store.categoryIDs(for: clip).isEmpty, let mapped = ClipDatabaseAutoFileSource.autoFileClip(clip) else { return }
         guard let found = await AutoFileService.shared.suggestion(for: mapped, database: store.database, force: false),
               !Task.isCancelled else { return }
-        features.autoFileContentKey = mapped.contentKey
-        features.autoFileItems = trayItems(for: found)
-        features.autoFileClipID = clip.id
+        cursor.setAutoFile(clipID: clip.id, items: trayItems(for: found), contentKey: mapped.contentKey)
     }
 
     private func trayItems(for suggestion: AutoFileSuggestion) -> [AutoFileTrayItem] {
@@ -147,22 +140,22 @@ struct PaletteSlot: View {
 }
 
 /// Context menu content for one row, built only for a row that can open it now: the hovered row, the cursor
-/// row, or a multi-selected row. Other rows skip the per-press cost.
+/// row, or a multi-selected row. Other rows skip the per-press cost. The target is resolved when the menu
+/// opens (this body runs then), from the model's current state, so a right-click on an unselected row (the
+/// event monitor moves the cursor to it first) or inside a multi-selection builds the right menu.
 struct ContextMenuGate<Content: View>: View {
-    let rowState: RowSelectionFlags
+    let id: Int64?
     let cursor: ClipCursorModel
     private let content: () -> Content
 
-    init(rowState: RowSelectionFlags, cursor: ClipCursorModel, @ViewBuilder content: @escaping () -> Content) {
-        self.rowState = rowState
+    init(id: Int64?, cursor: ClipCursorModel, @ViewBuilder content: @escaping () -> Content) {
+        self.id = id
         self.cursor = cursor
         self.content = content
     }
 
     var body: some View {
-        if rowState.isHovered || rowState.isSelected {
-            // The batch menu names the selection size.
-            let _ = cursor.multiCount
+        if let id, id == cursor.hoveredClipID || (cursor.published.isEmpty ? id == cursor.cursorID : cursor.published.contains(id)) {
             content()
         }
     }
@@ -174,7 +167,7 @@ struct RowDecorations: View {
     let rowState: RowSelectionFlags
     let cursor: ClipCursorModel
     let index: Int
-    let accent: Color
+    @Environment(\.clippyTokens) private var tokens
     /// Match the cell's own shape: cards use the card radius, rows the control radius.
     let cornerRadius: CGFloat
 
@@ -182,7 +175,7 @@ struct RowDecorations: View {
         ZStack(alignment: .topTrailing) {
             if rowState.isCursor, cursor.multiCount >= 2 {
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(accent, lineWidth: 2)
+                    .strokeBorder(tokens.accent, lineWidth: 2)
             }
             if index < 9, cursor.quickPasteVisible {
                 KeyCap("\u{2325}\u{2318}\(index + 1)")

@@ -11,7 +11,6 @@ struct RowEnvironment {
     let suggestionsEnabled: Bool
     let aiEnabled: Bool
     let showAppIcons: Bool
-    let accent: Color
 
     @MainActor
     init(settings: AppSettings, density: ClipDensity) {
@@ -19,7 +18,6 @@ struct RowEnvironment {
         suggestionsEnabled = settings.suggestionsEnabled
         aiEnabled = settings.aiEnabled
         showAppIcons = settings.showAppIcons
-        accent = settings.theme.accent
     }
 }
 
@@ -83,7 +81,7 @@ extension ClipListView {
         //   Shift-click   -> extend the multi-selection range from the anchor
         //   Plain click   -> handleRowClick with no modifiers (select)
         .overlay {
-            RowDecorations(rowState: rowState, cursor: cursor, index: index, accent: env.accent,
+            RowDecorations(rowState: rowState, cursor: cursor, index: index,
                            // Match the cell's own shape: cards use the card radius, rows the control radius.
                            cornerRadius: env.density == .cards ? ClippyRadius.card : ClippyRadius.control)
         }
@@ -95,7 +93,7 @@ extension ClipListView {
         // cursor row, or a multi-selected row. Other rows skip the per-press cost.
         // The gate reads the row's flags, so the parent body does not.
         .contextMenu {
-            ContextMenuGate(rowState: rowState, cursor: cursor) { cardContextMenu(for: clip) }
+            ContextMenuGate(id: clip.id, cursor: cursor) { cardContextMenu(for: clip) }
         }
         .popover(
             isPresented: Binding(

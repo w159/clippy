@@ -9,13 +9,8 @@ struct ClipListFeatureState {
     var panelWidth: CGFloat = 0
     /// Clips of the selected smart collection; nil when no smart collection filters History.
     var smartClips: [Clip]?
-    var autoFileClipID: Int64?
-    var autoFileItems: [AutoFileTrayItem] = []
-    var autoFileContentKey = ""
-
-    /// True when a tray suggestion (or its clip id) is held. Reset writes check this first: a write to the
-    /// `features` @State struct re-evaluates the whole panel body even when the value did not change.
-    var hasAutoFileState: Bool { autoFileClipID != nil || !autoFileItems.isEmpty }
+    // The auto-file tray state lives on `ClipCursorModel`: it changes on cursor moves, and a write to this
+    // @State struct re-evaluates the whole panel body.
 }
 
 /// Sheets, geometry and background refresh hooks for the features. Stateless apart from the bindings it receives.
@@ -87,18 +82,17 @@ extension ClipListView {
     }
 
     var autoFileTray: some View {
-        AutoFileTrayHost(cursor: cursor, autoFileClipID: features.autoFileClipID, items: features.autoFileItems,
-                         onAccept: acceptAutoFile, onDismiss: dismissAutoFile)
+        AutoFileTrayHost(cursor: cursor, onAccept: acceptAutoFile, onDismiss: dismissAutoFile)
     }
 
     private func acceptAutoFile(_ suggestion: AutoFileSuggestion) {
         store.fileClip(id: suggestion.clipID, intoCategory: suggestion.categoryID)
-        features.autoFileItems = []
+        cursor.clearAutoFileItems()
     }
 
     private func dismissAutoFile(_ suggestion: AutoFileSuggestion) {
-        AutoFileService.shared.dismiss(suggestion, contentKey: features.autoFileContentKey)
-        features.autoFileItems = []
+        AutoFileService.shared.dismiss(suggestion, contentKey: cursor.autoFileContentKey)
+        cursor.clearAutoFileItems()
     }
 
     /// Explicit "Suggest Category": works without the passive opt-in, but never for sensitive or non-text clips.
@@ -109,9 +103,8 @@ extension ClipListView {
             let found = await AutoFileService.shared.suggestion(for: mapped, database: store.database, force: true)
             guard let found else { showStatusBanner("No category suggestion for this clip."); return }
             let name = store.categories.first { $0.id == found.categoryID }?.name ?? "Category"
-            features.autoFileContentKey = mapped.contentKey
-            features.autoFileItems = [AutoFileTrayItem(suggestion: found, categoryName: name)]
-            features.autoFileClipID = clip.id
+            cursor.setAutoFile(clipID: clip.id, items: [AutoFileTrayItem(suggestion: found, categoryName: name)],
+                               contentKey: mapped.contentKey)
         }
     }
 
