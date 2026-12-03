@@ -47,6 +47,49 @@ final class SettingsOpenTimingTests: XCTestCase {
         XCTAssertEqual(totals.count, Self.warmOpens)
     }
 
+    /// Each pane's first visit in a fresh Settings window, timed as `SettingsLatencyHarnessTests` times it,
+    /// in several windows so each pane gets several samples per run.
+    func testSettingsPaneFirstVisits() throws {
+        let panes = SettingsPaneSection.all.flatMap(\.panes)
+        var perPane: [String: [Double]] = [:]
+        for _ in 0..<Self.paneRounds {
+            let model = SettingsShellModel(
+                requestedSection: "",
+                paneDefaults: UserDefaults(suiteName: "clippy.tests.\(UUID().uuidString)")!)
+            model.selection = .general
+            let window = NSWindow(contentRect: NSRect(x: 80, y: 80, width: 715, height: 540),
+                                  styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                                  backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = NSHostingView(rootView: SettingsView(model: model))
+            window.makeKeyAndOrderFront(nil)
+            window.contentView?.layoutSubtreeIfNeeded()
+            window.displayIfNeeded()
+            pump(0.8)
+            for pane in panes {
+                let start = ContinuousClock.now
+                model.selection = pane
+                RunLoop.main.run(mode: .default, before: Date())
+                window.contentView?.layoutSubtreeIfNeeded()
+                window.displayIfNeeded()
+                perPane[pane.rawValue, default: []].append(Self.milliseconds(since: start))
+                pump(0.15)
+            }
+            window.orderOut(nil)
+            window.contentView = nil
+            pump(0.4)
+        }
+        for pane in panes {
+            let values = perPane[pane.rawValue] ?? []
+            print("PERFMEASURE settingsopen.panefirst.\(pane.rawValue).p50 \(Self.format(Self.median(values))) ms "
+                + "(\(values.map(Self.format).joined(separator: " ")))")
+        }
+        XCTAssertEqual(perPane.count, panes.count)
+    }
+
+    /// Fresh windows per run in `testSettingsPaneFirstVisits`.
+    static let paneRounds = 4
+
     private struct Sample {
         var build = 0.0, front = 0.0, layout = 0.0, display = 0.0
         var total: Double { build + front + layout + display }

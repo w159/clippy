@@ -316,7 +316,8 @@ jobs:
                   archive: false
                   if-no-files-found: warn
 
-    # Dispatch only (settings_open_ab): opens Settings 13 times per process on this commit and on 523a719
+    # Dispatch only (settings_open_ab): opens Settings 13 times and visits every pane in 4 fresh windows per
+    # process (SettingsOpenTimingTests), on this commit and on 523a719
     # (v2.4.3 sources plus the timing harness), alternating builds on the same runner, alone and after a
     # panel open-and-scroll test. One cold open per run (SettingsLatencyHarnessTests) swings by 200 ms
     # between runs, so a single run cannot say whether Settings got slower.
