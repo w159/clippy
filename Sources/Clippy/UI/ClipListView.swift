@@ -232,6 +232,8 @@ struct ClipListView: View {
     private var observedLayout: some View {
         panelLayout
         .onReceive(NotificationCenter.default.publisher(for: .clippyPasteResult)) { handlePasteResult($0.object) }
+        // The panel reuses this view across show/hide; each show resets what a fresh view started with.
+        .onReceive(NotificationCenter.default.publisher(for: .clippyPanelPresentationBegan)) { _ in resetForNewPresentation() }
         .onChange(of: store.storageWarning) { _, usage in handleStorageWarning(usage) }
         .onChange(of: store.categoryError) { _, message in handleCategoryError(message) }
         .onAppear {

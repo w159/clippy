@@ -3,8 +3,20 @@ import SwiftUI
 
 // MARK: - Content hosting
 
+/// Root of the panel's clip list: the list with the design-system environment. A named type so the
+/// controller can keep the hosting view (`NSHostingView<PanelClipListRoot>`) and reuse it.
+struct PanelClipListRoot: View {
+    let list: ClipListView
+
+    var body: some View {
+        list.clippyDesignSystem()
+    }
+}
+
 extension PanelController {
-    /// Builds the panel content: the lock view when `locked`, else the clip list.
+    /// Builds the panel content: the lock view when `locked`, else the clip list. The clip list's hosting
+    /// view is created once and reused for every later show; per-presentation state is reset by
+    /// `PanelPresentation.begin()` instead of rebuilding the SwiftUI tree.
     func installContent(in panel: PastePanel, locked: Bool) {
         showsLockView = locked
         if locked {
@@ -12,7 +24,16 @@ extension PanelController {
             panel.contentView = Self.clearHostingView(view.clippyDesignSystem())
             return
         }
-        let root = ClipListView(
+        let hosting = clipListHosting ?? makeClipListHosting()
+        clipListHosting = hosting
+        if panel.contentView !== hosting {
+            panel.contentView = hosting
+        }
+    }
+
+    /// Creates the clip list hosting view (once per controller).
+    func makeClipListHosting() -> NSHostingView<PanelClipListRoot> {
+        let list = ClipListView(
             store: store,
             onPaste: { [weak self] clip, asPlainText in self?.onPaste?(clip, asPlainText) },
             onPasteMany: { [weak self] clips, combined, asPlainText in
@@ -28,7 +49,7 @@ extension PanelController {
                 self?.onOpenSettings?()
             }
         )
-        panel.contentView = Self.clearHostingView(root.clippyDesignSystem())
+        return Self.clearHostingView(PanelClipListRoot(list: list))
     }
 
     /// Swaps the lock view for the clip list when the lock opens, and back to the
@@ -38,6 +59,8 @@ extension PanelController {
             guard let self, let panel = self.panel, panel.isVisible,
                   locked != self.showsLockView else { return }
             self.installContent(in: panel, locked: locked)
+            // The reused list was detached while the lock view showed: start it from a clean state.
+            if !locked { PanelPresentation.shared.begin() }
         }
     }
 

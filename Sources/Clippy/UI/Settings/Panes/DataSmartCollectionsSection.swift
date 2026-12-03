@@ -34,7 +34,7 @@ struct DataSmartCollectionsSection: View {
                 Button("New\u{2026}") { editing = EditTarget(collection: nil) }
             }
         }
-        .onAppear(perform: reload)
+        .onSettingsPaneActivated(reload)
         .sheet(item: $editing) { target in
             SmartCollectionEditorSheet(collection: target.collection) { reload(); notice = .success("Smart collection saved.") }
         }

@@ -29,7 +29,7 @@ struct IntelligenceDismissalsSection: View {
                 }
             }
         }
-        .onAppear(perform: reload)
+        .onSettingsPaneActivated(reload)
         .confirmationDialog("Restore all dismissed suggestions?", isPresented: $confirmRestore, titleVisibility: .visible) {
             Button("Restore All", role: .destructive, action: restoreAll)
         } message: {

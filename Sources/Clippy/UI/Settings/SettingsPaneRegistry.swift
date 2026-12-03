@@ -148,6 +148,29 @@ enum SettingsPaneID: String, CaseIterable, Identifiable {
 
     /// True when the pane offers "Reset this pane".
     var isResettable: Bool { !keys.isEmpty }
+
+    /// True when the window keeps the pane's view alive after the first visit, so revisits do not rebuild it.
+    /// Scripts is a full editor whose state (open script, dialogs) must reset when it is left.
+    var retainsView: Bool { self != .scripts }
+}
+
+/// Which panes have been visited, so the window mounts each one lazily on first visit and then keeps it.
+struct SettingsVisitedPanes: Equatable {
+    private(set) var visited: Set<SettingsPaneID> = []
+
+    init() {}
+
+    /// Records a visit. Returns true when the pane was newly retained (false for repeats and unretained panes).
+    @discardableResult
+    mutating func visit(_ pane: SettingsPaneID) -> Bool {
+        guard pane.retainsView else { return false }
+        return visited.insert(pane).inserted
+    }
+
+    /// Panes to keep mounted, in a stable sidebar-independent order: every visited pane plus the selected one.
+    func mounted(selected: SettingsPaneID) -> [SettingsPaneID] {
+        SettingsPaneID.allCases.filter { $0 == selected || visited.contains($0) }
+    }
 }
 
 /// A labeled group of panes in the sidebar.
@@ -186,5 +209,108 @@ enum SettingsPaneRegistry {
         case .scripts: ScriptsView()
         case .about: AboutSettingsPane()
         }
+    }
+}
+
+/// True for the pane that is currently shown. Kept-alive panes that are not shown read false.
+private struct SettingsPaneActiveKey: EnvironmentKey {
+    static let defaultValue = true
+}
+
+extension EnvironmentValues {
+    /// Whether the pane containing this view is the visible one. Hidden, kept-alive panes read false.
+    var settingsPaneActive: Bool {
+        get { self[SettingsPaneActiveKey.self] }
+        set { self[SettingsPaneActiveKey.self] = newValue }
+    }
+}
+
+private struct SettingsPaneActivation: ViewModifier {
+    @Environment(\.settingsPaneActive) private var active
+    let action: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { if active { action() } }
+            .onChange(of: active) { _, now in if now { action() } }
+    }
+}
+
+private struct SettingsPaneActivationTask: ViewModifier {
+    @Environment(\.settingsPaneActive) private var active
+    let action: @MainActor () async -> Void
+
+    func body(content: Content) -> some View {
+        content.task(id: active) { if active { await action() } }
+    }
+}
+
+extension View {
+    /// Runs `action` when the view appears in the visible pane, and again each time its kept-alive pane is shown.
+    /// Replaces `.onAppear` for loads that must refresh on every visit.
+    func onSettingsPaneActivated(_ action: @escaping () -> Void) -> some View {
+        modifier(SettingsPaneActivation(action: action))
+    }
+
+    /// Async variant of `onSettingsPaneActivated`, cancelled when the pane is hidden.
+    func settingsPaneTask(_ action: @escaping @MainActor () async -> Void) -> some View {
+        modifier(SettingsPaneActivationTask(action: action))
+    }
+}
+
+/// The detail area: every visited pane stays mounted, only the selected one is visible and interactive.
+/// Panes mount lazily on first visit, so opening the window does not pay for panes never opened.
+struct SettingsPaneStack: View {
+    let model: SettingsShellModel
+    let reduceMotion: Bool
+    /// Runs after a pane switch lays out (returns focus to the search field).
+    let settle: @MainActor () async -> Void
+    @State private var visited = SettingsVisitedPanes()
+
+    init(model: SettingsShellModel, reduceMotion: Bool, settle: @escaping @MainActor () async -> Void) {
+        self.model = model
+        self.reduceMotion = reduceMotion
+        self.settle = settle
+    }
+
+    var body: some View {
+        let selected = model.selection
+        ZStack {
+            ForEach(visited.mounted(selected: selected)) { pane in
+                SettingsPaneSlot(pane: pane, model: model, isActive: pane == selected, reduceMotion: reduceMotion)
+                    .zIndex(pane == selected ? 1 : 0)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onChange(of: selected, initial: true) { _, pane in _ = visited.visit(pane) }
+        .task(id: selected) { await settle() }
+        // The pane title lives in the window toolbar, the same for every pane.
+        .navigationTitle(selected.title)
+    }
+}
+
+/// One mounted pane. Hidden panes are invisible, ignore hits, are skipped by VoiceOver and are disabled,
+/// so they never take keyboard focus or fire shortcuts.
+private struct SettingsPaneSlot: View {
+    let pane: SettingsPaneID
+    let model: SettingsShellModel
+    let isActive: Bool
+    let reduceMotion: Bool
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            SettingsPaneRegistry.view(for: pane)
+                .onChange(of: model.jumpToken) { _, _ in
+                    guard isActive, let target = model.flashRow else { return }
+                    withAnimation(ClippyMotion.animation(.standard, reduce: reduceMotion)) { proxy.scrollTo(target, anchor: .center) }
+                }
+        }
+        .environment(\.settingsShell, model)
+        .environment(\.settingsFlashRow, isActive ? model.flashRow : nil)
+        .environment(\.settingsPaneActive, isActive)
+        .disabled(!isActive)
+        .opacity(isActive ? 1 : 0)
+        .allowsHitTesting(isActive)
+        .accessibilityHidden(!isActive)
     }
 }

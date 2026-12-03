@@ -29,7 +29,7 @@ struct SecuritySensitiveSection: View {
                     .onChange(of: deletesHistory) { _, value in CapturePreferences.autoClearDeletesHistory = value }
             }
         }
-        .task { await countOverrides() }
+        .settingsPaneTask { await countOverrides() }
         // A pane reset or import only rewrites storage; re-read the local copies.
         .onChange(of: settings.storageRevision) { _, _ in
             let stored = CapturePolicySnapshot.load()

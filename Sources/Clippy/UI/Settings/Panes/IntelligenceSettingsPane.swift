@@ -26,7 +26,7 @@ struct IntelligenceSettingsPane: View {
             IntelligenceDismissalsSection(notice: $notice)
             IntelligenceDiagnosticsSection()
         }
-        .onAppear(perform: refresh)
+        .onSettingsPaneActivated(refresh)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in refresh() }
         .confirmationDialog("Clear the suggestion cache?", isPresented: $confirmClearCache, titleVisibility: .visible) {
             Button("Clear Cache", role: .destructive) {

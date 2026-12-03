@@ -34,6 +34,11 @@ final class PanelController: NSObject, NSWindowDelegate {
     var keyObserver: NSObjectProtocol?
     /// True while the panel's content is the lock view rather than the clip list.
     var showsLockView = false
+    /// The clip list's hosting view, built on the first show and reused by every later one. Building the
+    /// SwiftUI tree per show was the bulk of the panel's open time.
+    var clipListHosting: NSHostingView<PanelClipListRoot>?
+    /// True once the lock-state observation is armed (it re-arms itself, so arm it once).
+    private var lockObserverArmed = false
     private var panelInteractionGeneration = 0
     private var interactionMonitor: Any?
 
@@ -101,14 +106,19 @@ final class PanelController: NSObject, NSWindowDelegate {
         // PNL-03: a saved or default size below the layout minimum is clamped up.
         let size = clampedPanelSize(in: panel)
 
-        // Fresh root view per presentation: resets search text, selection,
-        // and guarantees the search field grabs focus. While the app lock is
-        // engaged the clip list is replaced by a LockView (SEC-06); it is
-        // swapped back as soon as the user authenticates.
-        store.query = ""
+        // The root view is reused across presentations (building it was most of the open time), so what a
+        // fresh view used to reset is reset explicitly: the search text here (normally already cleared in
+        // hide(), off the open path), the pane, cursor, scroll, overlays and focus by
+        // `PanelPresentation.begin()`. While the app lock is engaged the clip list is replaced by a
+        // LockView (SEC-06); it is swapped back as soon as the user authenticates.
+        if !store.query.isEmpty { store.query = "" }
         let locked = AppLock.shared.panelWillShow()
         installContent(in: panel, locked: locked)
-        observeLockState()
+        if !lockObserverArmed {
+            lockObserverArmed = true
+            observeLockState()
+        }
+        if !locked { PanelPresentation.shared.begin() }
         panel.appearance = Theme.nsAppearance(settings)
 
         // PNL-05: place the panel immediately from the configured fast fallback.
@@ -157,6 +167,9 @@ final class PanelController: NSObject, NSWindowDelegate {
         store.clearSuggestions()
         // Release paged-in history and drop any page still loading, so a hidden panel holds only the resident window.
         store.resetOlder()
+        // Clear the search now that the panel is gone: the empty query republishes the resident clips
+        // (O(clips) on the main thread), which must not sit in front of the next show's first frame.
+        if !store.query.isEmpty { store.query = "" }
     }
 
     /// Kicks off an off-main Accessibility read of the frontmost app and feeds

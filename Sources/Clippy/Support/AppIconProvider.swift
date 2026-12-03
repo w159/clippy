@@ -4,28 +4,62 @@ import SwiftUI
 /// Resolves source-app bundle ids to their real icons and to a dominant
 /// color derived from the icon, which drives per-app card tinting (the
 /// Paste-style look). Everything is cached; icon lookups and pixel
-/// averaging only happen once per app.
+/// averaging only happen once per app. Lookups run on a background task: `icon(forBundleID:)` returns nil
+/// (callers draw their placeholder) until the icon has loaded, and views that read it re-render when it lands.
 @MainActor
+@Observable
 final class AppIconProvider {
     static let shared = AppIconProvider()
 
+    /// The only observed state: a view that read a missing icon is invalidated when it is filled in.
     private var iconCache: [String: NSImage] = [:]
-    private var colorCache: [String: NSColor] = [:]
-    private var missingBundleIDs: Set<String> = []
+    @ObservationIgnored private var colorCache: [String: NSColor] = [:]
+    @ObservationIgnored private var missingBundleIDs: Set<String> = []
+    @ObservationIgnored private var loading: Set<String> = []
 
     private init() {}
 
+    /// The icon when it is cached, else nil and a background load that fills it in.
     func icon(forBundleID bundleID: String?) -> NSImage? {
         guard let bundleID, !missingBundleIDs.contains(bundleID) else { return nil }
         if let cached = iconCache[bundleID] { return cached }
-        guard let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else {
+        startLoading(bundleID)
+        return nil
+    }
+
+    /// True once `bundleID` has a cached icon.
+    func hasCachedIcon(forBundleID bundleID: String) -> Bool { iconCache[bundleID] != nil }
+
+    private func startLoading(_ bundleID: String) {
+        guard loading.insert(bundleID).inserted else { return }
+        Task { [weak self] in
+            let loaded = await Task.detached(priority: .utility) { Self.loadIcon(bundleID) }.value
+            self?.finishLoading(bundleID, loaded)
+        }
+    }
+
+    private func finishLoading(_ bundleID: String, _ loaded: LoadedIcon) {
+        loading.remove(bundleID)
+        if let image = loaded.image {
+            iconCache[bundleID] = image
+        } else {
             missingBundleIDs.insert(bundleID)
-            return nil
+        }
+    }
+
+    /// An icon produced off the main actor and handed over once; nothing else holds the image while it moves.
+    private struct LoadedIcon: @unchecked Sendable {
+        let image: NSImage?
+    }
+
+    /// Resolves the app and its icon. Runs off the main thread: both calls hit LaunchServices and the disk.
+    nonisolated private static func loadIcon(_ bundleID: String) -> LoadedIcon {
+        guard let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else {
+            return LoadedIcon(image: nil)
         }
         let icon = NSWorkspace.shared.icon(forFile: appURL.path)
         icon.size = NSSize(width: 32, height: 32)
-        iconCache[bundleID] = icon
-        return icon
+        return LoadedIcon(image: icon)
     }
 
     func dominantColor(forBundleID bundleID: String?) -> Color? {

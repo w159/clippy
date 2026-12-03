@@ -49,7 +49,7 @@ struct SecurityAuditSection: View {
                 }
             }
         }
-        .task {
+        .settingsPaneTask {
             let counts = await Task.detached { () -> (Int, Int) in
                 let read = AuditLog.shared.readAll()
                 return (read.entries.count, read.skippedCount)

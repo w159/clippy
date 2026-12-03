@@ -433,7 +433,7 @@ final class ClipStore {
             searchError = nil
             semanticMatches = [:]
             fusedQuery = nil
-            clips = residentClips()
+            showResidentClips()
             completedQuery = ""
             return
         }
@@ -504,7 +504,7 @@ final class ClipStore {
             searchError = nil
             semanticMatches = [:]
             fusedQuery = nil
-            clips = residentClips()
+            showResidentClips()
             completedQuery = ""
             return
         }
@@ -565,8 +565,23 @@ final class ClipStore {
 
     /// Assigns only what changed, so an identical refresh invalidates no view.
     func publishResults(_ newClips: [Clip], matches: [Int64: SearchMatchSource]) {
-        if clips != newClips { clips = newClips }
+        if Self.differs(clips, newClips) { clips = newClips }
         if semanticMatches != matches { semanticMatches = matches }
+    }
+
+    /// Browse mode: the resident window, assigned only when it differs from what is shown
+    /// (opening the panel clears the query and found the same 300 clips every time).
+    private func showResidentClips() {
+        let resident = residentClips()
+        if Self.differs(clips, resident) { clips = resident }
+    }
+
+    /// Cheap inequality: a different count or id order decides at once (the usual case for a
+    /// new query), and the field-by-field compare only runs for lists that kept the same ids.
+    private static func differs(_ old: [Clip], _ new: [Clip]) -> Bool {
+        guard old.count == new.count else { return true }
+        for index in old.indices where old[index].id != new[index].id { return true }
+        return old != new
     }
 }
 

@@ -56,7 +56,11 @@ struct OCRSettingsSections: View {
                     languageList
                 }
             }
-            .task { supported = OCRLanguageList.supported() }
+            .task {
+                // Vision's language query is slow and its answer never changes: read it once per process, off main.
+                let list = await OCRLanguageList.loadSupported()
+                if list != supported { supported = list }
+            }
         }
     }
 

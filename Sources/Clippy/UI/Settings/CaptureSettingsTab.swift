@@ -10,11 +10,9 @@ struct CaptureSettingsTab: View {
     @State private var soundVolumeSlider: Double = Double(AppSettings.shared.captureSoundVolume)
     @State private var notice: PaneNotice?
 
-    /// Distinct catalog groups, in first-seen order, for the sectioned picker.
-    private var soundGroups: [String] {
-        var seen = Set<String>()
-        return SoundCatalog.options.compactMap { seen.insert($0.group).inserted ? $0.group : nil }
-    }
+    /// The sound catalog grouped for the sectioned picker. Built once per process: the catalog is static, and
+    /// grouping it per body filtered every option once per group.
+    private static let soundSections: [SoundSection] = SoundSection.grouping(SoundCatalog.options)
 
     var body: some View {
         PaneScroll(title: "Capture", notice: $notice) {
@@ -68,9 +66,9 @@ struct CaptureSettingsTab: View {
             LabeledContent("Sound") {
                 HStack(spacing: 8) {
                     Picker("Sound", selection: $settings.captureSoundID) {
-                        ForEach(soundGroups, id: \.self) { group in
-                            Section(group) {
-                                ForEach(SoundCatalog.options.filter { $0.group == group }) { Text($0.label).tag($0.id) }
+                        ForEach(Self.soundSections) { section in
+                            Section(section.group) {
+                                ForEach(section.options) { Text($0.label).tag($0.id) }
                             }
                         }
                     }
@@ -95,6 +93,24 @@ struct CaptureSettingsTab: View {
             }
             .disabled(!settings.captureSoundEnabled)
         }
+    }
+}
+
+/// One group of the sound picker, in catalog order.
+struct SoundSection: Identifiable, Sendable {
+    let group: String
+    let options: [SoundOption]
+    var id: String { group }
+
+    /// Groups `options` by `group`, keeping first-seen group order and each group's option order.
+    static func grouping(_ options: [SoundOption]) -> [SoundSection] {
+        var order: [String] = []
+        var byGroup: [String: [SoundOption]] = [:]
+        for option in options {
+            if byGroup[option.group] == nil { order.append(option.group) }
+            byGroup[option.group, default: []].append(option)
+        }
+        return order.map { SoundSection(group: $0, options: byGroup[$0] ?? []) }
     }
 }
 

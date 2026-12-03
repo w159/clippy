@@ -24,7 +24,6 @@ struct SettingsView: View {
         }
         .frame(minWidth: 620, minHeight: 440)
         .clippyDesignSystem()
-        .environment(\.settingsFlashRow, model.flashRow)
         .background(WindowAppearanceApplier(appearance: Theme.nsAppearance(settings)))
         .background(SettingsWindowFrameSaver(name: "ClippySettingsWindow.v3"))
         .background(SettingsWindowReader(ref: windowRef))
@@ -190,25 +189,9 @@ struct SettingsView: View {
     // MARK: - Detail
 
     private var detail: some View {
-        // Scripts is a full editor (its own list, toolbar and output drawer): give it the whole
-        // detail area instead of the action section.
-        if model.selection == .scripts {
-            return AnyView(SettingsPaneRegistry.view(for: .scripts).navigationTitle("Scripts"))
-        }
-        return AnyView(paneDetail)
-    }
-
-    private var paneDetail: some View {
-        ScrollViewReader { proxy in
-            SettingsPaneRegistry.view(for: model.selection)
-                .task(id: model.selection) { await clearInitialTextFocus() }
-                .onChange(of: model.jumpToken) { _, _ in
-                    if let target = model.flashRow { withAnimation(ClippyMotion.animation(.standard, reduce: reduceMotion)) { proxy.scrollTo(target, anchor: .center) } }
-                }
-        }
-        .environment(\.settingsShell, model)
-        // The pane title lives in the window toolbar, the same for every pane.
-        .navigationTitle(model.selection.title)
+        // Every visited pane stays mounted (Scripts, a full editor, is the exception): switching panes
+        // shows or hides a view instead of tearing one down and building another.
+        SettingsPaneStack(model: model, reduceMotion: reduceMotion) { await clearInitialTextFocus() }
     }
 
     /// A pane's first text field would otherwise grab focus with its text selected when the pane

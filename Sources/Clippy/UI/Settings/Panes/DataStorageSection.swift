@@ -10,6 +10,11 @@ enum StorageUsageLoad {
         }
     }
 
+    /// Runs `read` on a background task so the main thread never waits on the database queue.
+    static func loadOffMain(_ read: @escaping @Sendable () throws -> StorageUsage) async -> (usage: StorageUsage?, error: String?) {
+        await Task.detached(priority: .userInitiated) { load(read) }.value
+    }
+
     /// Text for the "In use" row.
     static func detail(usage: StorageUsage?, error: String?) -> String {
         if let error { return error }
@@ -24,6 +29,7 @@ struct DataStorageSection: View {
     @State private var ceiling = StorageCeiling.current
     @State private var usage: StorageUsage?
     @State private var usageError: String?
+    @State private var loadTask: Task<Void, Never>?
 
     /// Creates the section.
     init() {}
@@ -51,7 +57,8 @@ struct DataStorageSection: View {
                 }
             }
         }
-        .onAppear(perform: reloadUsage)
+        .onSettingsPaneActivated(reloadUsage)
+        .onDisappear { loadTask?.cancel() }
         // "Reset this pane" and Import rewrite storage.clipCeiling behind the stepper's back.
         .onChange(of: AppSettings.shared.storageRevision) { _, _ in
             ceiling = StorageCeiling.current
@@ -59,9 +66,14 @@ struct DataStorageSection: View {
         }
     }
 
+    /// Reads the count off the main thread; a newer reload cancels an older one still in flight.
     private func reloadUsage() {
-        let loaded = StorageUsageLoad.load { try ClipDatabase.shared.storageUsage() }
-        usage = loaded.usage
-        usageError = loaded.error
+        loadTask?.cancel()
+        loadTask = Task {
+            let loaded = await StorageUsageLoad.loadOffMain { try ClipDatabase.shared.storageUsage() }
+            guard !Task.isCancelled else { return }
+            usage = loaded.usage
+            usageError = loaded.error
+        }
     }
 }

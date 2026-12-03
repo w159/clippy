@@ -30,8 +30,15 @@ extension ClipDatabase {
     /// fragment matches, newest first within each.
     func search(matching query: String, limit: Int, now: Date = Date(),
                 calendar: Calendar = .current) throws -> SearchOutcome {
+        try searchTraced(matching: query, limit: limit, now: now, calendar: calendar).outcome
+    }
+
+    /// `search` plus how many plan tiers were read (1 = the whole-word tier alone
+    /// filled the page and the fragment scan never ran). Test seam for that skip.
+    func searchTraced(matching query: String, limit: Int, now: Date = Date(),
+                      calendar: Calendar = .current) throws -> (outcome: SearchOutcome, tiersRead: Int) {
         let parsed = ClipQueryParser.parse(query, now: now, calendar: calendar)
-        guard limit > 0 else { return SearchOutcome(hits: [], warnings: parsed.warnings) }
+        guard limit > 0 else { return (SearchOutcome(hits: [], warnings: parsed.warnings), 0) }
         let needsDerivedFilter = parsed.kinds.contains(where: \.isDerived) || parsed.excludedKinds.contains(where: \.isDerived)
         return try dbQueue.read { db in
             var warnings = parsed.warnings
@@ -41,6 +48,7 @@ extension ClipDatabase {
             var found: [Clip] = []
             var tier = 0
             var offset = 0
+            var tiersRead = 0
             // Ids first: the ORDER BY sorter then carries an id, not every
             // matching row's full text (10k FTS hits copied whole was the dominant
             // cost). Hydrate just the page afterwards. Tiers are read in order
@@ -51,6 +59,7 @@ extension ClipDatabase {
                 while ids.count < count, tier < plan.tiers.count {
                     let step = plan.tiers[tier]
                     let want = count - ids.count
+                    tiersRead = Swift.max(tiersRead, tier + 1)
                     let got = try Int64.fetchAll(
                         db, sql: step.sql + " LIMIT ? OFFSET ?",
                         arguments: StatementArguments(step.arguments + [want as DatabaseValueConvertible, offset]))
@@ -71,8 +80,10 @@ extension ClipDatabase {
                 }
                 guard needsPostFilter, ids.count == pageSize else { break }
             }
-            return SearchOutcome(hits: found.map { SearchHit(clip: $0, matchedIn: Self.matchLocation($0, parsed)) },
-                                 warnings: warnings)
+            let outcome = SearchOutcome(
+                hits: found.map { SearchHit(clip: $0, matchedIn: Self.matchLocation($0, parsed)) },
+                warnings: warnings)
+            return (outcome, tiersRead)
         }
     }
 
@@ -141,6 +152,10 @@ extension ClipDatabase {
         var residual = ResidualTerms()
         var textClauses: [String] = []
         var textArgs: [DatabaseValueConvertible] = []
+        // The same terms as fragment-only clauses (no FTS branch), for the second tier of a
+        // one-word query, where the FTS branch can never be true.
+        var fragmentClauses: [String] = []
+        var fragmentArgs: [DatabaseValueConvertible] = []
         var carried = 0
         var wordPatterns: [String] = []
         func addPositive(_ needle: String, _ pattern: FTS5Pattern?) {
@@ -156,6 +171,7 @@ extension ClipDatabase {
             }
             if let pattern { wordPatterns.append("(\(pattern.rawPattern))") }
             textClauses.append(containsClause(pattern, needle, &textArgs))
+            fragmentClauses.append(containsClause(nil, needle, &fragmentArgs))
         }
         for word in words { addPositive(word, wordPattern(word)) }
         for phrase in parsed.phrases { addPositive(phrase, phrasePattern(phrase)) }
@@ -251,9 +267,17 @@ extension ClipDatabase {
         // instead of fetching every matching row to sort it.
         let inTier = "+clips.id IN (SELECT rowid FROM clips_fts WHERE clips_fts MATCH ?)"
         let first = statement([inTier] + filterClauses, [tierPattern as DatabaseValueConvertible] + filterArgs)
+        // Second tier: the NOT IN probe comes first so a row the first tier already returned
+        // is rejected by one index lookup instead of after six LIKE scans over its text. With a
+        // single term the FTS branch of the text clause equals the probe, so only the fragment
+        // clause is left to evaluate.
+        let notInTier = "clips.id NOT IN (SELECT rowid FROM clips_fts WHERE clips_fts MATCH ?)"
+        let singleTerm = textClauses.count == 1 && fragmentClauses.count == 1
+        let restText = singleTerm ? fragmentClauses : textClauses
+        let restTextArgs = singleTerm ? fragmentArgs : textArgs
         let rest = statement(
-            textClauses + ["clips.id NOT IN (SELECT rowid FROM clips_fts WHERE clips_fts MATCH ?)"] + filterClauses,
-            textArgs + [tierPattern as DatabaseValueConvertible] + filterArgs)
+            [notInTier] + restText + filterClauses,
+            [tierPattern as DatabaseValueConvertible] + restTextArgs + filterArgs)
         return SearchPlan(tiers: [first, rest], residual: residual)
     }
 

@@ -35,7 +35,7 @@ struct IntelligenceDiagnosticsSection: View {
                 .disabled(rows.isEmpty)
             }
         }
-        .onAppear(perform: reload)
+        .onSettingsPaneActivated(reload)
     }
 
     private var header: some View {

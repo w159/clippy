@@ -140,6 +140,10 @@ extension ClipListView {
             // filtered list can never appear blank behind a stale scroll offset.
             .onChange(of: store.query) { _, _ in proxy.scrollTo(Self.topAnchorID, anchor: .top) }
             .onChange(of: selection) { _, _ in proxy.scrollTo(Self.topAnchorID, anchor: .top) }
+            // A reused panel shows at the top: its scroll offset belonged to the previous presentation.
+            .onReceive(NotificationCenter.default.publisher(for: .clippyPanelPresentationBegan)) { _ in
+                Task { @MainActor in proxy.scrollTo(Self.topAnchorID, anchor: .top) }
+            }
             // KEY-06: the list itself takes focus and handles navigation keys.
             .focusable()
             .focusEffectDisabled()

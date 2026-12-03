@@ -44,7 +44,7 @@ struct DataBackupSection: View {
                 }
             }
         }
-        .onAppear(perform: reload)
+        .onSettingsPaneActivated(reload)
         .confirmationDialog("Restore this backup?", isPresented: Binding(get: { restore.pendingID != nil }, set: { if !$0 { restore.cancel() } }),
                             titleVisibility: .visible) {
             Button("Restore", role: .destructive) { confirmRestore() }

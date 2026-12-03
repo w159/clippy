@@ -30,6 +30,9 @@ struct IntegrationsSettingsTab: View {
     @State var showRotateConfirmation = false
     @State var tokenNote: String?
     @State var previewClient: McpClient?
+    /// `op` install probe result. The probe can spawn a login shell, so it runs off the main thread
+    /// when the pane is shown; nil until it has answered.
+    @State var onePasswordInstalled: Bool?
 
     /// TTL for the installed-clients cache. Re-probing "claude mcp list" on every
     /// tab appearance is wasteful; 30s is short enough to reflect an external
@@ -69,13 +72,15 @@ struct IntegrationsSettingsTab: View {
                         .foregroundStyle(tokens.textSecondary)
                 }
                 HStack(alignment: .firstTextBaseline) {
-                    Image(systemName: OnePasswordService.isInstalled ? "checkmark.circle.fill" : "xmark.circle")
+                    Image(systemName: onePasswordInstalled == true ? "checkmark.circle.fill" : "xmark.circle")
                         .font(.caption)
                         .symbolRenderingMode(.hierarchical)
-                        .foregroundStyle(OnePasswordService.isInstalled ? tokens.success : tokens.textSecondary)
-                    Text(OnePasswordService.isInstalled
-                         ? "1Password CLI (op) found."
-                         : "1Password CLI (op) not found. Enable it in 1Password 8 > Developer.")
+                        .foregroundStyle(onePasswordInstalled == true ? tokens.success : tokens.textSecondary)
+                    Text(onePasswordInstalled == nil
+                         ? "Checking for the 1Password CLI (op)\u{2026}"
+                         : (onePasswordInstalled == true
+                            ? "1Password CLI (op) found."
+                            : "1Password CLI (op) not found. Enable it in 1Password 8 > Developer."))
                         .font(.caption)
                         .foregroundStyle(tokens.textSecondary)
                 }
@@ -92,10 +97,11 @@ struct IntegrationsSettingsTab: View {
         }
         .formStyle(.grouped)
         // SET-10: every state write happens in a task after the view update, never in body/onAppear.
-        .task {
+        .settingsPaneTask {
             portDraft = settings.mcpPort
             mcpController.refreshPortStatus()
             refreshInstalledClients()
+            onePasswordInstalled = await Task.detached(priority: .userInitiated) { OnePasswordService.isInstalled }.value
         }
         .onChange(of: settings.mcpPort) { _, port in
             portDraft = port

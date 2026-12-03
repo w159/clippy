@@ -228,6 +228,9 @@ struct CustomColorRow: View {
     /// Color shown by the well while dragging; committed to `hex` once the drag settles.
     @State private var pickerColor: Color = .clear
     @State private var commitTask: Task<Void, Never>?
+    /// The native color well is costly to create (twelve rows on this pane), so rows start with a plain swatch
+    /// and swap in the well right after the first frame.
+    @State private var showsWell = false
 
     /// True when this token has an override pinned (non-empty hex).
     private var hasOverride: Bool {
@@ -251,9 +254,16 @@ struct CustomColorRow: View {
                         .foregroundStyle(isInvalid ? tokens.danger : (hasOverride ? tokens.textPrimary : tokens.textSecondary))
                         .onSubmit { commit() }
                         .accessibilityLabel("\(title) hex value")
-                    ColorPicker("\(title) color", selection: $pickerColor, supportsOpacity: false)
-                        .labelsHidden()
-                        .frame(minWidth: 44)
+                    if showsWell {
+                        ColorPicker("\(title) color", selection: $pickerColor, supportsOpacity: false)
+                            .labelsHidden()
+                            .frame(minWidth: 44)
+                    } else {
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .fill(displayedColor)
+                            .frame(width: 44, height: 22)
+                            .accessibilityHidden(true)
+                    }
                     Button {
                         commitTask?.cancel()
                         hex.wrappedValue = ""
@@ -280,6 +290,7 @@ struct CustomColorRow: View {
         .task {
             draft = hex.wrappedValue
             pickerColor = displayedColor
+            showsWell = true
         }
         // Keep the field in sync when the stored value changes elsewhere
         // (Reset all overrides, per-row reset, theme change).

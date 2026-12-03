@@ -10,19 +10,25 @@ struct CaptureAppInfo: Identifiable, Equatable {
     let name: String
     var id: String { bundleID }
 
+    /// Names of installed apps already looked up. Each lookup asks LaunchServices and the file system, and the
+    /// ignored-apps rows resolve every id on every body pass.
+    @MainActor private static var resolved: [String: CaptureAppInfo] = [:]
+
     /// Name from the installed app when known, else the bundle id.
     @MainActor
     static func resolve(_ bundleID: String) -> CaptureAppInfo {
+        if let hit = resolved[bundleID] { return hit }
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else {
             return CaptureAppInfo(bundleID: bundleID, name: bundleID)
         }
         let name = FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
-        return CaptureAppInfo(bundleID: bundleID, name: name)
+        let info = CaptureAppInfo(bundleID: bundleID, name: name)
+        resolved[bundleID] = info
+        return info
     }
 
-    /// Running regular apps, sorted by name, excluding `excluding` and Clippy itself.
-    @MainActor
-    static func runningApps(excluding: Set<String>) -> [CaptureAppInfo] {
+    /// Running regular apps, sorted by name, excluding `excluding` and Clippy itself. Safe off the main thread.
+    nonisolated static func runningApps(excluding: Set<String>) -> [CaptureAppInfo] {
         let own = Bundle.main.bundleIdentifier
         var seen = Set<String>()
         return NSWorkspace.shared.runningApplications.compactMap { app -> CaptureAppInfo? in
@@ -51,8 +57,14 @@ struct AppPickerMenu: View {
         }
         .menuIndicator(.visible)
         .fixedSize()
-        .task { running = CaptureAppInfo.runningApps(excluding: excluded) }
-        .onChange(of: excluded) { _, newValue in running = CaptureAppInfo.runningApps(excluding: newValue) }
+        .task { await reloadRunning(excluding: excluded) }
+        .onChange(of: excluded) { _, newValue in Task { await reloadRunning(excluding: newValue) } }
+    }
+
+    /// Enumerates running apps on a background task so opening the pane never waits on it.
+    private func reloadRunning(excluding: Set<String>) async {
+        let apps = await Task.detached(priority: .userInitiated) { CaptureAppInfo.runningApps(excluding: excluding) }.value
+        if apps != running { running = apps }
     }
 
     private func chooseFromDisk() {
