@@ -115,7 +115,7 @@ extension ClipStore {
         #if DEBUG
         ClipListRenderProbe.noteCategoryFilterRun()
         #endif
-        let parsed = parsedLocalQuery(trimmed)
+        let parsed = parsedQuery(trimmed)
         // A clip the History search found belongs here too, so both panes find the same clips.
         let filtered = ordered.filter { hitsByID[$0.id ?? -1] != nil || $0.matchesLocally(parsed) }
         if let cache = categoryPaneCache, cache.query == trimmed, cache.version == categoryPaneVersion {
@@ -128,7 +128,8 @@ extension ClipStore {
 
     /// The parsed form of `query`, reused until the query changes or a minute
     /// passes (relative dates such as `#yesterday` are resolved at parse time).
-    private func parsedLocalQuery(_ query: String) -> ParsedQuery {
+    /// Shared by the category filter, the warning notice and the chip row, so one keystroke parses once.
+    func parsedQuery(_ query: String) -> ParsedQuery {
         if let last = localQueryParse, last.query == query, Date().timeIntervalSince(last.at) < 60 {
             return last.parsed
         }

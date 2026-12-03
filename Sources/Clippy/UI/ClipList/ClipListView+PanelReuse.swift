@@ -74,7 +74,7 @@ extension ClipListView {
         if pendingRevealClipID != nil { pendingRevealClipID = nil }
         if draggingOverClipID != nil { draggingOverClipID = nil }
         if draggingOverTrailingClip { draggingOverTrailingClip = false }
-        if searchSelection != nil { searchSelection = nil }
+        if searchFieldModel.selection != nil { searchFieldModel.selection = nil }
 
         // Cursor at the top, nothing selected, then re-seed it from the list that is shown now.
         selectionFollowsTop = false

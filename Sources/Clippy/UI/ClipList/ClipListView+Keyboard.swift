@@ -16,7 +16,7 @@ extension ClipListView {
     func gridNavigator(for clips: [Clip]) -> GridNavigator {
         let columns = selection == .suggestions ? 1 : currentColumnCount()
         let lengths = selection == .suggestions ? [clips.count] : sections(for: clips).map { $0.rows.count }
-        return GridNavigator(columns: columns, sectionLengths: lengths, pageRows: GridMetrics.pageRows(listHeight: listHeight, density: GridPreferences.shared.density))
+        return GridNavigator(columns: columns, sectionLengths: lengths, pageRows: GridMetrics.pageRows(listHeight: listMetrics.height, density: GridPreferences.shared.density))
     }
 
     /// Reconciles the range model with mutations that bypassed it.
@@ -134,7 +134,7 @@ extension ClipListView {
         // Search field unreachable: still keep the character.
         store.query += characters
         focusTarget = .search
-        searchSelection = TextSelection(insertionPoint: store.query.endIndex)
+        searchFieldModel.selection = TextSelection(insertionPoint: store.query.endIndex)
     }
 
     /// Completes a Return that waited for the current query's results.
@@ -245,7 +245,7 @@ extension ClipListView {
     }
 
     private var searchSelectionIsNonEmpty: Bool {
-        guard let selection = searchSelection else { return false }
+        guard let selection = searchFieldModel.selection else { return false }
         switch selection.indices {
         case .selection(let range): return !range.isEmpty
         case .multiSelection(let ranges): return !ranges.isEmpty

@@ -164,7 +164,8 @@ final class ClipListCursorRenderTests: XCTestCase {
 
     /// What one letter typed into the search field re-renders, measured with the counters in `ClipListRenderProbe`.
     /// Prints the counts right after the key (the 180 ms search debounce has not fired) and again once the search
-    /// has published. The only assertion is that the query changed, so it cannot pass without typing.
+    /// has published. A key that has not changed the results must not re-run the panel body, the list builder or
+    /// any row, and parses the query at most once; the publish re-runs the panel body at most once.
     private func measureOneKeystroke(clips: Int) throws {
         seedCount = clips
         try openPanel()
@@ -175,6 +176,14 @@ final class ClipListCursorRenderTests: XCTestCase {
         XCTAssertEqual(store.query, "b", "the key must reach the search field")
         print("PERFMEASURE render.keystroke.ms \(String(format: "%.1f", ms)) ms [\(variant)]")
         printRenderCounts("keystroke", variant: variant)
+        // Old CI counts (run 47052898841, commit 484c322, 300 clips): parent 3, listBuilder 3, rows 61, parse 19,
+        // visibleClips recompute 2. The live text is read only by the search-bar hosts; the list follows `completedQuery`.
+        XCTAssertEqual(ClipListRenderProbe.parentBodyCount, 0, "a keystroke that has not changed the results must not re-run ClipListView.body (was 3)")
+        XCTAssertEqual(ClipListRenderProbe.listBuilderCount, 0, "a keystroke that has not changed the results must not re-run the list builder (was 3)")
+        XCTAssertEqual(ClipListRenderProbe.rowBodyCounts.values.reduce(0, +), 0,
+                       "a keystroke that has not changed the results must not re-run any row (was 61): \(ClipListRenderProbe.rowBodyCounts.count) rows ran")
+        XCTAssertLessThanOrEqual(ClipListRenderProbe.parseCount, 1, "one keystroke parses the query at most once (was 19)")
+        XCTAssertEqual(ClipListRenderProbe.visibleClipsRecomputeCount, 0, "the visible list is not recomputed for a keystroke (was 2)")
 
         // The debounced search lands: the same wait as testLatencySearchTyping.
         ClipListRenderProbe.reset()
@@ -187,6 +196,8 @@ final class ClipListCursorRenderTests: XCTestCase {
         let parts = (ContinuousClock.now - waitStart).components
         print("PERFMEASURE render.publish.ms \(String(format: "%.1f", Double(parts.seconds) * 1000 + Double(parts.attoseconds) / 1e15)) ms [\(variant)]")
         printRenderCounts("publish", variant: variant)
+        // Old CI count (same run): parent 1. `clips` and `completedQuery` change in one main-queue block, so one pass.
+        XCTAssertLessThanOrEqual(ClipListRenderProbe.parentBodyCount, 1, "the result publish re-runs ClipListView.body at most once (was 1)")
     }
 
     func testOneSearchKeystrokeRenderCounts() throws {

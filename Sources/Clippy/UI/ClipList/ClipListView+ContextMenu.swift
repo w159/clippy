@@ -107,7 +107,7 @@ extension ClipListView {
             kind: clip.contentKind,
             isImageLike: clip.isImageLike,
             // KEY-10: already in the History timeline (no query) there is nowhere to jump.
-            offersShowInTimeline: !(selection == .history && store.query.isEmpty),
+            offersShowInTimeline: !(selection == .history && store.completedQuery.isEmpty),
             suggestionsEnabled: settings.suggestionsEnabled,
             features: ClipFeatureMenuPolicy.items(for: clip),
             // Cards hide Edit for sensitive clips; the menu must agree.

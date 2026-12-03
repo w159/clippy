@@ -72,10 +72,11 @@ struct ClipListView: View {
     @State var clipPendingKeystrokes: Clip?
     /// Which control holds keyboard input: the search field or the list container (KEY-06).
     @FocusState var focusTarget: PanelFocusTarget?
-    /// Selection inside the search field, for Cmd+A routing (KEY-05).
-    @State var searchSelection: TextSelection?
-    /// Live height of the clip list, used to size Page Up / Page Down.
-    @State var listHeight: CGFloat = 0
+    /// Selection inside the search field, for Cmd+A routing (KEY-05). A model, not `@State`: the field writes it
+    /// on every keystroke and a `@State` write would re-run `body`.
+    @State var searchFieldModel = SearchFieldModel()
+    /// Measured size of the list (Page Up / Page Down, column cap, footer hints). A model for the same reason.
+    @State var listMetrics = ListMetricsModel()
     /// Local event monitor for right-click and modifier changes.
     @State var eventMonitor = PanelEventMonitor()
     /// The last `PanelPresentation.generation` this list reset for (see `applyPendingPresentation`).
@@ -105,10 +106,6 @@ struct ClipListView: View {
     /// action, consumed once the target pane's clips contain it (the query
     /// clear and pane switch land on separate view updates).
     @State var pendingRevealClipID: Int64?
-    /// Live width of the clip list, used to cap the user's column choice so
-    /// grid cards never drop below a readable minimum width (cards used to
-    /// overflow their cells and collide at 3-4 columns in a narrow panel).
-    @State var listWidth: CGFloat = 0
     /// Hover state for the end-of-list clip reorder target. The per-row
     /// `.reorderDropDestination` only inserts before a target row, so the slot
     /// after the last clip in a category pane is unreachable without this
@@ -156,7 +153,7 @@ struct ClipListView: View {
             // even when the memo answers; the memo itself is keyed by the store's data version.
             _ = store.clips; _ = store.membership; _ = store.completedQuery; _ = store.categoryClipOrder
             let memoizable = features.smartClips == nil
-            let query = store.query
+            let query = paneQuery(for: selection)
             let version = store.categoryPaneVersion
             if memoizable, let hit = visibleCache.lookup(selection: selection, query: query, version: version) {
                 return hit
@@ -175,7 +172,7 @@ struct ClipListView: View {
         #endif
         switch selection {
         case .history:
-            let shown = smartFiltered(HistoryPanePolicy.visible(store.clips, query: store.query, isFiled: { store.isPinned($0) }))
+            let shown = smartFiltered(HistoryPanePolicy.visible(store.clips, query: store.completedQuery, isFiled: { store.isPinned($0) }))
             // Search results keep the store's relevance order: no date regrouping, so the
             // rows, the keyboard order and Return all use this one array (and no date
             // headers are drawn while searching; see `sections(for:)`).
@@ -197,6 +194,15 @@ struct ClipListView: View {
         }
     }
 
+    /// The query the pane's list reflects. History lists the store's search results, which land after the debounce, so
+    /// it follows `completedQuery`: a keystroke that has not changed the results does not touch the list (the list,
+    /// its sections and the empty state used to read the live text and re-ran on every character). A category pane
+    /// filters in memory on each keystroke, so it follows the live text.
+    func paneQuery(for selection: PanelSelection) -> String {
+        if case .category = selection { return store.query }
+        return store.completedQuery
+    }
+
     /// Non-nil when the current selection is a category pane.
     var activeCategoryID: Int64? {
         if case .category(let id) = selection { return id }
@@ -215,7 +221,12 @@ struct ClipListView: View {
     private var panelLayout: some View {
         VStack(spacing: 0) {
             panelHeader
-            if SearchFieldPolicy.showsSearchField(for: selection), showsSearchExtras { searchBar }
+            // Own host: the notice and the chip row read the live text, so a keystroke re-runs only this host.
+            if SearchFieldPolicy.showsSearchField(for: selection) {
+                LiveQueryHost {
+                    if showsSearchExtras { searchBar }
+                }
+            }
             errorBanners
             splitContent
             // Own host views read the selection size, so a cursor move or a range extension re-runs only them.
@@ -233,6 +244,9 @@ struct ClipListView: View {
         .background {
             CursorSideEffects(cursor: cursor, store: store, revealedClipID: $revealedClipID)
         }
+        // A new query: the cursor jumps to the top and follows the best match; a pending Return belongs to the old
+        // text and is dropped. An observer, not `.onChange(of: store.query)` here: that read re-ran this body per key.
+        .background { QueryChangeObserver(store: store) { handleQueryChanged() } }
         .modifier(ClipListFeatureModifier(store: store, smartCollections: smartCollections, features: $features))
     }
 
@@ -272,9 +286,6 @@ struct ClipListView: View {
         // list changes without store.clips (smart filter, category reorder).
         .onChange(of: features.smartClips) { _, _ in handleClipsChanged() }
         .onChange(of: store.categoryClipOrder) { _, _ in handleClipsChanged() }
-        // A new query: the cursor jumps to the top and follows the best match;
-        // a pending Return belongs to the old text and is dropped.
-        .onChange(of: store.query) { _, _ in handleQueryChanged() }
         .onChange(of: store.completedQuery) { _, _ in finishPendingReturn() }
     }
 

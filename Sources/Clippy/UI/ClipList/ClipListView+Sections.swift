@@ -23,7 +23,7 @@ extension ClipListView {
     func sections(for clips: [Clip]) -> [Section] {
         guard isMemoizablePane else { return computeSections(for: clips) }
         let key = SectionsCache.SectionsKey(
-            selection: selection, query: store.query, version: store.categoryPaneVersion, count: clips.count,
+            selection: selection, query: paneQuery(for: selection), version: store.categoryPaneVersion, count: clips.count,
             headers: settings.showSectionHeaders, day: Calendar.current.startOfDay(for: Date()))
         if let hit = sectionsCache.sections(for: key) { return hit }
         let result = computeSections(for: clips)
@@ -44,7 +44,7 @@ extension ClipListView {
         // Date headers only make sense for the chronological history.
         // Search results are in relevance order: date headers would repeat.
         guard settings.showSectionHeaders, selection == .history,
-            !HistoryPanePolicy.isSearching(store.query)
+            !HistoryPanePolicy.isSearching(store.completedQuery)
         else {
             return [Section(id: "all", title: "", rows: rows)]
         }
@@ -129,16 +129,15 @@ extension ClipListView {
             .onGeometryChange(for: CGFloat.self) { proxy in
                 proxy.size.width
             } action: { width in
-                listWidth = width
+                if listMetrics.width != width { listMetrics.width = width }
             }
             .onGeometryChange(for: CGFloat.self) { proxy in
                 proxy.size.height
             } action: { height in
-                listHeight = height
+                listMetrics.height = height
             }
             // KEY-01: every query, filter or pane change resets to the top so a
             // filtered list can never appear blank behind a stale scroll offset.
-            .onChange(of: store.query) { _, _ in proxy.scrollTo(Self.topAnchorID, anchor: .top) }
             .onChange(of: selection) { _, _ in proxy.scrollTo(Self.topAnchorID, anchor: .top) }
             // A reused panel shows at the top: its scroll offset belonged to the previous presentation.
             .onChange(of: PanelPresentation.shared.generation) { _, _ in
@@ -152,6 +151,7 @@ extension ClipListView {
             // Cursor moves scroll through a host that observes the cursor, so this builder does not. The model's
             // commit keeps the anchor id in sync (a DB pulse re-indexes onto the same clip instead of jumping).
             .background { CursorScrollObserver(cursor: cursor, proxy: proxy) }
+            .background { QueryScrollObserver(store: store, proxy: proxy) }
         }
     }
 
@@ -161,7 +161,7 @@ extension ClipListView {
     func historyFooter(shownCount: Int) -> some View {
         if store.clips.count >= Self.displayLimit {
             VStack(spacing: 4) {
-                if HistoryPanePolicy.isSearching(store.query) {
+                if HistoryPanePolicy.isSearching(store.completedQuery) {
                     footerNote("Showing \(shownCount) most recent")
                 } else if let error = store.olderLoadError {
                     HStack(spacing: 8) {
@@ -196,7 +196,7 @@ extension ClipListView {
     /// Column count for the last measured list width; used by keyboard navigation.
     func currentColumnCount() -> Int {
         let prefs = GridPreferences.shared
-        return GridMetrics.columnCount(forWidth: listWidth, preferred: prefs.columnMode, density: prefs.density)
+        return GridMetrics.columnCount(forWidth: listMetrics.width, preferred: prefs.columnMode, density: prefs.density)
     }
 
     /// Per-clip lookups derived once per redraw so the card builder can do O(1)
@@ -213,7 +213,7 @@ extension ClipListView {
     func cardMetadata(for clips: [Clip]) -> [Int64: CardMetadata] {
         guard isMemoizablePane else { return computeCardMetadata(for: clips) }
         let key = SectionsCache.MetadataKey(
-            selection: selection, query: store.query, version: store.categoryPaneVersion, count: clips.count,
+            selection: selection, query: paneQuery(for: selection), version: store.categoryPaneVersion, count: clips.count,
             categories: store.categories)
         if let hit = sectionsCache.metadata(for: key) { return hit }
         let result = computeCardMetadata(for: clips)

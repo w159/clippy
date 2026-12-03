@@ -15,7 +15,7 @@ extension ClipListView {
             ErrorState(title: "Search failed", message: message) { store.retrySearch() }
         } else if let message = store.observationError {
             ErrorState(title: "History unavailable", message: message) { store.retryObservation() }
-        } else if HistoryPanePolicy.isSearching(store.query) {
+        } else if HistoryPanePolicy.isSearching(paneQuery(for: selection)) {
             EmptyState(
                 systemImage: "magnifyingglass",
                 title: "No clips match",
@@ -115,7 +115,7 @@ extension ClipListView {
             }
             ForEach(PanelDisclosure.footerHints(selectedCount: selectedCount, hasClips: !visibleClips.isEmpty,
                                                 plainByDefault: settings.pastePlainTextByDefault,
-                                                isPinnedPanel: settings.panelPinned, width: listWidth), id: \.key) { hint in
+                                                isPinnedPanel: settings.panelPinned, width: listMetrics.width), id: \.key) { hint in
                 keyHint(hint.key, hint.label)
             }
             Spacer()

@@ -114,7 +114,7 @@ extension ClipListView {
             selection = .history
             store.query = query
             focusTarget = .search
-            searchSelection = TextSelection(insertionPoint: query.endIndex)
+            searchFieldModel.selection = TextSelection(insertionPoint: query.endIndex)
         case .reveal(let id):
             if let clip = store.recentsByID[id] {
                 revealInTimeline(clip)

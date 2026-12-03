@@ -7,6 +7,8 @@ struct SearchChipsRow: View {
     @Binding var query: String
     let categories: [Category]
     let appNames: [String]
+    /// The parse of `query`, from the store's memo: the chips read it once per body instead of parsing per chip.
+    let parsed: ParsedQuery
 
     private var editor: SearchChipEditor {
         SearchChipEditor(
@@ -16,7 +18,7 @@ struct SearchChipsRow: View {
         )
     }
 
-    private var filter: SearchFilter { editor.filter(of: query) }
+    private var filter: SearchFilter { editor.filter(of: query, parsed: parsed) }
 
     private static let kindChips: [(ClipKindToken, String, String)] = [
         (.text, "Text", "text.alignleft"), (.link, "Links", "link"), (.image, "Images", "photo"),
@@ -27,6 +29,8 @@ struct SearchChipsRow: View {
         #if DEBUG
         let _ = ClipListRenderProbe.noteFilterRow()
         #endif
+        // Once per body: every chip below reads it.
+        let filter = self.filter
         ScrollView(.horizontal, showsIndicators: false) {
             GlassCluster(spacing: tokens.metrics.space.one) {
                 HStack(spacing: tokens.metrics.space.one) {
@@ -40,9 +44,9 @@ struct SearchChipsRow: View {
                             query = editor.toggling(kind: token, in: query)
                         }
                     }
-                    dateMenu
-                    if !appNames.isEmpty { appMenu }
-                    if !categories.isEmpty { categoryMenu }
+                    dateMenu(filter)
+                    if !appNames.isEmpty { appMenu(filter) }
+                    if !categories.isEmpty { categoryMenu(filter) }
                     if !filter.isEmpty {
                         FilterChip(model: FilterChipModel(id: "clear", title: "Clear filters", systemImage: "xmark.circle",
                                                           accessibilityValue: "Remove all filter chips")) {
@@ -58,11 +62,12 @@ struct SearchChipsRow: View {
         .accessibilityLabel("Search filters")
     }
 
-    private var datePreset: SearchDatePreset? {
+    private func matchingPreset(for filter: SearchFilter) -> SearchDatePreset? {
         SearchDatePreset.matching(filter, now: Date(), calendar: .current)
     }
 
-    private var dateMenu: some View {
+    private func dateMenu(_ filter: SearchFilter) -> some View {
+        let datePreset = matchingPreset(for: filter)
         let active = filter.after != nil || filter.before != nil
         return menuChip(title: datePreset?.title ?? (active ? "Custom dates" : "Date"), symbol: "calendar", active: active) {
             ForEach(SearchDatePreset.allCases) { preset in
@@ -79,7 +84,7 @@ struct SearchChipsRow: View {
         }
     }
 
-    private var appMenu: some View {
+    private func appMenu(_ filter: SearchFilter) -> some View {
         let selected = filter.apps
         return menuChip(title: selected.first ?? "App", symbol: "macwindow", active: !selected.isEmpty, count: selected.count > 1 ? selected.count : nil) {
             ForEach(appNames, id: \.self) { name in
@@ -96,7 +101,7 @@ struct SearchChipsRow: View {
         }
     }
 
-    private var categoryMenu: some View {
+    private func categoryMenu(_ filter: SearchFilter) -> some View {
         let selected = filter.categoryIDs
         let first = categories.first { $0.id == selected.first }?.name
         return menuChip(title: first ?? "Category", symbol: "folder", active: !selected.isEmpty, count: selected.count > 1 ? selected.count : nil) {

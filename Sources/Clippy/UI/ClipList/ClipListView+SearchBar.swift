@@ -30,10 +30,11 @@ final class SearchExtrasMemo {
 
     init() {}
 
-    /// `SearchWarnings.messages(for:)`, parsed once per distinct query.
-    func warnings(for query: String) -> [String] {
+    /// `SearchWarnings.messages(for:)`, parsed once per distinct query. `parse` lets the panel hand in the store's
+    /// memoized parse, so the warnings and the chip row of one keystroke share a single parse.
+    func warnings(for query: String, parse: (String) -> ParsedQuery = { ClipQueryParser.parse($0) }) -> [String] {
         if warningsQuery == query { return warningsValue }
-        let value = SearchWarnings.messages(for: query)
+        let value = query.isEmpty ? [] : parse(query).warnings.map(\.message)
         warningsQuery = query
         warningsValue = value
         return value
@@ -78,7 +79,9 @@ extension ClipListView {
 
     /// The search field with the panel-focus wiring, shown in the merged header row.
     var headerSearchField: some View {
-        searchField
+        // Own host: the field reads the live text, and `PanelHeaderView` builds its `search` content eagerly, inside
+        // the panel body. Without the host every keystroke re-ran that body.
+        LiveQueryHost { searchField }
             .onAppear { focusTarget = .search }
             // PNL-04: an already-visible panel focuses the field instead of rebuilding.
             .onChange(of: PanelFocusRequest.shared.token) { _, _ in focusTarget = .search }
@@ -97,7 +100,8 @@ extension ClipListView {
         VStack(alignment: .leading, spacing: 2) {
             if !searchWarnings.isEmpty { searchNotice }
             if showsFilterRow {
-                SearchChipsRow(query: $store.query, categories: store.categories, appNames: knownAppNames)
+                SearchChipsRow(query: $store.query, categories: store.categories, appNames: knownAppNames,
+                               parsed: store.parsedQuery(store.query))
                     .frame(height: 24)
                     .transition(.opacity)
             }
@@ -121,7 +125,7 @@ extension ClipListView {
                 .accessibilityHidden(true)
             // Explicit prompt color: the system placeholder follows the window
             // appearance, not the theme, and vanishes when the two disagree.
-            TextField(text: $store.query, selection: $searchSelection,
+            TextField(text: $store.query, selection: Bindable(searchFieldModel).selection,
                       prompt: Text("Search clips").foregroundStyle(.secondary)) {
                 Text("Search clips")
             }
@@ -186,7 +190,7 @@ extension ClipListView {
     /// for that exact query text. The parse is memoized per query text.
     var searchWarnings: [String] {
         guard dismissedWarningQuery != store.query else { return [] }
-        return SearchExtrasMemo.shared.warnings(for: store.query)
+        return SearchExtrasMemo.shared.warnings(for: store.query, parse: { store.parsedQuery($0) })
     }
 
     /// Distinct source-app names in loaded clips, for the app filter chip. Memoized per clips version.

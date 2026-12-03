@@ -54,7 +54,14 @@ struct SearchChipEditor {
 
     /// Filter part of `query`, with app names restored to display casing.
     func filter(of query: String) -> SearchFilter {
-        var result = SearchFilter(parsing: query, now: now, calendar: calendar, categoryID: categoryID)
+        filter(of: query, parsed: ClipQueryParser.parse(query, now: now, calendar: calendar))
+    }
+
+    /// Same as `filter(of:)` for a `query` the caller already parsed (the panel's memoized parse). Mirrors
+    /// `SearchFilter.init(parsing:)`.
+    func filter(of query: String, parsed: ParsedQuery) -> SearchFilter {
+        var result = SearchFilter(kinds: parsed.kinds, apps: parsed.sourceApps, after: parsed.since, before: parsed.until,
+                                  categoryIDs: parsed.categories.compactMap(categoryID))
         let typed = Self.typedAppNames(in: query)
         result.apps = result.apps.map { app in
             appNames.first { $0.caseInsensitiveCompare(app) == .orderedSame }
