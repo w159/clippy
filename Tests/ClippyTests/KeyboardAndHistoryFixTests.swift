@@ -27,12 +27,16 @@ final class KeyboardAndHistoryFixTests: XCTestCase {
 
     /// A store over `count` clips with the 300-clip resident window loaded.
     private func makePagedStore(clipCount: Int) async throws -> ClipStore {
+        try await makePagedStoreAndDatabase(clipCount: clipCount).0
+    }
+
+    private func makePagedStoreAndDatabase(clipCount: Int) async throws -> (ClipStore, ClipDatabase) {
         let db = try makeTestDatabase(self)
         try insertClips(clipCount, into: db)
         let store = ClipStore(database: db, pasteboard: NSPasteboard(name: NSPasteboard.Name(UUID().uuidString)))
         for _ in 0..<200 where store.recents.count < 300 { try await Task.sleep(nanoseconds: 25_000_000) }
         XCTAssertEqual(store.recents.count, 300)
-        return store
+        return (store, db)
     }
 
     private func makeStore(with texts: [String]) throws -> (ClipStore, ClipDatabase, [Clip]) {
@@ -85,12 +89,34 @@ final class KeyboardAndHistoryFixTests: XCTestCase {
 
     /// Old code: resetOlder (panel hid) did not cancel a running load, which then re-appended its page.
     func testLoadFinishingAfterResetDropsItsResults() async throws {
-        let store = try await makePagedStore(clipCount: 520)
+        let (store, db) = try await makePagedStoreAndDatabase(clipCount: 520)
+
+        // Hold the page read open: a GRDB barrier blocks new reads until it is released, so the load
+        // cannot finish (or even read) before resetOlder() runs. `Task.yield()` was not enough: on the
+        // main actor it can resume this same task without running the queued load Task, so the load
+        // started only after the reset, ran under the new generation and returned a full page.
+        let entered = DispatchSemaphore(value: 0)
+        let release = DispatchSemaphore(value: 0)
+        defer { release.signal() } // an early exit (e.g. a thrown sleep) must not leave the barrier held
+        let writer = db.dbQueue
+        DispatchQueue.global().async {
+            do {
+                try writer.barrierWriteWithoutTransaction { _ in
+                    entered.signal()
+                    release.wait()
+                }
+            } catch {
+                entered.signal() // unblock the test; the isLoadingOlder assertion then fails loudly
+            }
+        }
+        XCTAssertEqual(entered.wait(timeout: .now() + 5), .success, "barrier was not entered")
+
         let load = Task { await store.loadOlder() }
-        for _ in 0..<100 where !store.isLoadingOlder { await Task.yield() }
+        for _ in 0..<2000 where !store.isLoadingOlder { try await Task.sleep(nanoseconds: 1_000_000) }
         XCTAssertTrue(store.isLoadingOlder)
 
         store.resetOlder()
+        release.signal()
         let page = await load.value
 
         XCTAssertTrue(page.isEmpty)
