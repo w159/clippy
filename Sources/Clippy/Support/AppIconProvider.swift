@@ -14,7 +14,7 @@ final class AppIconProvider {
     /// One observable slot per bundle id. A view observes only the slots it read, so a finished load
     /// invalidates the views showing that app, not every view that read any icon.
     @MainActor @Observable
-    private final class IconSlot {
+    final class IconSlot {
         var image: NSImage?
     }
 

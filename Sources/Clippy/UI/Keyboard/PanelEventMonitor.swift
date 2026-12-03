@@ -29,7 +29,8 @@ final class PanelEventMonitor {
 
     func stop() {
         guard !tokens.isEmpty else { return }
-        Self.installed.withLock { $0 -= tokens.count }
+        let removed = tokens.count
+        Self.installed.withLock { $0 -= removed }
         tokens.forEach(NSEvent.removeMonitor)
         tokens.removeAll()
     }
