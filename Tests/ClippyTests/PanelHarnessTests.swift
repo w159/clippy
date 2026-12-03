@@ -617,6 +617,7 @@ final class PanelHarnessTests: XCTestCase {
         pump(until: "focus returned to the list after the rename") { !self.focusIsInTextField }
 
         // Space opens the preview; Escape in the preview closes it and the list keeps focus.
+        pump(seconds: 0.5)  // SwiftUI restores list focus on the next turns; a key sent sooner is dropped
         press(.space)
         pump(until: "Space opened the preview") { QuickLookController.shared.isVisible }
         let preview = NSApp.windows.first { $0 !== window && $0.isVisible && $0.title == "kw" } ?? NSApp.keyWindow
