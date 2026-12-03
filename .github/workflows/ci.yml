@@ -83,7 +83,7 @@ jobs:
               run: |
                   set -o pipefail
                   status=0
-                  swift test --filter 'PanelHarnessTests|SettingsKeyboardHarnessTests' 2>&1 | tee "$RUNNER_TEMP/harness.log" || status=$?
+                  swift test --filter 'PanelHarnessTests|SettingsKeyboardHarnessTests|SettingsLatencyHarnessTests' 2>&1 | tee "$RUNNER_TEMP/harness.log" || status=$?
                   grep -E 'Executed [0-9]+ tests' "$RUNNER_TEMP/harness.log" | tail -1 || true
                   echo "capture=window: $(grep -c '^capture=window' "$RUNNER_TEMP/harness.log" || true)"
                   echo "capture=cache: $(grep -c '^capture=cache' "$RUNNER_TEMP/harness.log" || true)"
@@ -202,7 +202,7 @@ jobs:
               run: |
                   set -o pipefail
                   status=0
-                  swift test --filter 'PanelHarnessTests|SettingsKeyboardHarnessTests' 2>&1 | tee "$RUNNER_TEMP/harness.log" || status=$?
+                  swift test --filter 'PanelHarnessTests|SettingsKeyboardHarnessTests|SettingsLatencyHarnessTests' 2>&1 | tee "$RUNNER_TEMP/harness.log" || status=$?
                   grep -E 'Executed [0-9]+ tests' "$RUNNER_TEMP/harness.log" | tail -1 || true
                   echo "capture=window: $(grep -c '^capture=window' "$RUNNER_TEMP/harness.log" || true)"
                   echo "capture=cache: $(grep -c '^capture=cache' "$RUNNER_TEMP/harness.log" || true)"
