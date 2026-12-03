@@ -1,5 +1,44 @@
 # Changelog
 
+## Unreleased
+
+### Faster
+
+- Typing in search no longer re-renders the whole panel on each keystroke: the query is read only by the views that need it and is parsed once and shared. (74fdda6)
+- The filter chip row that appears after the first typed character no longer makes the list and every visible row rebuild on each frame of its resize. Rows keep their identity when results land. (e5cba34)
+- Loading older history and the history footer no longer run on each search keystroke, and loading an empty older page writes nothing. (e0735a0)
+- Moving the cursor or the selection (arrow keys, Shift moves) re-renders only the old row, the new row, the preview and the footer, not the whole panel and every row. Per-row settings reads and hashing were moved out of the row. (d608abf, c36267b)
+- Cursor moves and search keystrokes redraw only what changed: clip kind, sensitivity and content keys are remembered per clip, rows compare by id and drawn fields, the preview is kept instead of rebuilt per move, and sidebar counts and theme colors are computed ahead of time. (ac973c5)
+- The panel is built once and reset on each show instead of rebuilt. Settings panes you have visited stay loaded, and their slow lookups (storage size, OCR languages, app icons) run off the main thread. (002ac90)
+- Search skips the second tier when the first fills the list and compares result ids instead of whole clips. (002ac90)
+
+### Fixed
+
+- Paste results, refusals and failures now reach the panel banner: copy-only without Accessibility, keystroke typing, rich and image fallbacks, append and merge, paste stack and global hotkeys. (63f52a5)
+- Pin and Unpin agree, New Category respects single-category mode, category delete and undo record only what succeeded, and clip rename and reorder failures are shown and rolled back. (63f52a5)
+- Older history loads as the cursor or scroll reaches the end, with Retry on failure. Undo delete reports after the write and keeps the step on failure. (63f52a5)
+- Cmd+R, Cmd+Return and Cmd+E respect the search field and sensitive clips. (63f52a5)
+- Settings panes list every key their controls write, App Lock locks on enable and says why it cannot, retention, sweep, storage and audit failures are shown, and dead settings are gone. (63f52a5)
+- The reused panel resets like a fresh one on each show: launch requests wait for unlock, event monitors run only while the panel is shown, search gets focus on every show, and Settings panes reload live state on each visit. App icons refresh per app. (3dea92a)
+- Context menu and card rename release list focus like Cmd+R. (6200b9c)
+- Move Here is labelled Finder only, and a paste into a non-Finder app says it was a copy. (6200b9c)
+- Crash drafts keep formatting-only edits as RTF; old drafts still load. (6200b9c)
+- Paste N as One and combined paste say how many non-text or blank clips were left out. (6200b9c)
+- A sequence paste whose target app never activates now leaves the first clip on the clipboard, as the banner says. (6200b9c)
+- The selection preview, context menu and ring color stay correct after the selection rework. (094084e)
+- A duplicate createdAt index added by a dev build is removed from existing databases. MCP install checks for node and claude no longer run on the Swift concurrency thread pool. (afa8643)
+- Fixed build errors in the app icon slots, the panel event monitor, keystroke-run handling and text hashing for clip kinds. (e58c70e, d2dc328, 6260972)
+
+### Tests
+
+- Added tests for sidebar keys and Space, the capture notification, snippet expansion, the script external editor, launch at login, the Sparkle update check and Reset This Pane. (a606426)
+- Added first tests for sequence paste. (6200b9c)
+- Each fix in the broken paste, category, keyboard and settings pass has a test that fails on the old code. (63f52a5)
+- Added input latency measurements for arrow keys, search typing and Settings pane switches, a count of what one search keystroke re-renders, and counts of row body evaluations per cursor move. (9f55c7a, 484c322, d608abf)
+- The UI harness times warm reopen, typing and Settings cycles on every CI run and samples the main thread only on request. It times each phase without the sampler attached, samples the arrow walk on macOS 26 and measures steady-state Shift moves. (523a719, 6dd2831, 5d89ec3, c36267b, b40dfeb, afa8643)
+- The createdAt index check reads expression index columns as optional. (e0ba999)
+- Added a feature inventory in docs with tests and CI results. (bf1782c)
+
 ## v2.4.3 - 2026-12-01 - Search finds app and file names, Settings without Advanced sections
 
 - Search now finds what a card shows: free text also matches the source app name and bundle id (so "safari" or "studio code" finds clips from those apps, and an untitled card's visible name is searchable) and the file path of file clips. `app:` is still the exact app filter.
