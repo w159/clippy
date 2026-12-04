@@ -32,6 +32,10 @@ on:
                 description: "With settings_open_ab: attach /usr/bin/sample to the Settings opens"
                 type: boolean
                 default: false
+            settings_open_rounds:
+                description: "With settings_open_ab: ABBA rounds per runner"
+                type: string
+                default: "4"
 
 concurrency:
     group: ci-${{ github.ref }}
@@ -323,7 +327,7 @@ jobs:
     # Dispatch only (settings_open_ab): opens Settings 13 times and visits every pane in 4 fresh windows per
     # process (SettingsOpenTimingTests), on this commit and on 523a719
     # (v2.4.3 sources plus the timing harness), alternating builds on the same runner, alone and after a
-    # panel open-and-scroll test. A warm-up run of each build is discarded, then 4 rounds run and the order
+    # panel open-and-scroll test. A warm-up run of each build is discarded, then N rounds run (settings_open_rounds, default 4) and the order
     # alternates per round (base first in odd rounds, head first in even rounds).
     # One cold open per run (SettingsLatencyHarnessTests) swings by 200 ms between runs, so a single run
     # cannot say whether Settings got slower.
@@ -353,7 +357,12 @@ jobs:
               env:
                   CLIPPY_UI_HARNESS: "1"
                   CLIPPY_SETTINGS_SAMPLE: ${{ inputs.settings_open_sample && '1' || '0' }}
+                  ROUNDS: ${{ inputs.settings_open_rounds || '4' }}
               run: |
+                  case "$ROUNDS" in
+                      ''|*[!0-9]*) echo "settings_open_rounds '$ROUNDS' is not an integer from 1 to 20, using 4"; ROUNDS=4 ;;
+                      *) if [ "$ROUNDS" -lt 1 ] || [ "$ROUNDS" -gt 20 ]; then echo "settings_open_rounds '$ROUNDS' is not an integer from 1 to 20, using 4"; ROUNDS=4; fi ;;
+                  esac
                   run() { # $1 tag, $2 dir, $3 filter
                       (cd "$2" && swift test --skip-build --filter "$3" 2>&1) > "$RUNNER_TEMP/$1.log" || true
                       sed -n "s/^PERFMEASURE /PERFMEASURE $1 /p" "$RUNNER_TEMP/$1.log"
@@ -367,7 +376,7 @@ jobs:
                   }
                   run warmup.base base 'SettingsOpenTimingTests'
                   run warmup.head . 'SettingsOpenTimingTests'
-                  for round in 1 2 3 4; do
+                  for round in $(seq 1 "$ROUNDS"); do
                       if [ $((round % 2)) -eq 1 ]; then first=base; second=head; else first=head; second=base; fi
                       for pair in solo afterpanel; do
                           if [ "$pair" = solo ]; then filter='SettingsOpenTimingTests'; else filter='PanelHarnessTests/testPerfPanelOpenAndScroll$|SettingsOpenTimingTests'; fi
