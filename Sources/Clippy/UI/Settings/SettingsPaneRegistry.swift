@@ -259,8 +259,7 @@ struct SettingsPaneStack: View {
                     .id(selected)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .clipped()
-        .task(id: selected) { await settle() }
+            .task(id: selected) { await settle() }
         // The pane title lives in the window toolbar, the same for every pane.
         .navigationTitle(selected.title)
     }
