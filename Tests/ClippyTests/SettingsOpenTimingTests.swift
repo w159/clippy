@@ -218,25 +218,30 @@ final class SettingsOpenTimingTests: XCTestCase {
     }
 
     /// The main thread's call-graph lines from a `sample` report with a sample count of 3 or more, indentation kept.
-    /// Returns nil when the report has no main-thread block.
+    /// Returns nil when the report has no call graph or no thread block can be identified as the main thread.
+    /// `sample` labels a thread with its dispatch queue only while the thread is draining that queue, so the main
+    /// thread's header is often a bare `NNNN Thread_NNNNN`. The block is therefore chosen by content: the one holding a
+    /// `SettingsOpenTimingTests` frame (this test runs on the main thread), else the one whose header names
+    /// `com.apple.main-thread`.
     private static func mainThreadGraph(_ lines: [String]) -> [String]? {
-        guard let graph = lines.firstIndex(where: { $0.contains("Call graph:") }),
-              let main = lines[(graph + 1)...].firstIndex(where: { $0.contains("com.apple.main-thread") })
-        else { return nil }
-        var kept: [String] = []
-        var index = main
-        while index < lines.count {
-            let line = lines[index]
+        guard let graph = lines.firstIndex(where: { $0.contains("Call graph:") }) else { return nil }
+        var blocks: [[String]] = []
+        for line in lines[(graph + 1)...] {
             if line.contains("Total number in stack") { break }
-            if index > main {
-                let bare = String(line.drop(while: { $0 == " " }))
-                if bare.range(of: "^\\d+ Thread_", options: .regularExpression) != nil { break }
+            let bare = String(line.drop(while: { $0 == " " }))
+            if bare.range(of: "^\\d+ Thread_", options: .regularExpression) != nil {
+                blocks.append([line])
+            } else if !blocks.isEmpty {
+                blocks[blocks.count - 1].append(line)
             }
-            let digits = line.drop(while: { " +!:|".contains($0) }).prefix(while: { $0.isASCII && $0.isNumber })
-            if let count = Int(digits), count >= 3 { kept.append(line) }
-            index += 1
         }
-        return kept
+        guard let main = blocks.first(where: { $0.contains(where: { $0.contains("SettingsOpenTimingTests") }) })
+            ?? blocks.first(where: { $0[0].contains("com.apple.main-thread") })
+        else { return nil }
+        return main.filter { line in
+            let digits = line.drop(while: { " +!:|".contains($0) }).prefix(while: { $0.isASCII && $0.isNumber })
+            return Int(digits).map { $0 >= 3 } ?? false
+        }
     }
 
     private func pump(_ seconds: TimeInterval) {
