@@ -198,6 +198,14 @@ final class SettingsOpenTimingTests: XCTestCase {
             for line in own.prefix(150) {
                 print("SAMPLE \(sampler.phase) graph \(line.trimmingCharacters(in: .whitespaces))")
             }
+            if sampler.phase == "cold" {
+                if let full = Self.mainThreadGraph(lines) {
+                    for line in full.prefix(2500) { print("SAMPLE cold full \(line)") }
+                    if full.count > 2500 { print("SAMPLE cold full truncated") }
+                } else {
+                    print("SAMPLE cold full missing")
+                }
+            }
             if let start = lines.firstIndex(where: { $0.contains("Sort by top of stack") }) {
                 for line in lines[start...].prefix(80) { print("SAMPLE \(sampler.phase) \(line)") }
             } else {
@@ -207,6 +215,28 @@ final class SettingsOpenTimingTests: XCTestCase {
             print("SAMPLE \(sampler.phase) missing")
         }
         fflush(stdout)
+    }
+
+    /// The main thread's call-graph lines from a `sample` report with a sample count of 3 or more, indentation kept.
+    /// Returns nil when the report has no main-thread block.
+    private static func mainThreadGraph(_ lines: [String]) -> [String]? {
+        guard let graph = lines.firstIndex(where: { $0.contains("Call graph:") }),
+              let main = lines[(graph + 1)...].firstIndex(where: { $0.contains("com.apple.main-thread") })
+        else { return nil }
+        var kept: [String] = []
+        var index = main
+        while index < lines.count {
+            let line = lines[index]
+            if line.contains("Total number in stack") { break }
+            if index > main {
+                let bare = String(line.drop(while: { $0 == " " }))
+                if bare.range(of: "^\\d+ Thread_", options: .regularExpression) != nil { break }
+            }
+            let digits = line.drop(while: { " +!:|".contains($0) }).prefix(while: { $0.isASCII && $0.isNumber })
+            if let count = Int(digits), count >= 3 { kept.append(line) }
+            index += 1
+        }
+        return kept
     }
 
     private func pump(_ seconds: TimeInterval) {
