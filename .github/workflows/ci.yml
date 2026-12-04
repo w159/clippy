@@ -348,7 +348,10 @@ jobs:
                   CLIPPY_UI_HARNESS: "1"
               run: |
                   run() { # $1 tag, $2 dir, $3 filter
-                      (cd "$2" && swift test --skip-build --filter "$3" 2>&1) | sed -n "s/^PERFMEASURE /PERFMEASURE $1 /p"
+                      (cd "$2" && swift test --skip-build --filter "$3" 2>&1) > "$RUNNER_TEMP/$1.log" || true
+                      sed -n "s/^PERFMEASURE /PERFMEASURE $1 /p" "$RUNNER_TEMP/$1.log"
+                      # A run that crashed or failed prints why, so a missing number is never silent.
+                      grep -E "Executed [0-9]+ tests|error:|failed|Fatal|signal|Exited with" "$RUNNER_TEMP/$1.log" | sed "s/^/$1: /" | tail -8 || true
                   }
                   for round in 1 2 3; do
                       run "base.r$round.solo" base 'SettingsOpenTimingTests'
