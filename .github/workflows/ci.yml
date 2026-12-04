@@ -28,6 +28,10 @@ on:
                 description: "Time Settings opens on this commit and on v2.4.3 on the same runners"
                 type: boolean
                 default: false
+            settings_open_sample:
+                description: "With settings_open_ab: attach /usr/bin/sample to the Settings opens"
+                type: boolean
+                default: false
 
 concurrency:
     group: ci-${{ github.ref }}
@@ -348,11 +352,13 @@ jobs:
             - name: Alternate timing runs
               env:
                   CLIPPY_UI_HARNESS: "1"
+                  CLIPPY_SETTINGS_SAMPLE: ${{ inputs.settings_open_sample && '1' || '0' }}
               run: |
                   run() { # $1 tag, $2 dir, $3 filter
                       (cd "$2" && swift test --skip-build --filter "$3" 2>&1) > "$RUNNER_TEMP/$1.log" || true
                       sed -n "s/^PERFMEASURE /PERFMEASURE $1 /p" "$RUNNER_TEMP/$1.log"
                       sed -n "s/^SETTINGSOPEN /SETTINGSOPEN $1 /p" "$RUNNER_TEMP/$1.log"
+                      sed -n "s/^SAMPLE /SAMPLE $1 /p" "$RUNNER_TEMP/$1.log"
                       # A run that crashed or failed prints why, so a missing number is never silent.
                       grep -E "Executed [0-9]+ tests|error:|failed|Fatal|signal|Exited with" "$RUNNER_TEMP/$1.log" | sed "s/^/$1: /" | tail -8 || true
                       if ! grep -qE "Executed [0-9]+ tests" "$RUNNER_TEMP/$1.log" || grep -qE "signal|Terminating app|uncaught exception|Fatal error" "$RUNNER_TEMP/$1.log"; then

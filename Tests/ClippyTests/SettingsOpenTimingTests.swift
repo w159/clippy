@@ -28,8 +28,14 @@ final class SettingsOpenTimingTests: XCTestCase {
     func testSettingsOpenPhases() throws {
         var totals: [Double] = []
         var phases: [String: [Double]] = [:]
+        var warmSampler: SettingsSampler?
+        if Self.samplingEnabled { print("PERFMEASURE settingsopen.sampled 1") }
         for index in 0...Self.warmOpens {
+            var coldSampler: SettingsSampler?
+            if index == 0 { coldSampler = startSampler(phase: "cold", seconds: 3) }
+            if index == 1 { warmSampler = startSampler(phase: "warm", seconds: 20) }
             let sample = openOnce()
+            if let coldSampler { finishSampler(coldSampler) }
             let tag = index == 0 ? "cold" : "warm"
             print("PERFMEASURE settingsopen.\(tag).\(index).total \(Self.format(sample.total)) ms "
                 + "(build \(Self.format(sample.build)), front \(Self.format(sample.front)), "
@@ -41,6 +47,7 @@ final class SettingsOpenTimingTests: XCTestCase {
             phases["layout", default: []].append(sample.layout)
             phases["display", default: []].append(sample.display)
         }
+        if let warmSampler { finishSampler(warmSampler) }
         print("PERFMEASURE settingsopen.warm.p50 \(Self.format(Self.median(totals))) ms")
         print("PERFMEASURE settingsopen.warm.min \(Self.format(totals.min() ?? 0)) ms")
         for name in ["build", "front", "layout", "display"] {
@@ -132,6 +139,74 @@ final class SettingsOpenTimingTests: XCTestCase {
         window.contentView = nil
         pump(0.4)
         return sample
+    }
+
+    /// One `/usr/bin/sample` run attached to this process.
+    private final class SettingsSampler {
+        let phase: String
+        let seconds: Int
+        let path: String
+        let process = Process()
+        init(phase: String, seconds: Int, path: String) {
+            self.phase = phase
+            self.seconds = seconds
+            self.path = path
+        }
+    }
+
+    private static var samplingEnabled: Bool {
+        ProcessInfo.processInfo.environment["CLIPPY_SETTINGS_SAMPLE"] == "1"
+    }
+
+    /// With `CLIPPY_SETTINGS_SAMPLE=1`, starts `sample` on this process for `seconds` and waits for it to attach.
+    /// Never fails the test: any problem only means no SAMPLE lines.
+    private func startSampler(phase: String, seconds: Int) -> SettingsSampler? {
+        guard Self.samplingEnabled else { return nil }
+        let path = (NSTemporaryDirectory() as NSString).appendingPathComponent("clippy-settings-sample-\(phase).txt")
+        try? FileManager.default.removeItem(atPath: path)
+        let sampler = SettingsSampler(phase: phase, seconds: seconds, path: path)
+        let pid = ProcessInfo.processInfo.processIdentifier
+        sampler.process.executableURL = URL(fileURLWithPath: "/usr/bin/sample")
+        sampler.process.arguments = ["\(pid)", "\(seconds)", "1", "-mayDie", "-file", path]
+        sampler.process.standardOutput = FileHandle.nullDevice
+        sampler.process.standardError = FileHandle.nullDevice
+        do {
+            try sampler.process.run()
+        } catch {
+            print("SAMPLE \(phase) missing")
+            fflush(stdout)
+            return nil
+        }
+        pump(1.5)
+        return sampler
+    }
+
+    /// Waits for `sample` to exit, then prints its "Sort by top of stack" summary, each line prefixed `SAMPLE <phase> `.
+    private func finishSampler(_ sampler: SettingsSampler) {
+        let deadline = Date().addingTimeInterval(TimeInterval(sampler.seconds + 15))
+        while sampler.process.isRunning && Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
+        if sampler.process.isRunning { sampler.process.terminate() }
+        if let data = FileManager.default.contents(atPath: sampler.path) {
+            let lines = String(decoding: data, as: UTF8.self).components(separatedBy: "\n")
+            // Call-graph lines in this app's own code, with their sample counts, so time can be tied to a view.
+            // SwiftPM links the app module into the test bundle, so its frames read "(in ClippyPackageTests)".
+            let own = lines.filter {
+                $0.contains("(in Clippy") && !$0.contains("XCTest") && !$0.contains("SettingsOpenTimingTests")
+            }
+            for line in own.prefix(150) {
+                print("SAMPLE \(sampler.phase) graph \(line.trimmingCharacters(in: .whitespaces))")
+            }
+            if let start = lines.firstIndex(where: { $0.contains("Sort by top of stack") }) {
+                for line in lines[start...].prefix(80) { print("SAMPLE \(sampler.phase) \(line)") }
+            } else {
+                print("SAMPLE \(sampler.phase) missing")
+            }
+        } else {
+            print("SAMPLE \(sampler.phase) missing")
+        }
+        fflush(stdout)
     }
 
     private func pump(_ seconds: TimeInterval) {
