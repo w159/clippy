@@ -9,7 +9,10 @@
 - Loading older history and the history footer no longer run on each search keystroke, and loading an empty older page writes nothing. (e0735a0)
 - Moving the cursor or the selection (arrow keys, Shift moves) re-renders only the old row, the new row, the preview and the footer, not the whole panel and every row. Per-row settings reads and hashing were moved out of the row. (d608abf, c36267b)
 - Cursor moves and search keystrokes redraw only what changed: clip kind, sensitivity and content keys are remembered per clip, rows compare by id and drawn fields, the preview is kept instead of rebuilt per move, and sidebar counts and theme colors are computed ahead of time. (ac973c5)
-- The panel is built once and reset on each show instead of rebuilt. Settings panes you have visited stay loaded, and their slow lookups (storage size, OCR languages, app icons) run off the main thread. (002ac90)
+- The panel is built once and reset on each show instead of rebuilt. The slow lookups in Settings panes (storage size, OCR languages, app icons) run off the main thread. (002ac90)
+- Settings loads only the pane you open, as v2.4.3 did. An interim build kept every visited pane loaded, which made each switch to a light pane about twice as slow. (99558d1)
+- The installed editor list and the color wells load after Settings draws, and the launch-at-login status is refreshed after it, as in v2.4.3. (b3b2e76)
+- The Settings pane area is no longer clipped. v2.4.3 had no clip there, every pane scrolls and clips itself, and the clip added layout work to each open. (ed8c4dc)
 - Search skips the second tier when the first fills the list and compares result ids instead of whole clips. (002ac90)
 
 ### Fixed
@@ -20,6 +23,7 @@
 - Cmd+R, Cmd+Return and Cmd+E respect the search field and sensitive clips. (63f52a5)
 - Settings panes list every key their controls write, App Lock locks on enable and says why it cannot, retention, sweep, storage and audit failures are shown, and dead settings are gone. (63f52a5)
 - The reused panel resets like a fresh one on each show: launch requests wait for unlock, event monitors run only while the panel is shown, search gets focus on every show, and Settings panes reload live state on each visit. App icons refresh per app. (3dea92a)
+- Escape closes the actions palette (Shift-F10, Cmd+K) whatever has focus. When the palette opened without its field taking focus, Escape hid the whole panel and left the palette up. Keys that reach the list while the palette is open no longer act on the clips behind it. (123d6cf, 4b06cf5)
 - Context menu and card rename release list focus like Cmd+R. (6200b9c)
 - Move Here is labelled Finder only, and a paste into a non-Finder app says it was a copy. (6200b9c)
 - Crash drafts keep formatting-only edits as RTF; old drafts still load. (6200b9c)
@@ -34,6 +38,7 @@
 - Added tests for sidebar keys and Space, the capture notification, snippet expansion, the script external editor, launch at login, the Sparkle update check and Reset This Pane. (a606426)
 - Added first tests for sequence paste. (6200b9c)
 - Each fix in the broken paste, category, keyboard and settings pass has a test that fails on the old code. (63f52a5)
+- Added a Settings open timing test (1 cold and 12 warm opens split into build, front, layout and display, and each pane's first visit in fresh windows) and a dispatch-only CI job that times this branch against v2.4.3 on the same runner in alternating rounds (`settings_open_ab`, `settings_open_rounds`), with an optional `sample` profile (`settings_open_sample`). In that harness v2.4.3 aborts on the Security pane (a recursive lock in the sandbox preflight); this branch does not. (55eab0e, f1c3122, e9d20b2, d2061ef, 2095a2d, 9a8d80c, d728e1e, 6ece323)
 - Added input latency measurements for arrow keys, search typing and Settings pane switches, a count of what one search keystroke re-renders, and counts of row body evaluations per cursor move. (9f55c7a, 484c322, d608abf)
 - The UI harness times warm reopen, typing and Settings cycles on every CI run and samples the main thread only on request. It times each phase without the sampler attached, samples the arrow walk on macOS 26 and measures steady-state Shift moves. (523a719, 6dd2831, 5d89ec3, c36267b, b40dfeb, afa8643)
 - The createdAt index check reads expression index columns as optional. (e0ba999)
