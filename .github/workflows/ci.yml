@@ -319,8 +319,10 @@ jobs:
     # Dispatch only (settings_open_ab): opens Settings 13 times and visits every pane in 4 fresh windows per
     # process (SettingsOpenTimingTests), on this commit and on 523a719
     # (v2.4.3 sources plus the timing harness), alternating builds on the same runner, alone and after a
-    # panel open-and-scroll test. One cold open per run (SettingsLatencyHarnessTests) swings by 200 ms
-    # between runs, so a single run cannot say whether Settings got slower.
+    # panel open-and-scroll test. A warm-up run of each build is discarded, then 4 rounds run and the order
+    # alternates per round (base first in odd rounds, head first in even rounds).
+    # One cold open per run (SettingsLatencyHarnessTests) swings by 200 ms between runs, so a single run
+    # cannot say whether Settings got slower.
     settings-open-ab:
         name: Settings open timing vs v2.4.3 (${{ matrix.runner }})
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.settings_open_ab }}
@@ -350,15 +352,36 @@ jobs:
                   run() { # $1 tag, $2 dir, $3 filter
                       (cd "$2" && swift test --skip-build --filter "$3" 2>&1) > "$RUNNER_TEMP/$1.log" || true
                       sed -n "s/^PERFMEASURE /PERFMEASURE $1 /p" "$RUNNER_TEMP/$1.log"
+                      sed -n "s/^SETTINGSOPEN /SETTINGSOPEN $1 /p" "$RUNNER_TEMP/$1.log"
                       # A run that crashed or failed prints why, so a missing number is never silent.
                       grep -E "Executed [0-9]+ tests|error:|failed|Fatal|signal|Exited with" "$RUNNER_TEMP/$1.log" | sed "s/^/$1: /" | tail -8 || true
+                      if ! grep -qE "Executed [0-9]+ tests" "$RUNNER_TEMP/$1.log" || grep -qE "signal|Terminating app|uncaught exception|Fatal error" "$RUNNER_TEMP/$1.log"; then
+                          tail -60 "$RUNNER_TEMP/$1.log" | sed "s/^/$1| /"
+                      fi
                   }
-                  for round in 1 2 3; do
-                      run "base.r$round.solo" base 'SettingsOpenTimingTests'
-                      run "head.r$round.solo" . 'SettingsOpenTimingTests'
-                      run "base.r$round.afterpanel" base 'PanelHarnessTests/testPerfPanelOpenAndScroll$|SettingsOpenTimingTests'
-                      run "head.r$round.afterpanel" . 'PanelHarnessTests/testPerfPanelOpenAndScroll$|SettingsOpenTimingTests'
+                  run warmup.base base 'SettingsOpenTimingTests'
+                  run warmup.head . 'SettingsOpenTimingTests'
+                  for round in 1 2 3 4; do
+                      if [ $((round % 2)) -eq 1 ]; then first=base; second=head; else first=head; second=base; fi
+                      for pair in solo afterpanel; do
+                          if [ "$pair" = solo ]; then filter='SettingsOpenTimingTests'; else filter='PanelHarnessTests/testPerfPanelOpenAndScroll$|SettingsOpenTimingTests'; fi
+                          for b in "$first" "$second"; do
+                              if [ "$b" = base ]; then dir=base; else dir=.; fi
+                              run "$b.r$round.$pair" "$dir" "$filter"
+                          done
+                      done
                   done
+
+            - name: Crash reports
+              if: always()
+              run: |
+                  ls -la ~/Library/Logs/DiagnosticReports/ || true
+                  for f in ~/Library/Logs/DiagnosticReports/xctest*.ips; do
+                      [ -f "$f" ] || continue
+                      echo "=== $f"
+                      head -120 "$f" || true
+                  done
+                  true
 
     # Every screen of Clippy 2.2.0 (b8aa9a0), 2.4.0 (f1c1035, tag v2.4.0) and this
     # commit side by side, light and dark, at actual size, so the redesign can be

@@ -19,6 +19,8 @@ final class SettingsOpenTimingTests: XCTestCase {
         guard ProcessInfo.processInfo.environment["CLIPPY_UI_HARNESS"] == "1" else {
             throw XCTSkip("Set CLIPPY_UI_HARNESS=1 to drive the settings window")
         }
+        // Line buffered, so every PERFMEASURE line reaches the CI log even if the process aborts later.
+        setvbuf(stdout, nil, _IOLBF, 0)
         NSApplication.shared.setActivationPolicy(.regular)
         NSApp.activate()
     }
@@ -44,6 +46,7 @@ final class SettingsOpenTimingTests: XCTestCase {
         for name in ["build", "front", "layout", "display"] {
             print("PERFMEASURE settingsopen.warm.\(name).p50 \(Self.format(Self.median(phases[name] ?? []))) ms")
         }
+        fflush(stdout)
         XCTAssertEqual(totals.count, Self.warmOpens)
     }
 
@@ -52,7 +55,7 @@ final class SettingsOpenTimingTests: XCTestCase {
     func testSettingsPaneFirstVisits() throws {
         let panes = SettingsPaneSection.all.flatMap(\.panes)
         var perPane: [String: [Double]] = [:]
-        for _ in 0..<Self.paneRounds {
+        for round in 1...Self.paneRounds {
             let model = SettingsShellModel(
                 requestedSection: "",
                 paneDefaults: UserDefaults(suiteName: "clippy.tests.\(UUID().uuidString)")!)
@@ -67,12 +70,17 @@ final class SettingsOpenTimingTests: XCTestCase {
             window.displayIfNeeded()
             pump(0.8)
             for pane in panes {
+                print("SETTINGSOPEN visiting \(round) \(pane.rawValue)")
+                fflush(stdout)
                 let start = ContinuousClock.now
                 model.selection = pane
                 RunLoop.main.run(mode: .default, before: Date())
                 window.contentView?.layoutSubtreeIfNeeded()
                 window.displayIfNeeded()
-                perPane[pane.rawValue, default: []].append(Self.milliseconds(since: start))
+                let elapsed = Self.milliseconds(since: start)
+                perPane[pane.rawValue, default: []].append(elapsed)
+                print("PERFMEASURE settingsopen.panevisit.\(round).\(pane.rawValue) \(Self.format(elapsed)) ms")
+                fflush(stdout)
                 pump(0.15)
             }
             window.orderOut(nil)
