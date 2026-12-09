@@ -1,6 +1,16 @@
 # Changelog
 
-## Unreleased
+## v2.4.4 - 2026-12-09 - No more freezes from images and link previews, faster panel and Settings
+
+### Freezes fixed
+
+- **Viewing an image clip no longer freezes Clippy.** Quick Look on an image clip opened the system Quick Look panel under the always-on-top, non-activating clip panel, and the app had to be force quit. Image clips, and file clips whose file is an image, now open in your image app (Preview by default) to view or mark up. The app gets a private copy (mode 0600) in a temp folder, so edits never change the clip in history; the copies are deleted when Clippy quits. The panel hides first unless it is pinned. New setting: "Open images with" in the Preview controls (System default or any installed image app). The right-click item on image clips reads "Open Image".
+- Other file clips keep Quick Look, but its panel now opens above the clip panel, and if it cannot take keyboard focus it closes instead of leaving the keyboard stranded.
+- **Link previews no longer freeze the panel.** With previews on, every visible link row started its own fetch (17 WebKit page loads in a minute, stalls of 6 to 10 s). Previews now fetch at most two at a time, share one fetch per URL, skip a failed URL for 15 minutes, cancel the fetch when the row scrolls away, and read and write their disk cache off the main thread.
+- **Copying a large JPEG, HEIC, GIF, TIFF or PDF image no longer stalls the UI.** The main thread only reads the pasteboard bytes; the conversion to PNG runs on the capture queue.
+- The AI provider settings read Apple Intelligence availability once per visit instead of on every redraw.
+- Snippet expansion posts its Delete and Left keys without modifier flags, so a still-held Command cannot turn them into Cmd+Delete or Cmd+Left.
+- Verified by `swift test` (1638 tests, 18 skipped, 0 failures) with seeded faults proving the new image-capture and link-preview tests fail on broken code. Not verified on a live Mac: opening an image in Preview from the running app.
 
 ### Faster
 
