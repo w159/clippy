@@ -14,6 +14,9 @@ struct AIProviderDetailSection: View {
     @State private var keyStatus: AIProviderManagerModel.KeyStatus = .missing
     @State private var keyError = false
     @State private var confirmDeleteKey = false
+    /// Apple Intelligence availability, read when the section appears or the instance changes; querying
+    /// SystemLanguageModel in `body` ran it on every redraw.
+    @State private var appleReason: String?
     private let gate = AIProviderSettingsLogic.ForcedGate()
 
     private var isActive: Bool { model.store.presentationInstance()?.id == draft.id }
@@ -62,11 +65,14 @@ struct AIProviderDetailSection: View {
             }
             if let notes = descriptor.userFacingNotes { SettingsNote(notes).padding(.vertical, 8) }
         }
-        .task(id: draft.id) { refreshKey() }
+        .task(id: draft.id) {
+            appleReason = AppleIntelligence.availability.reason
+            refreshKey()
+        }
     }
 
     @ViewBuilder private var appleStatus: some View {
-        if let why = AppleIntelligence.availability.reason {
+        if let why = appleReason {
             SettingsStatusLine(kind: .failure, text: why)
         } else {
             SettingsStatusLine(kind: .success, text: "Ready. Runs on this Mac, no key required.")

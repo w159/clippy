@@ -1,6 +1,7 @@
 import AppKit
 import Quartz
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// `QLPreviewItem` wrapper for one materialized temp file.
 final class ClipQuickLookItem: NSObject, QLPreviewItem, Sendable {
@@ -19,8 +20,26 @@ final class ClipQuickLookItem: NSObject, QLPreviewItem, Sendable {
     var previewItemTitle: String? { title }
 }
 
-/// Space-bar Quick Look (LAY-11). Image/file clips open `QLPreviewPanel` on a 0600 temp copy that is removed
-/// when the panel closes; text clips open an in-app large preview window. Sensitive clips do nothing.
+/// Where Space sends a clip.
+enum QuickLookRoute: Equatable {
+    case imageViewer, quickLook, textSheet
+
+    /// Image clips and file clips whose file is an image go to the image app: `QLPreviewPanel` hangs under the
+    /// always-on-top non-activating clip panel. Other files keep Quick Look; text keeps the in-app sheet.
+    static func route(kind: ClipContentKind, fileURL: URL?) -> QuickLookRoute {
+        switch kind {
+        case .image: return .imageViewer
+        case .text: return .textSheet
+        case .file:
+            let isImage = fileURL.flatMap { UTType(filenameExtension: $0.pathExtension) }?.conforms(to: .image) == true
+            return isImage ? .imageViewer : .quickLook
+        }
+    }
+}
+
+/// Space-bar Quick Look (LAY-11). Image clips (and image files) open in the user's image app via `ImageViewer`;
+/// other file clips open `QLPreviewPanel` on a 0600 temp copy that is removed when the panel closes; text clips
+/// open an in-app large preview window. Sensitive clips do nothing.
 @MainActor
 final class QuickLookController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelDelegate {
     /// Shared instance.
@@ -36,10 +55,16 @@ final class QuickLookController: NSObject, QLPreviewPanelDataSource, QLPreviewPa
     func toggle(for clip: Clip) {
         if isVisible { close(); return }
         guard !CardSensitivity.isSensitive(clip) else { return }
-        returnWindow = NSApp.keyWindow
-        switch clip.contentKind {
-        case .image, .file: openPanel(for: clip)
-        case .text: openTextSheet(for: clip)
+        let url = clip.contentKind == .file ? ClipCardView.previewURL(for: clip) : nil
+        switch QuickLookRoute.route(kind: clip.contentKind, fileURL: url) {
+        case .imageViewer:
+            if let url { ImageViewer.openFile(url, clipID: clip.id, title: clip.displayTitle) } else { ImageViewer.open(clip) }
+        case .quickLook:
+            returnWindow = NSApp.keyWindow
+            openPanel(for: clip)
+        case .textSheet:
+            returnWindow = NSApp.keyWindow
+            openTextSheet(for: clip)
         }
     }
 
@@ -65,7 +90,14 @@ final class QuickLookController: NSObject, QLPreviewPanelDataSource, QLPreviewPa
         panel.dataSource = self
         panel.delegate = self
         panel.reloadData()
+        // Above the clip panel (.statusBar when always on top), or QL opens behind it and focus is stranded.
+        panel.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
         panel.makeKeyAndOrderFront(nil)
+        // If QL cannot take key within one run-loop turn, close it so keyboard focus returns to the clip panel.
+        DispatchQueue.main.async { [weak self, weak panel] in
+            guard let self, let panel, panel.isVisible, !panel.isKeyWindow else { return }
+            self.close()
+        }
     }
 
     private func openTextSheet(for clip: Clip) {

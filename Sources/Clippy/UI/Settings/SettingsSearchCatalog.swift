@@ -99,6 +99,7 @@ enum SettingsSearchCatalog {
 
     private static let features: [SettingsSearchEntry] = [
         row("preview", .appearance, "Preview", ["quick look", "space bar", "link preview", "code preview", "preview column", "collections"]),
+        row("preview.imageViewer", .appearance, "Open images with", ["image viewer", "preview app", "edit image", "open image", "default app"]),
         row("pasteStack", .paste, "Paste stack", ["queue", "collect", "paste next", "sequential", "multi paste"]),
         row("snippets", .snippets, "Snippets", ["text expansion", "abbreviation", "trigger", "expander", "placeholders", "templates"]),
         row("semantic", .intelligence, "Semantic search", ["translate", "describe image", "auto file", "on-device", "meaning", "embeddings"]),

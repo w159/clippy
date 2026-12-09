@@ -23,6 +23,7 @@ extension AppDelegate {
         PasteStackController.terminate()
         SnippetExpander.shared.stop()
         QuickLookController.shared.close()
+        ImageViewer.cleanUp()
         FeatureObservers.tokens.forEach(NotificationCenter.default.removeObserver)
         FeatureObservers.distributed.forEach(DistributedNotificationCenter.default().removeObserver)
         FeatureObservers.tokens = []

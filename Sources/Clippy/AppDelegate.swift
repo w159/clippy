@@ -127,6 +127,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // Editor windows must not open behind the always-on-top panel (PNL-07).
         editorController.onWillOpen = { [weak self] in self?.panelController.hide() }
+        // The image app's window must not open behind the always-on-top panel; a pinned panel stays.
+        ImageViewer.onWillOpen = { [weak self] in
+            guard let self, !AppSettings.shared.panelPinned else { return }
+            self.panelController.hide()
+        }
         // Reopen editors for unsaved text left by a previous quit or crash (EDT-01).
         // (after the first run-loop turn: reads draft files and the DB)
         DispatchQueue.main.async { [weak self] in

@@ -169,7 +169,9 @@ extension ClipListView {
             Button { showSimilarClips(to: clip) } label: { Label("Find Similar Clips", systemImage: "sparkle.magnifyingglass") }
         case .quickLook:
             Divider()
-            Button { QuickLookController.shared.toggle(for: clip) } label: { Label("Quick Look", systemImage: "eye") }
+            Button { QuickLookController.shared.toggle(for: clip) } label: {
+                clip.contentKind == .image ? Label("Open Image", systemImage: "photo") : Label("Quick Look", systemImage: "eye")
+            }
         case .pasteStack:
             pasteStackMenuItems(for: clip, selection: actionableClips, database: store.database)
         case .appendClipboard:

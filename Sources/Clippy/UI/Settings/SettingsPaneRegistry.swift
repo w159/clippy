@@ -79,7 +79,8 @@ enum SettingsPaneID: String, CaseIterable, Identifiable {
                     Keys.highContrastCardText, Keys.showAppIcons, Keys.showSectionHeaders, Keys.fontFamily,
                     Keys.fontSizeBase, GridPreferences.columnModeKey, GridPreferences.densityKey,
                     PreviewColumnPreferences.enabledKey, PreviewColumnPreferences.widthKey, LinkPreviewPreferences.enabledKey,
-                    LinkPreviewPreferences.allowKey, LinkPreviewPreferences.denyKey]
+                    LinkPreviewPreferences.allowKey, LinkPreviewPreferences.denyKey,
+                    ImageViewerPreference.defaultsKey]
                 + Self.colorOverrideKeys
         case .paste:
             // The paste-stack and copy-twice-to-append controls live in this pane.

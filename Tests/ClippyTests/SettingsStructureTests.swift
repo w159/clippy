@@ -111,7 +111,7 @@ final class SettingsStructureTests: XCTestCase {
             Capture.ocrLanguages,
             // Preview
             PreviewColumnPreferences.enabledKey, PreviewColumnPreferences.widthKey, LinkPreviewPreferences.enabledKey,
-            LinkPreviewPreferences.allowKey, LinkPreviewPreferences.denyKey,
+            LinkPreviewPreferences.allowKey, LinkPreviewPreferences.denyKey, ImageViewerPreference.defaultsKey,
             // Snippets
             "clippy.snippets.expansionEnabled", "clippy.snippets.triggerMode", "clippy.snippets.caseSensitive",
             "clippy.snippets.excludedBundleIDs", "clippy.snippets.allowEnvPlaceholder",
