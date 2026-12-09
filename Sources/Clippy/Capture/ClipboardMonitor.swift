@@ -344,9 +344,9 @@ final class ClipboardMonitor {
 // MARK: - Capture pipeline
 
 extension ClipboardMonitor {
-    private static let jpegType = NSPasteboard.PasteboardType("public.jpeg")
-    private static let heicType = NSPasteboard.PasteboardType("public.heic")
-    private static let gifType = NSPasteboard.PasteboardType("com.compuserve.gif")
+    nonisolated static let jpegType = NSPasteboard.PasteboardType("public.jpeg")
+    nonisolated static let heicType = NSPasteboard.PasteboardType("public.heic")
+    nonisolated static let gifType = NSPasteboard.PasteboardType("com.compuserve.gif")
     private static let vcardType = NSPasteboard.PasteboardType("public.vcard")
 
     /// Returns true when this change is resolved: something was captured, or it
@@ -765,18 +765,29 @@ extension ClipboardMonitor {
     /// ImageIO directly from their encoded bytes, with no NSImage/TIFF round
     /// trip (OCR-06); a PDF-only pasteboard is rendered from its first page.
     /// The originals are preserved as flavors and restored on paste.
-    static func imagePayload(from pasteboard: NSPasteboard) -> (png: Data, isNativePNG: Bool)? {
-        if let png = pasteboard.data(forType: .png) { return (png, true) }
-        let maxEncoded = AppSettings.shared.maxImageSizeMB * 4_194_304
+    /// Raw image bytes on the pasteboard, in decode order: PNG alone when present, else every
+    /// JPEG/HEIC/GIF/TIFF flavor under the encoded cap, then PDF. Only reads bytes, so it is
+    /// cheap enough for the main thread; `png(from:)` does the decoding off-main.
+    enum RawImage: Equatable { case png(Data), encoded(Data), pdf(Data) }
+
+    nonisolated static func rawImageCandidates(read: (NSPasteboard.PasteboardType) -> Data?, maxEncodedBytes: Int) -> [RawImage] {
+        if let png = read(.png) { return [.png(png)] }
+        var out: [RawImage] = []
         for type in [jpegType, heicType, gifType, .tiff] {
-            if let data = pasteboard.data(forType: type), data.count <= maxEncoded,
-               let png = MediaStore.pngData(fromEncoded: data) {
-                return (png, false)
-            }
+            if let data = read(type), data.count <= maxEncodedBytes { out.append(.encoded(data)) }
         }
-        if let pdf = pasteboard.data(forType: .pdf), pdf.count <= maxEncoded,
-           let png = MediaStore.pngData(fromPDF: pdf) {
-            return (png, false)
+        if let pdf = read(.pdf), pdf.count <= maxEncodedBytes { out.append(.pdf(pdf)) }
+        return out
+    }
+
+    /// PNG bytes from the first candidate that decodes (ImageIO, no NSImage/TIFF round trip, OCR-06).
+    nonisolated static func png(from candidates: [RawImage]) -> (png: Data, isNativePNG: Bool)? {
+        for candidate in candidates {
+            switch candidate {
+            case .png(let data): return (data, true)
+            case .encoded(let data): if let png = MediaStore.pngData(fromEncoded: data) { return (png, false) }
+            case .pdf(let data): if let png = MediaStore.pngData(fromPDF: data) { return (png, false) }
+            }
         }
         return nil
     }
@@ -788,16 +799,19 @@ extension ClipboardMonitor {
     /// pasteboard, which the caller treats as "not filled in yet".
     @discardableResult
     private func captureImageIfPresent(from source: SourceAppTracker.App?) -> Bool {
-        guard AppSettings.shared.captureImages,
-              let payload = Self.imagePayload(from: pasteboard)
-        else { return false }
-        let pngData = payload.png
-        guard pngData.count <= AppSettings.shared.maxImageSizeMB * 1_048_576 else { return true }
+        guard AppSettings.shared.captureImages else { return false }
+        let board = pasteboard
+        let candidates = Self.rawImageCandidates(read: { board.data(forType: $0) },
+                                                 maxEncodedBytes: AppSettings.shared.maxImageSizeMB * 4_194_304)
+        guard !candidates.isEmpty else { return false }
+        let isNativePNG: Bool
+        if case .png = candidates[0] { isNativePNG = true } else { isNativePNG = false }
+        let maxBytes = AppSettings.shared.maxImageSizeMB * 1_048_576
 
-        // Decode the pasteboard to PNG on the main thread (AppKit image path),
-        // then dispatch the file write + DB insert off-main so a screenshot
-        // capture cannot block the UI.
-        let flavors = flavorSnapshot(excluding: payload.isNativePNG ? ["public.png"] : [])
+        // Only pasteboard reads happen on the main thread. Decoding JPEG/HEIC/TIFF/PDF
+        // to PNG, the file write and the DB insert run on captureQueue, so copying a
+        // large image cannot stall the UI.
+        let flavors = flavorSnapshot(excluding: isNativePNG ? ["public.png"] : [])
         let bundleID = source?.bundleID
         let appName = source?.name
         let createdAt = Date()
@@ -806,6 +820,7 @@ extension ClipboardMonitor {
         let flavorStore = self.flavorStore
 
         captureQueue.async { [weak self] in
+            guard let pngData = Self.png(from: candidates)?.png, pngData.count <= maxBytes else { return }
             do {
                 let stored = try database.media.store(pngData: pngData)
                 if let flavors {
