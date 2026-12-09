@@ -228,8 +228,13 @@ final class SnippetExpander {
     }
 
     private nonisolated static func press(_ key: CGKeyCode, source: CGEventSource?) {
-        CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: true)?.post(tap: .cghidEventTap)
-        CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: false)?.post(tap: .cghidEventTap)
+        // Zero flags: .combinedSessionState folds in live hardware modifiers, and a
+        // still-held Cmd would turn Delete/Left into Cmd+Delete/Cmd+Left.
+        for isDown in [true, false] {
+            guard let event = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: isDown) else { continue }
+            event.flags = []
+            event.post(tap: .cghidEventTap)
+        }
         usleep(4_000)
     }
 }

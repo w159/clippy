@@ -240,6 +240,102 @@ final class LinkPreviewCacheTests: XCTestCase {
     }
 }
 
+// MARK: - Link service bounds
+
+/// Fetcher whose fetches stay open until `open()`. Tracks calls, concurrency high-water mark and cancels.
+private final class GatedFetcher: LinkMetadataFetching, @unchecked Sendable {
+    private let lock = NSLock()
+    private var _calls = 0, _inFlight = 0, _maxInFlight = 0, _cancels = 0, _open = false
+    var failing = false
+    var calls: Int { lock.withLock { _calls } }
+    var inFlight: Int { lock.withLock { _inFlight } }
+    var maxInFlight: Int { lock.withLock { _maxInFlight } }
+    var cancels: Int { lock.withLock { _cancels } }
+    func open() { lock.withLock { _open = true } }
+
+    func fetch(_ url: URL, timeout: TimeInterval) async throws -> LinkPreviewMetadata {
+        lock.withLock { _calls += 1; _inFlight += 1; _maxInFlight = max(_maxInFlight, _inFlight) }
+        defer { lock.withLock { _inFlight -= 1 } }
+        try await withTaskCancellationHandler {
+            while !lock.withLock({ _open }) { try await Task.sleep(nanoseconds: 2_000_000) }
+        } onCancel: { lock.withLock { _cancels += 1 } }
+        if failing { throw URLError(.cannotFindHost) }
+        return LinkPreviewMetadata(url: url.absoluteString, title: "T", host: url.host ?? "", iconPNG: nil, fetchedAt: Date(timeIntervalSince1970: 1000))
+    }
+}
+
+@MainActor
+final class LinkPreviewServiceBoundsTests: XCTestCase {
+    private var dir: URL!
+    override func setUp() { dir = FileManager.default.temporaryDirectory.appendingPathComponent("lps-\(UUID().uuidString)") }
+    override func tearDown() { try? FileManager.default.removeItem(at: dir) }
+
+    private func service(_ fetcher: GatedFetcher, now: @escaping () -> Date = Date.init) -> LinkPreviewService {
+        LinkPreviewService(fetcher: fetcher, cache: LinkPreviewCache(directory: dir, maxBytes: 100_000, maxAge: 1_000_000_000, now: { Date(timeIntervalSince1970: 1001) }),
+                           isEnabled: { true }, allow: { [] }, deny: { [] }, now: now)
+    }
+
+    private func waitUntil(_ what: String, _ condition: () -> Bool) async {
+        for _ in 0..<1000 where !condition() { try? await Task.sleep(nanoseconds: 2_000_000) }
+        XCTAssertTrue(condition(), what)
+    }
+
+    private func settle() async { try? await Task.sleep(nanoseconds: 80_000_000) }
+
+    func testConcurrentCallsForOneURLShareOneFetch() async {
+        let fetcher = GatedFetcher()
+        let svc = service(fetcher)
+        let url = URL(string: "https://example.com/a")!
+        let tasks = (0..<10).map { _ in Task { await svc.metadata(for: url, sensitive: false) } }
+        await waitUntil("first fetch starts") { fetcher.calls >= 1 }
+        await settle()
+        fetcher.open()
+        for task in tasks { let meta = await task.value; XCTAssertEqual(meta?.title, "T") }
+        XCTAssertEqual(fetcher.calls, 1)
+    }
+
+    func testDistinctURLsNeverExceedTwoInFlight() async {
+        let fetcher = GatedFetcher()
+        let svc = service(fetcher)
+        let tasks = (0..<6).map { index in Task { await svc.metadata(for: URL(string: "https://example.com/\(index)")!, sensitive: false) } }
+        await waitUntil("two fetches in flight") { fetcher.inFlight >= 2 }
+        await settle()
+        XCTAssertLessThanOrEqual(fetcher.maxInFlight, 2)
+        fetcher.open()
+        for task in tasks { _ = await task.value }
+        XCTAssertEqual(fetcher.calls, 6)
+        XCTAssertLessThanOrEqual(fetcher.maxInFlight, 2)
+    }
+
+    func testFailureIsNotRefetchedUntilNegativeTTLPasses() async {
+        let fetcher = GatedFetcher()
+        fetcher.failing = true
+        fetcher.open()
+        var clock = Date(timeIntervalSince1970: 5000)
+        let svc = service(fetcher, now: { clock })
+        let url = URL(string: "https://example.com/dead")!
+        let first = await svc.metadata(for: url, sensitive: false)
+        XCTAssertNil(first)
+        clock = Date(timeIntervalSince1970: 5000 + 14 * 60)
+        let second = await svc.metadata(for: url, sensitive: false)
+        XCTAssertNil(second)
+        XCTAssertEqual(fetcher.calls, 1)
+        clock = Date(timeIntervalSince1970: 5000 + 16 * 60)
+        _ = await svc.metadata(for: url, sensitive: false)
+        XCTAssertEqual(fetcher.calls, 2)
+    }
+
+    func testCancellingTheOnlyWaiterCancelsTheFetch() async {
+        let fetcher = GatedFetcher()
+        let svc = service(fetcher)
+        let task = Task { await svc.metadata(for: URL(string: "https://example.com/gone")!, sensitive: false) }
+        await waitUntil("fetch starts") { fetcher.calls == 1 }
+        task.cancel()
+        await waitUntil("fetch cancelled") { fetcher.cancels == 1 }
+        _ = await task.value
+    }
+}
+
 // MARK: - Smart collection selection
 
 private final class FakeSource: SmartCollectionSource {
