@@ -72,4 +72,5 @@ export interface CategoryRow {
 export const clipID = z.number().int().min(1);
 export const categoryID = z.number().int().min(1);
 export const limitSchema = z.number().int().min(1).max(500).optional();
-export const uuidSchema = z.string().uuid();
+/** `guid`, not `uuid`: zod 4's `uuid` rejects ids without RFC version bits. */
+export const uuidSchema = z.guid();

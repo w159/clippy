@@ -72,8 +72,9 @@ The FTS index (`clips_fts`) is kept in sync automatically by Clippy's own databa
 
 ## JSON Schema dialect
 
-Tool schemas are serialized with `zodToJsonSchema(..., { target: "jsonSchema7" })`.
-This is load-bearing: the `openApi3` target emits the draft-04 boolean form
+Tool schemas are serialized with `z.toJSONSchema(..., { target: "draft-07", io: "input" })`.
+`io: "input"` keeps fields that have a default optional. The target is
+load-bearing: `openapi-3.0` emits the draft-04 boolean form
 `"exclusiveMinimum": true`, which MCP clients reject, and a tool whose schema
 fails validation is dropped from the model's tool list **with no error**. Five of
 the original eight tools were invisible this way. `test/smoke.mjs` walks every

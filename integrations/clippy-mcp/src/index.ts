@@ -9,7 +9,7 @@ import {
   ListToolsRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { zodToJsonSchema } from "zod-to-json-schema";
+import { z } from "zod";
 import type { DatabaseSync } from "node:sqlite";
 import { inWriteTransaction, openDatabase, resolveDatabasePath, resolveSupportDir } from "./db.js";
 import { tools, toolByName } from "./tools/index.js";
@@ -74,11 +74,12 @@ function registerTools(server: Server): void {
     tools: tools.map((t) => ({
       name: t.name,
       description: t.description,
-      // jsonSchema7, not openApi3: OpenAPI 3.0 emits the draft-04 boolean form
+      // draft-07, never draft-04 or openapi-3.0: those emit the boolean form
       // `exclusiveMinimum: true`, which MCP clients reject outright (the tool is
-      // dropped from the client's tool list with no error). Draft-07 emits the
-      // numeric form every client accepts.
-      inputSchema: zodToJsonSchema(t.schema, { target: "jsonSchema7" }) as any,
+      // dropped from the client's tool list with no error).
+      // io "input": the default "output" lists every field with a default as
+      // required, so clients would be told to send values they may omit.
+      inputSchema: z.toJSONSchema(t.schema, { target: "draft-07", io: "input" }) as any,
       annotations: {
         readOnlyHint: t.mutates !== true,
         destructiveHint: t.mutates === true,

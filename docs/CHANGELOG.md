@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.4.5 - 2026-12-10 - Security updates for the bundled MCP server
+
+### Security
+
+- The MCP server that ships inside Clippy and the Clippy plugin now uses patched libraries. This covers all 24 open Dependabot alerts (1 critical, 8 high, 12 medium, 3 low): `@modelcontextprotocol/sdk` 1.32.2, `zod` 4.6.7, `hono` 4.13.24, `@hono/node-server` 2.1.11, `cross-spawn` 7.1.2, `body-parser` 2.4.0, `qs` 6.17.2, `fast-uri` 3.1.9, `ip-address` 10.7.7. `npm audit` reports 0 vulnerabilities.
+- The server moved from zod 3 to zod 4 and builds its tool schemas with zod itself instead of the `zod-to-json-schema` package. All 22 tools keep the same names, fields, defaults and required fields. The smoke test now fails if a field with a default is ever advertised as required.
+
 ## v2.4.4 - 2026-12-09 - No more freezes from images and link previews, faster panel and Settings
 
 ### Freezes fixed

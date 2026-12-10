@@ -196,7 +196,7 @@ try {
   // Every advertised schema must be draft-07+. The draft-04 / OpenAPI-3.0
   // boolean form (`exclusiveMinimum: true`) makes MCP clients silently drop the
   // tool from the model's tool list -- no error, the tool just never exists.
-  // Guards against a zod-to-json-schema target regression.
+  // Guards against a toJSONSchema target regression.
   for (const tool of list.result.tools) {
     const walk = (node, at) => {
       if (node === null || typeof node !== "object") return;
@@ -211,6 +211,14 @@ try {
       for (const [k, v] of Object.entries(node)) walk(v, `${at}.${k}`);
     };
     walk(tool.inputSchema, tool.name);
+    // A field with a default is optional input. Emitting the output schema
+    // instead of the input one marks it required.
+    for (const [key, prop] of Object.entries(tool.inputSchema.properties ?? {})) {
+      check(
+        !("default" in prop && (tool.inputSchema.required ?? []).includes(key)),
+        `${tool.name}: ${key} has a default but is advertised as required`,
+      );
+    }
     // Every tool has to carry enough text to tell a model when to reach for it.
     check(
       tool.description.length > 120,
