@@ -160,6 +160,77 @@ final class PanelReuseTests: XCTestCase {
         pump(until: "monitors removed again") { PanelEventMonitor.installedCount == baseline }
     }
 
+    // MARK: - Sheets and hiding
+
+    /// v2.4.4 lockup: with "hide when clicking away" on, opening the Extract Text result took key from the
+    /// panel, which hid itself with the sheet still attached. AppKit then held the whole app modal to a sheet
+    /// nobody could see, and even Quit was refused.
+    func testOpeningASheetDoesNotHideThePanelWithHideOnClickAway() throws {
+        let controller = try makeController()
+        useHideOnClickAway()
+        controller.show()
+        pump(until: "panel key") { controller.panel?.isKeyWindow == true }
+        OCRPresenter.shared.finish(clipID: 1, outcome: .text("recognised text"))
+        pump(until: "sheet attached") { controller.panel?.attachedSheet != nil }
+        pump(seconds: 1)
+        XCTAssertTrue(controller.isVisible, "the panel must stay up while its sheet is open")
+        XCTAssertTrue(controller.panel?.attachedSheet?.isVisible == true, "the sheet must be on screen")
+    }
+
+    /// Any explicit hide (hot key, Paste in the sheet) takes the sheet down too, and the next show works.
+    func testHidingWithASheetOpenLeavesNoModalStateBehind() throws {
+        let controller = try makeController()
+        useHideOnClickAway()
+        controller.show()
+        pump(until: "panel key") { controller.panel?.isKeyWindow == true }
+        OCRPresenter.shared.finish(clipID: 1, outcome: .text("recognised text"))
+        pump(until: "sheet attached") { controller.panel?.attachedSheet != nil }
+        controller.hide()
+        pump(seconds: 1)
+        XCTAssertNil(controller.panel?.attachedSheet, "a hidden panel must not keep a sheet: it blocks the app")
+        XCTAssertNil(OCRPresenter.shared.result)
+        controller.show()
+        pump(until: "panel key again") { controller.panel?.isKeyWindow == true }
+        pump(seconds: 0.5)
+        XCTAssertTrue(controller.isVisible)
+        XCTAssertNil(controller.panel?.attachedSheet, "the old sheet must not come back")
+    }
+
+    /// Same for a confirmation alert: select all, Delete, then hide with the question still open.
+    func testHidingWithAnAlertOpenLeavesNoModalStateBehind() throws {
+        let controller = try makeController()
+        let store = try XCTUnwrap(self.store)
+        useHideOnClickAway()
+        controller.show()
+        pump(until: "panel key") { controller.panel?.isKeyWindow == true }
+        pump(seconds: 0.5)
+        let count = store.clips.count
+        send(.letter("a"), flags: .command, to: controller)
+        pump(seconds: 0.2)
+        send(.delete, flags: .command, to: controller)
+        pump(until: "alert attached") { controller.panel?.attachedSheet != nil }
+        pump(seconds: 1)
+        XCTAssertTrue(controller.isVisible, "the panel must stay up while its alert is open")
+        controller.hide()
+        pump(seconds: 1)
+        XCTAssertNil(controller.panel?.attachedSheet)
+        controller.show()
+        pump(until: "panel key again") { controller.panel?.isKeyWindow == true }
+        XCTAssertNil(controller.panel?.attachedSheet)
+        XCTAssertEqual(store.clips.count, count, "dismissing the question deletes nothing")
+    }
+
+    private func useHideOnClickAway() {
+        let settings = AppSettings.shared
+        let before = (settings.hideOnClickAway, settings.panelPinned)
+        settings.hideOnClickAway = true
+        settings.panelPinned = false
+        addTeardownBlock { @MainActor in
+            (settings.hideOnClickAway, settings.panelPinned) = before
+            OCRPresenter.shared.dismiss()
+        }
+    }
+
     // MARK: - Helpers
 
     private func makeController() throws -> PanelController {
@@ -182,11 +253,11 @@ final class PanelReuseTests: XCTestCase {
         return controller
     }
 
-    private func send(_ key: HarnessKey, to controller: PanelController) {
+    private func send(_ key: HarnessKey, flags: NSEvent.ModifierFlags = [], to controller: PanelController) {
         guard let window = controller.panel else { return XCTFail("no panel") }
         for type in [NSEvent.EventType.keyDown, .keyUp] {
             guard let event = NSEvent.keyEvent(
-                with: type, location: .zero, modifierFlags: key.implicitFlags,
+                with: type, location: .zero, modifierFlags: flags.union(key.implicitFlags),
                 timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                 context: nil, characters: key.characters, charactersIgnoringModifiers: key.characters,
                 isARepeat: false, keyCode: key.code)
