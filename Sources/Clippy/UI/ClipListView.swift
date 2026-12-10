@@ -263,7 +263,7 @@ struct ClipListView: View {
         .onChange(of: PanelPresentation.shared.generation) { _, _ in applyPendingPresentation() }
         // Event monitors live only while the panel is shown.
         .onChange(of: PanelPresentation.shared.isShown) { _, shown in
-            if shown { startEventMonitor() } else { eventMonitor.stop() }
+            if shown { startEventMonitor() } else { eventMonitor.stop(); dismissSheets() }
         }
         .onChange(of: store.storageWarning) { _, usage in handleStorageWarning(usage) }
         .onChange(of: store.categoryError) { _, message in handleCategoryError(message) }

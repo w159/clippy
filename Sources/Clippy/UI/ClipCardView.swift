@@ -115,7 +115,8 @@ struct ClipCardView: View {
         ClipRowActions(
             paste: onPaste, pastePlain: onPastePlain, togglePin: onTogglePin, delete: onDelete,
             beginRename: beginRename,
-            edit: (clip.contentKind == .text && !model.isSensitive) ? onEdit : nil,
+            edit: ClipEditPolicy.canEdit(kind: clip.contentKind, isSensitive: model.isSensitive) ? onEdit : nil,
+            openImage: isImage && !model.isSensitive ? { [clip] in QuickLookController.shared.toggle(for: clip) } : nil,
             extractText: clip.isImageLike ? onExtractText : nil,
             findSimilar: clip.contentKind == .text ? onFindSimilar : nil
         )

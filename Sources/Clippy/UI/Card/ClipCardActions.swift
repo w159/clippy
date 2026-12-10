@@ -32,6 +32,8 @@ extension ClipCardView {
                 Button("Send as Keystrokes", action: onSendKeystrokes)
                 Button("Edit", action: onEdit)
             }
+            if let open = rowActions.openImage { Button("Open Image", action: open) }
+            if isImage, let edit = rowActions.edit { Button("Edit", action: edit) }
             if isImage, let extract = onExtractText { Button("Extract Text", action: extract) }
             Button("Rename", action: beginRename)
             if includePinAndDelete {
@@ -56,6 +58,8 @@ extension ClipCardView {
                     cardActionButton("archivebox", help: "Extract", action: fileExtractAction)
                 }
             } else if isImage {
+                if let open = rowActions.openImage { cardActionButton("eye", help: "Open Image", action: open) }
+                if let edit = rowActions.edit { cardActionButton("pencil", help: "Edit", action: edit) }
                 if let extract = onExtractText { cardActionButton("text.viewfinder", help: "Extract Text", action: extract) }
             } else if !model.isSensitive {
                 if let aiMenu = aiMenuContent {

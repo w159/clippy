@@ -98,6 +98,7 @@ final class PanelReuseTests: XCTestCase {
         // Query text, cursor row and an open overlay (the command palette) before hiding.
         store.query = "Clip"
         pump(seconds: 0.5)
+        focusSearch(in: controller)
         send(.downArrow, to: controller)
         pump(seconds: 0.2)
         PanelLaunchRequest.shared.post(.palette)
@@ -205,6 +206,7 @@ final class PanelReuseTests: XCTestCase {
         pump(until: "panel key") { controller.panel?.isKeyWindow == true }
         pump(seconds: 0.5)
         let count = store.clips.count
+        focusSearch(in: controller)
         send(.letter("a"), flags: .command, to: controller)
         pump(seconds: 0.2)
         send(.delete, flags: .command, to: controller)
@@ -251,6 +253,17 @@ final class PanelReuseTests: XCTestCase {
         self.store = store
         self.controller = controller
         return controller
+    }
+
+    /// Puts the caret in the search field the way a click does. The runner's app is not always active, and then
+    /// the panel's own focus request may not have landed yet.
+    private func focusSearch(in controller: PanelController) {
+        NSApp.activate(ignoringOtherApps: true)
+        guard let panel = controller.panel, let root = panel.contentView,
+              let field = PastePanel.searchField(in: root) else { return XCTFail("no search field") }
+        panel.makeKeyAndOrderFront(nil)
+        panel.makeFirstResponder(field)
+        pump(seconds: 0.3)
     }
 
     private func send(_ key: HarnessKey, flags: NSEvent.ModifierFlags = [], to controller: PanelController) {

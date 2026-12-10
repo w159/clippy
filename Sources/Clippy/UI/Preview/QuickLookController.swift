@@ -58,7 +58,7 @@ final class QuickLookController: NSObject, QLPreviewPanelDataSource, QLPreviewPa
         let url = clip.contentKind == .file ? ClipCardView.previewURL(for: clip) : nil
         switch QuickLookRoute.route(kind: clip.contentKind, fileURL: url) {
         case .imageViewer:
-            if let url { ImageViewer.openFile(url, clipID: clip.id, title: clip.displayTitle) } else { ImageViewer.open(clip) }
+            ImageViewer.open(clip)
         case .quickLook:
             returnWindow = NSApp.keyWindow
             openPanel(for: clip)

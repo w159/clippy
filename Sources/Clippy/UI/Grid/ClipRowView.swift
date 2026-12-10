@@ -125,6 +125,7 @@ struct ClipRowView: View, @MainActor Equatable {
             && lhs.query == rhs.query && lhs.isPinnedCategoryIcon == rhs.isPinnedCategoryIcon
             && lhs.isRenaming == rhs.isRenaming
             && (lhs.actions.edit == nil) == (rhs.actions.edit == nil)
+            && (lhs.actions.openImage == nil) == (rhs.actions.openImage == nil)
             && (lhs.actions.extractText == nil) == (rhs.actions.extractText == nil)
             && (lhs.actions.findSimilar == nil) == (rhs.actions.findSimilar == nil)
     }
@@ -281,6 +282,7 @@ struct ClipRowView: View, @MainActor Equatable {
 
     private var rowText: String {
         if let title = clip.userTitle { return title }
+        if let matchSnippet { return matchSnippet }
         if model.isImageLike {
             let size = [clip.pixelWidth, clip.pixelHeight].compactMap { $0 }.map(String.init).joined(separator: "\u{00D7}")
             return size.isEmpty ? "Image" : "Image \(size)"
@@ -289,16 +291,26 @@ struct ClipRowView: View, @MainActor Equatable {
         return clip.previewText.replacingOccurrences(of: "\n", with: " ")
     }
 
+    /// The text around a match the row's own line does not show (deep in a long clip, or recognised in an image).
+    private var matchSnippet: String? {
+        guard !query.isEmpty, !model.isSensitive else { return nil }
+        return MatchSnippetCache.snippet(for: clip, query: query)
+    }
+
     private var metaLine: some View {
         HStack(spacing: 6) {
             if let name = clip.sourceAppName {
-                Text(name).lineLimit(1)
+                Text(HighlightedPreview.attributed(name, query: query, parsed: parsedQuery, color: tokens.accent)).lineLimit(1)
                 metaDot
             }
             Text(RelativeTime.string(for: clip.createdAt)).monospacedDigit().lineLimit(1).fixedSize()
             metaDot
             Text(visual.label).lineLimit(1)
             if model.matchedInOCR { ClippyBadge("OCR match") }
+            if clip.userTitle != nil, let matchSnippet {
+                metaDot
+                Text(HighlightedPreview.attributed(matchSnippet, query: query, parsed: parsedQuery, color: tokens.accent)).lineLimit(1)
+            }
         }
         .font(.caption)
         .foregroundStyle(.secondary)
@@ -377,9 +389,10 @@ struct ClipRowView: View, @MainActor Equatable {
     private var hoverActions: some View {
         HStack(spacing: 2) {
             rowButton("arrow.down.doc", "Paste", actions.paste)
+            if let open = actions.openImage { rowButton("eye", "Open Image", open) }
+            if let edit = actions.edit { rowButton("pencil", "Edit", edit) }
             rowButton(model.isPinned ? "pin.slash" : "pin", model.isPinned ? "Unpin" : "Pin", actions.togglePin)
             Menu {
-                if let edit = actions.edit { Button("Edit", action: edit) }
                 Button("Paste as Plain Text", action: actions.pastePlain)
                 Button("Rename", action: actions.beginRename)
                 if let extract = actions.extractText { Button("Extract Text", action: extract) }

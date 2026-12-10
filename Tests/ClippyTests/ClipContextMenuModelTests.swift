@@ -32,7 +32,12 @@ final class ClipContextMenuModelTests: XCTestCase {
     func testImageAndFileActions() {
         let image = Set(ClipContextMenuModel(context(.image, imageLike: true)).allActions)
         XCTAssertTrue(image.isSuperset(of: [.paste, .extractText, .quickLook, .pasteStack, .semantic, .rename, .delete]))
-        XCTAssertFalse(image.contains(.edit))
+        // Viewing, editing and reading the text of an image sit at the top level, as Edit does for text.
+        let top = ClipContextMenuModel(context(.image, imageLike: true)).groups[0]
+        XCTAssertEqual(top.prefix(4), [.action(.paste), .action(.quickLook), .action(.edit), .action(.extractText)])
+        let imageFile = ClipContextMenuModel(context(.file, imageLike: true))
+        XCTAssertTrue(imageFile.groups[0].contains(.action(.quickLook)))
+        XCTAssertFalse(imageFile.allActions.contains(.edit), "an image file is edited in its own app")
         let file = Set(ClipContextMenuModel(context(.file)).allActions)
         XCTAssertTrue(file.isSuperset(of: [.paste, .moveHere, .quickLook, .pasteStack, .delete]))
     }

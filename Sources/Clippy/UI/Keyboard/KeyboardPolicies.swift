@@ -110,7 +110,7 @@ enum SearchFieldShortcutPolicy {
 /// Cmd+E and the palette must agree with them.
 enum ClipEditPolicy {
     static func canEdit(kind: ClipContentKind, isSensitive: Bool) -> Bool {
-        kind == .text && !isSensitive
+        kind != .file && !isSensitive
     }
 }
 

@@ -22,12 +22,13 @@ extension ClipDatabase {
         try search(matching: query, limit: limit).clips
     }
 
-    /// Full search: free text and phrases match the clip text, title, OCR text,
-    /// source app name and bundle id, and file path (FTS5 word prefixes over the
-    /// text columns plus LIKE fragments over all of them), everything else is SQL. Derived
+    /// Full search: free text and phrases match the clip text, title, OCR text and
+    /// file path (FTS5 word prefixes over the text columns plus LIKE fragments over
+    /// all of them), and the source app name last; everything else is SQL. Derived
     /// kinds (`#link`...) and their negations finish in Swift, paging until
-    /// `limit` results or exhaustion. Ordering: whole-word matches first, then
-    /// fragment matches, newest first within each.
+    /// `limit` results or exhaustion. Ordering: title matches, then whole-word
+    /// matches, then fragments, then clips that match only by the app they came
+    /// from; newest first within each.
     func search(matching query: String, limit: Int, now: Date = Date(),
                 calendar: Calendar = .current) throws -> SearchOutcome {
         try searchTraced(matching: query, limit: limit, now: now, calendar: calendar).outcome
@@ -100,8 +101,8 @@ extension ClipDatabase {
         var isEmpty: Bool { needed.isEmpty && forbidden.isEmpty }
     }
 
-    /// `tiers` are read in order: whole-word matches, then the rest (newest first
-    /// within each). A single tier when the query has no word tier.
+    /// `tiers` are read in order, best matches first (newest first within each), and
+    /// never repeat a clip. A single tier when the query has no free text.
     struct SearchPlan {
         var tiers: [SearchStatement]
         var residual: ResidualTerms
@@ -141,8 +142,9 @@ extension ClipDatabase {
 
     static func plan(_ parsed: ParsedQuery, db: Database, warnings: inout [QueryWarning]) throws -> SearchPlan {
         // Free text: every word and phrase must occur in the clip's text, title,
-        // recognised text, source app name or bundle id, or file path (what the
-        // card shows as its name). A word matches as the start of a word through the
+        // recognised text, file path or source app name. The bundle id is not free
+        // text: "com" or "microsoft" used to return nearly every clip through it
+        // (`app:` still reads it). A word matches as the start of a word through the
         // FTS5 index (case and diacritic insensitive, so "inv" finds "Invoice"
         // and "cafe" finds its accented spelling) or anywhere as a fragment through LIKE, so
         // "hub" finds "github", "Name" finds "getUserName" and "@" or "c++" find
@@ -156,6 +158,9 @@ extension ClipDatabase {
         // one-word query, where the FTS branch can never be true.
         var fragmentClauses: [String] = []
         var fragmentArgs: [DatabaseValueConvertible] = []
+        // The same terms with the source app name as one more place to match.
+        var appClauses: [String] = []
+        var appArgs: [DatabaseValueConvertible] = []
         var carried = 0
         var wordPatterns: [String] = []
         func addPositive(_ needle: String, _ pattern: FTS5Pattern?) {
@@ -167,11 +172,13 @@ extension ClipDatabase {
             if needle.count > maxNeedleLength {
                 residual.needed.append(needle)
                 textClauses.append(containsClause(nil, String(needle.prefix(maxNeedleLength)), &textArgs))
+                appClauses.append(containsClause(nil, String(needle.prefix(maxNeedleLength)), &appArgs))
                 return
             }
             if let pattern { wordPatterns.append("(\(pattern.rawPattern))") }
             textClauses.append(containsClause(pattern, needle, &textArgs))
             fragmentClauses.append(containsClause(nil, needle, &fragmentArgs))
+            appClauses.append(containsClause(pattern, needle, appName: true, &appArgs))
         }
         for word in words { addPositive(word, wordPattern(word)) }
         for phrase in parsed.phrases { addPositive(phrase, phrasePattern(phrase)) }
@@ -187,7 +194,7 @@ extension ClipDatabase {
                 return
             }
             excludedCarried += 1
-            filterClauses.append("NOT " + containsClause(pattern, needle, &filterArgs))
+            filterClauses.append("NOT " + containsClause(pattern, needle, appName: true, &filterArgs))
         }
         for word in parsed.excludedTerms { addExcluded(word, wordPattern(word)) }
         for phrase in parsed.excludedPhrases { addExcluded(phrase, phrasePattern(phrase)) }
@@ -254,9 +261,18 @@ extension ClipDatabase {
             if !clauses.isEmpty { sql += " WHERE " + clauses.joined(separator: " AND ") }
             return SearchStatement(sql: sql + order, arguments: args)
         }
-        guard let tierPattern else {
-            return SearchPlan(tiers: [statement(textClauses + filterClauses, textArgs + filterArgs)], residual: residual)
+        guard !textClauses.isEmpty else {
+            return SearchPlan(tiers: [statement(filterClauses, filterArgs)], residual: residual)
         }
+        // Last: clips that need the app name to match ("slack" also lists what was copied from Slack).
+        let app = statement(
+            ["NOT (" + textClauses.joined(separator: " AND ") + ")"] + appClauses + filterClauses,
+            textArgs + appArgs + filterArgs)
+        guard let tierPattern else {
+            return SearchPlan(tiers: [statement(textClauses + filterClauses, textArgs + filterArgs), app], residual: residual)
+        }
+        // A title is a name the user gave the clip, so it outranks any body match.
+        let titlePattern = "{userTitle} : (\(tierPattern))"
         // Clips where every word starts a word rank above fragment-only matches;
         // within each tier the newest clip comes first, which is what a clipboard
         // history is for (bm25 used to float a weeks-old one-liner above the clip
@@ -266,7 +282,11 @@ extension ClipDatabase {
         // keeps SQLite walking the createdAt index and stopping at the page size,
         // instead of fetching every matching row to sort it.
         let inTier = "+clips.id IN (SELECT rowid FROM clips_fts WHERE clips_fts MATCH ?)"
-        let first = statement([inTier] + filterClauses, [tierPattern as DatabaseValueConvertible] + filterArgs)
+        let titled = statement([inTier] + filterClauses, [titlePattern as DatabaseValueConvertible] + filterArgs)
+        let notTitled = "+clips.id NOT IN (SELECT rowid FROM clips_fts WHERE clips_fts MATCH ?)"
+        let first = statement(
+            [inTier, notTitled] + filterClauses,
+            [tierPattern as DatabaseValueConvertible, titlePattern] + filterArgs)
         // Second tier: the NOT IN probe comes first so a row the first tier already returned
         // is rejected by one index lookup instead of after six LIKE scans over its text. With a
         // single term the FTS branch of the text clause equals the probe, so only the fragment
@@ -278,7 +298,7 @@ extension ClipDatabase {
         let rest = statement(
             [notInTier] + restText + filterClauses,
             [tierPattern as DatabaseValueConvertible] + restTextArgs + filterArgs)
-        return SearchPlan(tiers: [first, rest], residual: residual)
+        return SearchPlan(tiers: [titled, first, rest, app], residual: residual)
     }
 
     /// FTS5 prefix pattern for a plain word. A word with punctuation in it
@@ -300,23 +320,40 @@ extension ClipDatabase {
 
     /// True when the clip contains `needle`: as a word prefix through the FTS5
     /// index when `pattern` exists, else (or also) as a LIKE fragment of the text,
-    /// title, OCR text, source app name or bundle id, or file path. The IN subquery is uncorrelated, so SQLite builds it once
+    /// title, OCR text or file path (and the source app name with `appName`). One or two
+    /// plain letters match word starts only: as fragments they are in nearly every clip.
+    /// The IN subquery is uncorrelated, so SQLite builds it once
     /// per search and LIKE only runs on rows the index did not already match.
-    private static func containsClause(_ pattern: FTS5Pattern?, _ needle: String,
+    private static func containsClause(_ pattern: FTS5Pattern?, _ needle: String, appName: Bool = false,
                                        _ args: inout [DatabaseValueConvertible]) -> String {
         var options: [String] = []
         if let pattern {
             options.append("clips.id IN (SELECT rowid FROM clips_fts WHERE clips_fts MATCH ?)")
             args.append(pattern)
         }
+        if SearchHighlight.matchesWordStartsOnly(needle) {
+            guard let start = wordPattern(needle) else { return "0" }
+            if pattern == nil {
+                options.append("clips.id IN (SELECT rowid FROM clips_fts WHERE clips_fts MATCH ?)")
+                args.append(start)
+            }
+            if appName {
+                options.append("COALESCE(clips.sourceAppName, '') LIKE ?")
+                options.append("COALESCE(clips.sourceAppName, '') LIKE ?")
+                args.append(contentsOf: [needle + "%", "% " + needle + "%"])
+            }
+            return "(" + options.joined(separator: " OR ") + ")"
+        }
         let like = likePattern(needle)
         options.append("clips.contentText LIKE ? ESCAPE '\\'")
         options.append("COALESCE(clips.userTitle, '') LIKE ? ESCAPE '\\'")
         options.append("COALESCE(clips.ocrText, '') LIKE ? ESCAPE '\\'")
-        options.append("COALESCE(clips.sourceAppName, '') LIKE ? ESCAPE '\\'")
-        options.append("COALESCE(clips.sourceAppBundleID, '') LIKE ? ESCAPE '\\'")
         options.append("COALESCE(clips.filePath, '') LIKE ? ESCAPE '\\'")
-        args.append(contentsOf: [like, like, like, like, like, like])
+        args.append(contentsOf: [like, like, like, like])
+        if appName {
+            options.append("COALESCE(clips.sourceAppName, '') LIKE ? ESCAPE '\\'")
+            args.append(like)
+        }
         return "(" + options.joined(separator: " OR ") + ")"
     }
 
@@ -371,8 +408,8 @@ extension ClipDatabase {
 
 extension Clip {
     /// Every field free text matches: what the card shows (its title or source app
-    /// name) plus the content, recognised text, bundle id and file path.
+    /// name) plus the content, recognised text and file path.
     var freeTextHaystacks: [String] {
-        [contentText, userTitle ?? "", ocrText ?? "", sourceAppName ?? "", sourceAppBundleID ?? "", filePath ?? ""]
+        [contentText, userTitle ?? "", ocrText ?? "", sourceAppName ?? "", filePath ?? ""]
     }
 }

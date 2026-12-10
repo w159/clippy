@@ -34,6 +34,44 @@ final class ImageViewerTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))
     }
 
+    /// An edit saved in Preview (or any image app) becomes the clip's image.
+    func testEditSavedInTheImageAppUpdatesTheClip() throws {
+        func png(_ side: Int) throws -> Data {
+            let rep = try XCTUnwrap(NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: side, pixelsHigh: side, bitsPerSample: 8, samplesPerPixel: 4,
+                hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+            return try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+        }
+        let db = try makeTestDatabase(self)
+        let persistence = ClipEditorPersistence(database: db)
+        let stored = try db.media.store(pngData: png(8))
+        var clip = makeTextClip("")
+        clip.contentKind = .image
+        clip.mediaFilename = stored.mediaFilename
+        clip.pixelWidth = 8
+        let row = clip
+        let id = try db.dbQueue.write { conn -> Int64 in
+            var row = row
+            try row.insert(conn)
+            return conn.lastInsertedRowID
+        }
+        let copy = try ImageViewer.exportCopy(of: db.media.url(for: stored.mediaFilename), clipID: id, title: "shot", in: tmp)
+        let export = ImageViewer.Export(url: copy, clipID: id, seen: ImageViewer.modified(copy))
+        XCTAssertFalse(ImageViewer.isEdited(export), "untouched: nothing to read back")
+
+        try png(5).write(to: copy, options: .atomic)
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(5)], ofItemAtPath: copy.path)
+        XCTAssertTrue(ImageViewer.isEdited(export))
+        XCTAssertTrue(ImageViewer.saveEdit(export, persistence: persistence))
+        XCTAssertEqual(persistence.fetch(id: id)?.pixelWidth, 5)
+
+        try Data("not an image".utf8).write(to: copy)
+        XCTAssertFalse(ImageViewer.saveEdit(export, persistence: persistence), "an unreadable file changes nothing")
+        XCTAssertEqual(persistence.fetch(id: id)?.pixelWidth, 5)
+        try db.deleteClip(id: id)
+        XCTAssertFalse(ImageViewer.saveEdit(export, persistence: persistence), "a deleted clip stays deleted")
+    }
+
     func testReexportOverwritesSameClip() throws {
         let out = tmp.appendingPathComponent("out", isDirectory: true)
         let first = try makeSource([1, 1], name: "a.png")

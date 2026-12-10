@@ -7,8 +7,10 @@ struct ClipRowActions {
     var togglePin: () -> Void
     var delete: () -> Void
     var beginRename: () -> Void
-    /// Nil for clips that cannot be edited (images, files).
+    /// Nil for clips that cannot be edited (files, sensitive clips).
     var edit: (() -> Void)?
+    /// Opens the image in the user's image app. Nil unless the clip is image-like and not sensitive.
+    var openImage: (() -> Void)?
     /// Nil unless the clip is image-like.
     var extractText: (() -> Void)?
     /// Nil unless similarity search is available.
@@ -36,6 +38,7 @@ struct ClipAccessibilityModifier: ViewModifier {
                 Button("Paste as Plain Text", action: actions.pastePlain)
                 Button(model.isPinned ? "Unpin" : "Pin", action: actions.togglePin)
                 Button("Rename", action: actions.beginRename)
+                if let open = actions.openImage { Button("Open Image", action: open) }
                 if let edit = actions.edit { Button("Edit", action: edit) }
                 if let extract = actions.extractText { Button("Extract Text", action: extract) }
                 if let similar = actions.findSimilar { Button("Find Similar", action: similar) }

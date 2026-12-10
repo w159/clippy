@@ -161,6 +161,29 @@ extension CardSensitivity {
     }
 }
 
+/// `SearchHighlight.snippet` per clip and query, so a redraw never rescans a long clip.
+enum MatchSnippetCache {
+    private nonisolated(unsafe) static let cache: NSCache<NSString, NSString> = {
+        let cache = NSCache<NSString, NSString>()
+        cache.countLimit = 1000
+        return cache
+    }()
+
+    /// Text around the match when the clip's preview does not show it, from the content, else the recognised text.
+    static func snippet(for clip: Clip, query: String) -> String? {
+        guard !query.isEmpty else { return nil }
+        let key = "\(clip.id ?? -1)|\(clip.contentText.utf8.count)|\(clip.ocrText?.utf8.count ?? 0)|\(query)" as NSString
+        if let hit = cache.object(forKey: key) { return hit.length == 0 ? nil : hit as String }
+        let parsed = SearchHighlight.parsed(query)
+        // Images have no text line of their own, so any recognised match is worth showing.
+        let found = clip.isImageLike
+            ? clip.ocrText.flatMap { SearchHighlight.snippet(of: $0, for: parsed, visible: 0) }
+            : SearchHighlight.snippet(of: clip.contentText, for: parsed)
+        cache.setObject((found ?? "") as NSString, forKey: key)
+        return found
+    }
+}
+
 /// Search-match highlighting for previews.
 enum HighlightedPreview {
     /// `text` with every match of `query` marked; returns plain text when none. `parsed` is `query`

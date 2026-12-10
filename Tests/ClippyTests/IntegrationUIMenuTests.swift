@@ -30,9 +30,9 @@ final class IntegrationUIMenuTests: XCTestCase {
     }
 
     func testSemanticGateOnlyForOptedInFreeText() {
-        XCTAssertTrue(SemanticSearchGate.shouldRun(query: "quarterly report", optedIn: true))
-        XCTAssertFalse(SemanticSearchGate.shouldRun(query: "quarterly report", optedIn: false))
-        XCTAssertFalse(SemanticSearchGate.shouldRun(query: "\"exact phrase\"", optedIn: true))
+        XCTAssertTrue(SemanticSearchGate.shouldRun(query: "report for the quarter", optedIn: true))
+        XCTAssertFalse(SemanticSearchGate.shouldRun(query: "report for the quarter", optedIn: false))
+        XCTAssertFalse(SemanticSearchGate.shouldRun(query: "\"one exact phrase\"", optedIn: true))
         XCTAssertFalse(SemanticSearchGate.shouldRun(query: "#image", optedIn: true))
         XCTAssertFalse(SemanticSearchGate.shouldRun(query: "   ", optedIn: true))
     }
@@ -40,9 +40,9 @@ final class IntegrationUIMenuTests: XCTestCase {
     func testMergeKeepsFusedOrderAndResolvesSemanticOnlyHits() {
         var first = clip(.text, text: "first"); first.id = 1
         var second = clip(.text, text: "second"); second.id = 2
-        let results = [SemanticSearchResult(clipID: 2, score: 1, matchedIn: .semantic),
-                       SemanticSearchResult(clipID: 1, score: 0.5, matchedIn: .fullText),
-                       SemanticSearchResult(clipID: 99, score: 0.1, matchedIn: .semantic)]
+        let results = [SemanticSearchResult(clipID: 2, matchedIn: .semantic),
+                       SemanticSearchResult(clipID: 1, matchedIn: .fullText),
+                       SemanticSearchResult(clipID: 99, matchedIn: .semantic)]
         let merged = SemanticSearchGate.merge(results, keyword: [first], pool: [2: second])
         XCTAssertEqual(merged.map(\.id), [2, 1])
     }

@@ -12,7 +12,6 @@ enum SearchMatchSource: String, Equatable {
 /// One hybrid search result.
 struct SemanticSearchResult: Equatable {
     var clipID: Int64
-    var score: Double
     var matchedIn: SearchMatchSource
 }
 
@@ -63,6 +62,8 @@ final class SemanticSearch: @unchecked Sendable {
     static let candidateCap = 2000
     /// Minimum cosine similarity for a semantic hit.
     static let similarityFloor: Float = 0.25
+    /// Most clips offered by meaning alone.
+    static let relatedLimit = 10
     private static let queryCacheSize = 32
 
     private let embedder: TextEmbedder
@@ -139,7 +140,10 @@ final class SemanticSearch: @unchecked Sendable {
         return scored.sorted { $0.score != $1.score ? $0.score > $1.score : $0.id < $1.id }.map(\.id)
     }
 
-    /// Search-pipeline hook: fuses the keyword ranking with the semantic one.
+    /// Search-pipeline hook. Keyword hits always keep their own order; only a query with no keyword hit gets
+    /// the closest clips by meaning, at most `relatedLimit`. The two rankings used to be interleaved, but short
+    /// text gives every clip a similarity over any usable floor (a nonsense query matched 639 of 639 real
+    /// clips), so each search returned the whole history with unrelated clips between the real hits.
     /// Returns `[]` semantic-wise unless `availability == .ready`, so the caller
     /// can always show `ftsRankedIDs` on its own. Keyword-only hits are tagged
     /// `.fullText`, semantic-only `.semantic`, both `.hybrid`.
@@ -148,12 +152,12 @@ final class SemanticSearch: @unchecked Sendable {
         availability: SemanticAvailability, limit: Int = 100
     ) -> [SemanticSearchResult] {
         let semantic = availability == .ready ? semanticRanking(query: query, candidates: candidates) : []
-        let fused = RankFusion.fuse(
-            [RankedList(ids: ftsRankedIDs, weight: 1), RankedList(ids: semantic, weight: 0.8)], limit: limit)
-        return fused.map { entry in
-            let source: SearchMatchSource =
-                entry.listIndices.count > 1 ? .hybrid : (entry.listIndices == [1] ? .semantic : .fullText)
-            return SemanticSearchResult(clipID: entry.id, score: entry.score, matchedIn: source)
+        if ftsRankedIDs.isEmpty {
+            return semantic.prefix(min(limit, Self.relatedLimit)).map { SemanticSearchResult(clipID: $0, matchedIn: .semantic) }
+        }
+        let related = Set(semantic)
+        return ftsRankedIDs.prefix(limit).map {
+            SemanticSearchResult(clipID: $0, matchedIn: related.contains($0) ? .hybrid : .fullText)
         }
     }
 

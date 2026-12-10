@@ -114,16 +114,17 @@ final class SearchStorePipelineTests: XCTestCase {
     // MARK: - Semantic merge
 
     /// Seeded fault: each pulse republished keyword-only order with the semantic badges cleared, then
-    /// the fused order again. Clip X below is a semantic-only hit, so keyword order lacks it.
+    /// the fused order again. No clip has all three words, so both clips below are related ones only.
     func testPulseKeepsTheFusedOrderOnScreen() throws {
         let db = try makeTestDatabase(self)
         try seed(db, ["marble", "quartz marble falcon"])
         let store = ClipStore(database: db)
         store.semanticEnvironment = semanticEnvironment()
         waitFor("initial") { store.clips.count == 2 }
-        store.query = "quartz marble"
+        store.query = "quartz marble granite"
         waitFor("fused landed") { store.semanticCompletedRunID >= 1 && store.clips.count == 2 }
-        XCTAssertEqual(store.fusedQuery, "quartz marble")
+        XCTAssertEqual(store.fusedQuery, "quartz marble granite")
+        XCTAssertNotNil(store.searchNotice, "related clips are labelled as such")
         let fused = store.clips
         let matches = store.semanticMatches
         XCTAssertFalse(matches.isEmpty)
@@ -156,13 +157,35 @@ final class SearchStorePipelineTests: XCTestCase {
         for run in 1...5 {
             var marked = keywordClip
             marked.userTitle = "run \(run)"
-            store.scheduleSemanticMerge(query: "quartz marble", token: token, keyword: [marked])
+            store.scheduleSemanticMerge(query: "quartz marble falcon", token: token, keyword: [marked])
         }
         waitFor("last merge finished") { store.semanticCompletedRunID == 5 }
         recorder.cancel()
 
         XCTAssertEqual(recorder.count, 1, "stale merges must not publish")
         XCTAssertEqual(store.clips.first { $0.id == keywordClip.id }?.userTitle, "run 5")
+    }
+
+    // MARK: - Typos
+
+    func testMisspelledQueryShowsTheNearestWordsResultsAndSaysSo() throws {
+        let db = try makeTestDatabase(self)
+        try seed(db, ["invoice due friday", "lunch"])
+        let store = ClipStore(database: db)
+        waitFor("initial") { store.clips.count == 2 }
+        store.query = "invioce"
+        waitFor("corrected landed") { !store.hasPendingSearch }
+        XCTAssertEqual(store.clips.map(\.contentText), ["invoice due friday"])
+        XCTAssertEqual(store.highlightQuery, "invoice")
+        XCTAssertTrue(store.searchNotice?.contains("invoice") == true)
+        store.query = "lunch"
+        waitFor("exact landed") { !store.hasPendingSearch }
+        XCTAssertNil(store.searchNotice)
+        XCTAssertEqual(store.highlightQuery, "lunch")
+        store.query = "invioce"
+        waitFor("corrected again") { !store.hasPendingSearch }
+        store.query = ""
+        XCTAssertNil(store.correctedQuery)
     }
 
     // MARK: - Engine cancellation

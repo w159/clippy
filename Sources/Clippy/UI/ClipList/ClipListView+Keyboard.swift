@@ -237,7 +237,7 @@ extension ClipListView {
             if source == .search, !store.query.isEmpty { return .ignored }
             return undoLastDelete() ? .handled : .ignored
         case "e":
-            guard let clip = singleActionClip, clip.contentKind == .text else { return .ignored }
+            guard let clip = singleActionClip, clip.contentKind != .file else { return .ignored }
             // Cards hide Edit for sensitive clips; the keyboard must not open what the UI withholds.
             guard ClipEditPolicy.canEdit(kind: clip.contentKind, isSensitive: CardSensitivity.isSensitive(clip)) else {
                 showStatusBanner("Sensitive clips can't be edited", severity: .info)

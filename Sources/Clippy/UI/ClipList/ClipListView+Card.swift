@@ -114,7 +114,7 @@ extension ClipListView {
         // the model carries no selection, so a cursor move does not change any row's inputs.
         // PERF: rows highlight the query whose results are on screen (not the live text field), so a keystroke
         // re-renders no row until results land; the parse is memoized by query string.
-        let highlightQuery = store.completedQuery
+        let highlightQuery = store.highlightQuery
         let parsedQuery: ParsedQuery? = highlightQuery.isEmpty ? nil : SearchHighlight.parsed(highlightQuery)
         let meta = clip.id.flatMap { metadata[$0] }
         let model = ClipCardModel.make(
@@ -180,7 +180,8 @@ extension ClipListView {
                         togglePin: { store.togglePin(clip) },
                         delete: { requestDelete(clip) },
                         beginRename: { beginRename(of: clip.id) },
-                        edit: clip.contentKind == .text && !model.isSensitive ? { onEdit(clip) } : nil,
+                        edit: ClipEditPolicy.canEdit(kind: clip.contentKind, isSensitive: model.isSensitive) ? { onEdit(clip) } : nil,
+                        openImage: clip.isImageLike && !model.isSensitive ? { QuickLookController.shared.toggle(for: clip) } : nil,
                         extractText: extract,
                         findSimilar: similar
                     ),

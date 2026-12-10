@@ -186,11 +186,12 @@ extension ClipListView {
         .accessibilityElement(children: .contain)
     }
 
-    /// Parser warnings for the current query, empty once the user dismissed them
+    /// Parser warnings and the "showing results for" notice for the current query, empty once the user dismissed them
     /// for that exact query text. The parse is memoized per query text.
     var searchWarnings: [String] {
         guard dismissedWarningQuery != store.query else { return [] }
-        return SearchExtrasMemo.shared.warnings(for: store.query, parse: { store.parsedQuery($0) })
+        let warnings = SearchExtrasMemo.shared.warnings(for: store.query, parse: { store.parsedQuery($0) })
+        return warnings + [store.searchNotice].compactMap { $0 }
     }
 
     /// Distinct source-app names in loaded clips, for the app filter chip. Memoized per clips version.

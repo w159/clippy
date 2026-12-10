@@ -24,7 +24,7 @@ struct PreviewSettingsSections: View {
                 }
                 .settingsRow("preview.imageViewer")
                 .onChange(of: viewerID) { _, id in ImageViewerPreference.setBundleID(id.isEmpty ? nil : id) }
-                Text("Quick Look (Space) on an image clip opens a copy in this app, where you can view, mark up and export it. System default is usually Preview. Edits stay in the copy; the clip in history is unchanged.")
+                Text("Open Image (Space) shows an image clip in this app. System default is usually Preview. Changes you save there update the clip. Edit (\u{2318}E) crops and rotates in Clippy.")
                     .font(.caption).foregroundStyle(tokens.textSecondary)
             }
             Section("Preview column") {

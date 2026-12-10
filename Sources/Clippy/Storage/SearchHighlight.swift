@@ -50,13 +50,14 @@ enum SearchHighlight {
     static func ranges(in text: String, for parsed: ParsedQuery, limit: Int = 200) -> [Range<String.Index>] {
         var found: [Range<String.Index>] = []
         for needle in parsed.highlightTerms + parsed.hashTerms.map({ "#" + $0 }) where !needle.isEmpty {
+            let wordStartsOnly = matchesWordStartsOnly(needle)
             var searchStart = text.startIndex
             while searchStart < text.endIndex, found.count < limit * 4,
                 let hit = text.range(
                     of: needle, options: [.caseInsensitive, .diacriticInsensitive],
                     range: searchStart..<text.endIndex)
             {
-                found.append(hit)
+                if !wordStartsOnly || isWordStart(hit.lowerBound, in: text) { found.append(hit) }
                 searchStart = hit.upperBound > hit.lowerBound ? hit.upperBound : text.index(after: hit.lowerBound)
             }
         }
@@ -72,8 +73,39 @@ enum SearchHighlight {
         return Array(merged.prefix(limit))
     }
 
-    /// Case- and diacritic-insensitive containment.
+    /// One or two plain ASCII letters or digits match the start of a word, never the inside of one.
+    /// Other scripts keep fragment matching: the word index does not split, say, Chinese text into words.
+    static func matchesWordStartsOnly(_ needle: String) -> Bool {
+        needle.count <= 2 && !needle.isEmpty && needle.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
+    }
+
+    private static func isWordStart(_ index: String.Index, in text: String) -> Bool {
+        guard index > text.startIndex else { return true }
+        let before = text[text.index(before: index)]
+        return !(before.isLetter || before.isNumber)
+    }
+
+    /// Case- and diacritic-insensitive match, with the search's rule for very short needles.
     static func contains(_ haystack: String, _ needle: String) -> Bool {
-        needle.isEmpty || haystack.range(of: needle, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+        if needle.isEmpty { return true }
+        var start = haystack.startIndex
+        while let hit = haystack.range(of: needle, options: [.caseInsensitive, .diacriticInsensitive],
+                                       range: start..<haystack.endIndex) {
+            if !matchesWordStartsOnly(needle) || isWordStart(hit.lowerBound, in: haystack) { return true }
+            start = haystack.index(after: hit.lowerBound)
+        }
+        return false
+    }
+
+    /// One line of `text` around its first match, so a hit deep in a long clip shows why it was found.
+    /// Nil when the match is already within the first `visible` characters, or there is none.
+    static func snippet(of text: String, for parsed: ParsedQuery, visible: Int = 60) -> String? {
+        let body = String(text.prefix(100_000))
+        guard let hit = ranges(in: body, for: parsed, limit: 1).first,
+              body.distance(from: body.startIndex, to: hit.lowerBound) >= visible else { return nil }
+        let from = body.index(hit.lowerBound, offsetBy: -24, limitedBy: body.startIndex) ?? body.startIndex
+        let to = body.index(hit.upperBound, offsetBy: 240, limitedBy: body.endIndex) ?? body.endIndex
+        let line = body[from..<to].split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return "\u{2026}" + line
     }
 }

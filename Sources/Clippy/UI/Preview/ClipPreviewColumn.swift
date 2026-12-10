@@ -235,10 +235,10 @@ struct ClipPreviewColumn: View {
             }
             if let onQuickLook, !sensitive {
                 Button(action: onQuickLook) {
-                    Label("Quick Look", systemImage: "eye").frame(maxWidth: .infinity)
+                    Label(clip?.isImageLike == true ? "Open Image" : "Quick Look", systemImage: "eye").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.glass).tint(nil)
-                .accessibilityLabel("Quick Look selected clip")
+                .accessibilityLabel(clip?.isImageLike == true ? "Open selected image" : "Quick Look selected clip")
             }
         }
     }

@@ -71,11 +71,11 @@ final class SearchSpeedTests: XCTestCase {
         let db = try makeTestDatabase(self)
         try seed(db, (0..<12).map { "invoice number \($0)" } + ["xinvoicex fragment only"])
         let full = try db.searchTraced(matching: "invoice", limit: 5)
-        XCTAssertEqual(full.tiersRead, 1)
+        XCTAssertEqual(full.tiersRead, 2, "titles and whole words only")
         XCTAssertEqual(full.outcome.clips.count, 5)
         // Exactly full is still full: no second read to learn there is nothing more to show.
         let exact = try db.searchTraced(matching: "invoice", limit: 12)
-        XCTAssertEqual(exact.tiersRead, 1)
+        XCTAssertEqual(exact.tiersRead, 2)
         XCTAssertEqual(exact.outcome.clips.count, 12)
     }
 
@@ -83,7 +83,7 @@ final class SearchSpeedTests: XCTestCase {
         let db = try makeTestDatabase(self)
         try seed(db, (0..<12).map { "invoice number \($0)" } + ["xinvoicex fragment only"])
         let traced = try db.searchTraced(matching: "invoice", limit: 50)
-        XCTAssertEqual(traced.tiersRead, 2)
+        XCTAssertEqual(traced.tiersRead, 4)
         XCTAssertEqual(traced.outcome.clips.count, 13)
         XCTAssertEqual(traced.outcome.clips.last?.contentText, "xinvoicex fragment only")
     }

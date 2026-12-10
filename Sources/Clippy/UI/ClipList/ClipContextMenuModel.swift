@@ -59,20 +59,24 @@ struct ClipContextMenuModel: Equatable {
         var primary: [ClipContextMenuItem] = [.action(.paste)]
         if isText { primary.append(.action(.pasteAlternate)) }
         if context.kind == .file { primary.append(.action(.moveHere)) }
-        if isText && !context.isSensitive { primary.append(.action(.edit)) }
+        // Images get the same first-class actions as text: view, edit, extract the text.
+        let opensImage = context.isImageLike && features.contains(.quickLook)
+        if opensImage { primary.append(.action(.quickLook)) }
+        if ClipEditPolicy.canEdit(kind: context.kind, isSensitive: context.isSensitive) { primary.append(.action(.edit)) }
+        if opensImage { primary.append(.action(.extractText)) }
         primary.append(.action(.togglePin))
         primary.append(.action(.categories))
 
         var more: [ClipContextMenuAction] = []
         if isText { more.append(.externalEditor) }
         more.append(.rename)
-        if context.isImageLike { more.append(.extractText) }
+        if context.isImageLike && !opensImage { more.append(.extractText) }
         if context.offersShowInTimeline { more.append(.showInTimeline) }
         if isText {
             more.append(.aiActions)
             if context.suggestionsEnabled { more.append(.findSimilar) }
         }
-        if features.contains(.quickLook) { more.append(.quickLook) }
+        if features.contains(.quickLook) && !opensImage { more.append(.quickLook) }
         if features.contains(.pasteStack) { more.append(.pasteStack) }
         if features.contains(.appendClipboard) { more.append(.appendClipboard) }
         if features.contains(.transform) { more.append(.transform) }

@@ -337,6 +337,8 @@ final class KeyboardAndHistoryFixTests: XCTestCase {
     func testEditIsOfferedOnlyForNonSensitiveTextClips() {
         XCTAssertTrue(ClipEditPolicy.canEdit(kind: .text, isSensitive: false))
         XCTAssertFalse(ClipEditPolicy.canEdit(kind: .text, isSensitive: true))
-        XCTAssertFalse(ClipEditPolicy.canEdit(kind: .image, isSensitive: false))
+        XCTAssertTrue(ClipEditPolicy.canEdit(kind: .image, isSensitive: false))
+        XCTAssertFalse(ClipEditPolicy.canEdit(kind: .image, isSensitive: true))
+        XCTAssertFalse(ClipEditPolicy.canEdit(kind: .file, isSensitive: false))
     }
 }

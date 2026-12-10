@@ -134,6 +134,18 @@ final class ClipStore {
     @ObservationIgnored var searchRunner: SearchRunner = { database, query, limit in
         try database.searchClips(matching: query, limit: limit)
     }
+    /// The query the shown results really answer when the typed one was misspelled and found nothing.
+    private(set) var correctedQuery: String?
+    /// What rows highlight: the query the results on screen match.
+    var highlightQuery: String { correctedQuery ?? completedQuery }
+    /// Says so when the results are not literal matches of what was typed.
+    var searchNotice: String? {
+        if let correctedQuery { return "No clips match \"\(completedQuery)\". Showing \"\(correctedQuery)\"" }
+        if !completedQuery.isEmpty, fusedQuery == completedQuery, !clips.isEmpty {
+            return "No clips contain \"\(completedQuery)\". Showing clips with a related meaning"
+        }
+        return nil
+    }
     /// Gate and engine of the semantic pass; replaced in tests.
     @ObservationIgnored var semanticEnvironment = SemanticSearchEnvironment.standard
     /// The in-flight semantic merge; cancelled by every new search so overlapping
@@ -433,6 +445,7 @@ final class ClipStore {
             searchError = nil
             semanticMatches = [:]
             fusedQuery = nil
+            setCorrectedQuery(nil)
             showResidentClips()
             // Only on change: the assignment notifies every reader of `completedQuery` and bumps `categoryPaneVersion`.
             if !completedQuery.isEmpty { completedQuery = "" }
@@ -505,6 +518,7 @@ final class ClipStore {
             searchError = nil
             semanticMatches = [:]
             fusedQuery = nil
+            setCorrectedQuery(nil)
             showResidentClips()
             // Only on change: the assignment notifies every reader of `completedQuery` and bumps `categoryPaneVersion`.
             if !completedQuery.isEmpty { completedQuery = "" }
@@ -519,9 +533,15 @@ final class ClipStore {
         searchInFlight = true
         searchTask = Task.detached(priority: .userInitiated) { [weak self] in
             guard !Task.isCancelled else { return }
-            let outcome: Result<[Clip], Error>
+            let outcome: Result<(clips: [Clip], corrected: String?), Error>
             do {
-                outcome = .success(try run(database, trimmed, limit))
+                var found = try run(database, trimmed, limit)
+                var corrected: String?
+                if found.isEmpty, !Task.isCancelled, let better = try database.correctedQuery(for: trimmed) {
+                    found = try run(database, better, limit)
+                    if !found.isEmpty { corrected = better }
+                }
+                outcome = .success((found, corrected))
             } catch {
                 outcome = .failure(error)
             }
@@ -531,8 +551,9 @@ final class ClipStore {
                 switch outcome {
                 case .success(let found):
                     self.searchError = nil
+                    self.setCorrectedQuery(found.corrected)
                     self.completedQuery = trimmed
-                    self.publishKeywordResults(found, query: trimmed, token: token)
+                    self.publishKeywordResults(found.clips, query: trimmed, token: token)
                 case .failure(let error):
                     ClippyLog.error("Search failed: \(error)", category: ClippyLog.storage)
                     // The banner carries the failure and a Retry action. The list is
@@ -540,6 +561,7 @@ final class ClipStore {
                     // the previous query's results would let Return paste its top clip.
                     self.searchError = error.localizedDescription
                     self.fusedQuery = nil
+                    self.setCorrectedQuery(nil)
                     self.publishResults([], matches: [:])
                     self.completedQuery = trimmed
                 }
@@ -552,12 +574,16 @@ final class ClipStore {
         }
     }
 
-    /// Shows the keyword hits, then lets the semantic pass fuse them. When the
-    /// fused order for this very query is already on screen (a DB pulse refreshing
-    /// the search), it stays until the new fused order is ready, so the list does
-    /// not flash keyword order or lose the cursor's anchor in between.
+    /// Assigned only on change: every row reads it through `highlightQuery`.
+    private func setCorrectedQuery(_ value: String?) {
+        if correctedQuery != value { correctedQuery = value }
+    }
+
+    /// Shows the keyword hits. Only when there are none may the semantic pass offer related clips. When those
+    /// are already on screen for this very query (a DB pulse refreshing the search), they stay until the new
+    /// ones are ready, so the list does not flash empty or lose the cursor's anchor in between.
     private func publishKeywordResults(_ found: [Clip], query trimmed: String, token: Int) {
-        let semantic = SemanticSearchGate.shouldRun(query: trimmed, optedIn: semanticEnvironment.isEnabled())
+        let semantic = found.isEmpty && SemanticSearchGate.shouldRun(query: trimmed, optedIn: semanticEnvironment.isEnabled())
         if !(semantic && fusedQuery == trimmed) {
             fusedQuery = nil
             publishResults(found, matches: [:])
@@ -592,7 +618,7 @@ extension Clip {
     /// pane (the database search runs against the whole history). Understands
     /// the same grammar as ClipDatabase.search except `in:` (the pane already
     /// scopes the category), and matches free text the same way: anywhere in
-    /// the text, title, OCR text, source app name or bundle id, or file path,
+    /// the text, title, OCR text, source app name or file path,
     /// case- and diacritic-insensitive. `app:` still restricts to an app, and a
     /// plain `#word` is text-or-app.
     func matchesLocally(query: String) -> Bool {

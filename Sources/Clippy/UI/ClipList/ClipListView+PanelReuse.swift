@@ -46,24 +46,8 @@ extension ClipListView {
         if categoryCreationClip != nil { categoryCreationClip = nil }
         if renamingClipID != nil { renamingClipID = nil }
         if revealedClipID != nil { revealedClipID = nil }
-        if clipPendingDeletion != nil { clipPendingDeletion = nil }
-        if batchDeletePending != nil { batchDeletePending = nil }
-        if clipPendingKeystrokes != nil { clipPendingKeystrokes = nil }
-        if aiRunner.phase != .idle { aiRunner.reset() }
-        if aiTargetClip != nil { aiTargetClip = nil }
-        if aiInstructionAction != nil { aiInstructionAction = nil }
-        if aiInstructionClip != nil { aiInstructionClip = nil }
-        if !aiInstructionText.isEmpty { aiInstructionText = "" }
-        if assistantContextClip != nil { assistantContextClip = nil }
-        if assistantContextExplicit { assistantContextExplicit = false }
-        if features.transformClip != nil || features.translateClip != nil
-            || features.describeClip != nil || features.smartClips != nil {
-            // Sheets and the smart filter only: `panelWidth` is measured geometry and stays.
-            features.transformClip = nil
-            features.translateClip = nil
-            features.describeClip = nil
-            features.smartClips = nil
-        }
+        dismissSheets()
+        if features.smartClips != nil { features.smartClips = nil }
 
         // Banners, pending work and drag state.
         if statusItem != nil { statusItem = nil }
@@ -89,5 +73,22 @@ extension ClipListView {
         refocus(.search)
 
         PanelPresentation.shared.recordReset(before: before, after: presentationSnapshot())
+    }
+
+    /// Closes every alert and sheet this view presents. Runs when the panel hides and again on each show.
+    func dismissSheets() {
+        if clipPendingDeletion != nil { clipPendingDeletion = nil }
+        if batchDeletePending != nil { batchDeletePending = nil }
+        if clipPendingKeystrokes != nil { clipPendingKeystrokes = nil }
+        if aiRunner.phase != .idle { aiRunner.reset() }
+        if aiTargetClip != nil { aiTargetClip = nil }
+        if aiInstructionAction != nil { aiInstructionAction = nil }
+        if aiInstructionClip != nil { aiInstructionClip = nil }
+        if !aiInstructionText.isEmpty { aiInstructionText = "" }
+        if assistantContextClip != nil { assistantContextClip = nil }
+        if assistantContextExplicit { assistantContextExplicit = false }
+        if features.transformClip != nil { features.transformClip = nil }
+        if features.translateClip != nil { features.translateClip = nil }
+        if features.describeClip != nil { features.describeClip = nil }
     }
 }

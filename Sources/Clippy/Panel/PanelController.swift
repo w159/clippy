@@ -165,6 +165,7 @@ final class PanelController: NSObject, NSWindowDelegate {
             settings.panelWidth = panel.frame.width
             settings.panelHeight = panel.frame.height
         }
+        endSheets(on: panel)
         panel.orderOut(nil)
         // The hidden panel keeps its event monitors off; the next show starts them again.
         PanelPresentation.shared.end()
@@ -175,6 +176,16 @@ final class PanelController: NSObject, NSWindowDelegate {
         // Clear the search now that the panel is gone: the empty query republishes the resident clips
         // (O(clips) on the main thread), which must not sit in front of the next show's first frame.
         if !store.query.isEmpty { store.query = "" }
+    }
+
+    /// Takes down every sheet and alert before the panel goes away. A window ordered out with a sheet still
+    /// attached leaves AppKit modal to something nobody can see: no input works and Quit is refused.
+    private func endSheets(on panel: PastePanel) {
+        OCRPresenter.shared.dismiss()
+        for sheet in panel.sheets.reversed() {
+            panel.endSheet(sheet, returnCode: .cancel)
+            sheet.orderOut(nil)
+        }
     }
 
     /// Kicks off an off-main Accessibility read of the frontmost app and feeds
@@ -231,18 +242,33 @@ final class PanelController: NSObject, NSWindowDelegate {
 
     // MARK: - NSWindowDelegate
 
+    func windowDidBecomeKey(_ notification: Notification) {
+        ImageViewer.importEdits()
+    }
+
     func windowDidResignKey(_ notification: Notification) {
         // hideOnClickAway opt-in: hide when focus moves to another app.
         // panelPinned suppresses all auto-hide triggers, including this one.
         // Default (hideOnClickAway=false) preserves the original persistent behavior.
         guard settings.hideOnClickAway, !settings.panelPinned else { return }
-        // Opening a Clippy-owned window (Settings, editor) from the panel takes
-        // key away from the panel. Treat that as same-app focus and keep the
-        // panel visible, instead of dismissing it contrary to intent.
-        if let key = NSApp.keyWindow, key !== (panel as NSWindow?) {
-            return
-        }
+        // Decide on the next turn: while key is moving to one of Clippy's own windows there is no key
+        // window yet, and a sheet opening on the panel is indistinguishable from a click in another app.
+        DispatchQueue.main.async { [weak self] in self?.hideIfFocusLeftClippy() }
+    }
+
+    /// Opening a Clippy-owned window (Settings, editor) or a sheet, alert or file dialog from the panel takes
+    /// key away from it. Only focus that really left Clippy hides the panel.
+    private func hideIfFocusLeftClippy() {
+        guard let panel, panel.attachedSheet == nil, NSApp.modalWindow == nil, NSApp.keyWindow == nil,
+              settings.hideOnClickAway, !settings.panelPinned else { return }
         hide()
+    }
+
+    /// An open sheet must never stop the user from quitting Clippy.
+    func windowWillBeginSheet(_ notification: Notification) {
+        DispatchQueue.main.async { [weak self] in
+            self?.panel?.sheets.forEach { $0.preventsApplicationTerminationWhenModal = false }
+        }
     }
 
 }

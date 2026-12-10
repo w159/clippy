@@ -24,7 +24,7 @@ extension ClipCardView {
     /// Body text with search matches marked; monospaced when it looks like code.
     var textPreview: some View {
         let isCode = CodeHeuristic.looksLikeCode(clip.previewText)
-        return Text(HighlightedPreview.attributed(clip.previewText, query: query, color: tokens.accent))
+        return Text(HighlightedPreview.attributed(MatchSnippetCache.snippet(for: clip, query: query) ?? clip.previewText, query: query, color: tokens.accent))
             .font(isCode ? .system(size: CGFloat(settings.fontSizeBase) - 1, design: .monospaced) : PanelTypography.body(settings))
             .lineLimit(isCode ? 4 : 3)
             .foregroundStyle(tokens.textPrimary)

@@ -103,8 +103,8 @@ struct OCRResultView: View {
                 .disabled(saved || !hasText)
                 .foregroundStyle(tokens.textPrimary)
             Button("Paste") {
-                onPaste(result.text)
                 onDismiss()
+                onPaste(result.text)
             }
             .buttonStyle(.glassProminent)
             .keyboardShortcut(.defaultAction)

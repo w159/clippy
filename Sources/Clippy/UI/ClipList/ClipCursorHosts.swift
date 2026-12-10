@@ -142,7 +142,7 @@ struct ClipPreviewHost: View {
         #endif
         // completedQuery (the query whose results are shown), not the live query: a keystroke must not rebuild the column.
         ClipPreviewColumn(
-            clip: cursor.cursorClip, query: store.completedQuery,
+            clip: cursor.cursorClip, query: store.highlightQuery,
             onQuickLook: { if let clip = cursor.cursorClip { QuickLookController.shared.toggle(for: clip) } },
             onPaste: { if let clip = cursor.cursorClip { onPaste(clip) } })
     }

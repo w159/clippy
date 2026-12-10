@@ -29,7 +29,8 @@ enum ImageViewerPreference {
 
 /// Opens image clips in a real image app (Preview by default) instead of the in-panel Quick Look
 /// panel, which hung the app when shown under the always-on-top, non-activating clip panel.
-/// The app gets a 0600 copy, never the media-store original, so edits there cannot corrupt history.
+/// The app gets a 0600 copy, never the media-store original, so a half-written save cannot corrupt history.
+/// Edits saved in that app are read back into the clip (`importEdits`).
 @MainActor
 enum ImageViewer {
     /// Called before the app opens, so the always-on-top panel does not cover the image window.
@@ -38,19 +39,69 @@ enum ImageViewer {
     nonisolated static let directory = FileManager.default.temporaryDirectory
         .appendingPathComponent("ClippyImages", isDirectory: true)
 
-    /// Copies the clip's image out and opens it. No-op for sensitive or missing images.
+    /// Copies handed to an image app, with the modification date each had when Clippy last wrote or read it.
+    struct Export {
+        let url: URL
+        let clipID: Int64
+        var seen: Date?
+    }
+    private static var exports: [Int64: Export] = [:]
+
+    /// Opens the clip's image. No-op for sensitive or missing images. A copied image *file* is the user's own
+    /// document, so it opens directly, as it would from Finder.
     static func open(_ clip: Clip) {
         guard let source = ClipCardView.previewURL(for: clip) else { return }
-        openFile(source, clipID: clip.id, title: clip.displayTitle)
+        guard clip.contentKind == .image, let clipID = clip.id else { return launch(source) }
+        if let export = exports[clipID], isEdited(export) {
+            // Edits not read back yet: show those, do not overwrite them with the old image.
+            importEdits()
+            return launch(export.url)
+        }
+        do {
+            let copy = try exportCopy(of: source, clipID: clipID, title: clip.displayTitle)
+            exports[clipID] = Export(url: copy, clipID: clipID, seen: modified(copy))
+            launch(copy)
+        } catch {
+            ClippyLog.error("open image: cannot export copy: \(error)", category: ClippyLog.storage)
+        }
     }
 
-    /// Exports a 0600 copy of any image file and opens it in the chosen image app.
-    static func openFile(_ source: URL, clipID: Int64?, title: String) {
-        let target: URL
-        do { target = try exportCopy(of: source, clipID: clipID, title: title) } catch {
-            ClippyLog.error("open image: cannot export copy: \(error)", category: ClippyLog.storage)
-            return
+    /// Reads images saved by the image app back into their clips. Called when the panel takes focus.
+    /// ponytail: checked on focus, not watched; add a file watcher if edits must show in an open panel.
+    static func importEdits() {
+        for export in exports.values where isEdited(export) {
+            exports[export.clipID]?.seen = modified(export.url)
+            Task.detached(priority: .userInitiated) { saveEdit(export) }
         }
+    }
+
+    nonisolated static func isEdited(_ export: Export) -> Bool {
+        guard let now = modified(export.url) else { return false }
+        return now != export.seen
+    }
+
+    nonisolated static func modified(_ url: URL) -> Date? {
+        try? FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date
+    }
+
+    /// Stores the edited file as the clip's image. A deleted clip stays deleted; an unreadable file changes nothing.
+    @discardableResult
+    nonisolated static func saveEdit(_ export: Export, persistence: ClipEditorPersistence = .live) -> Bool {
+        guard persistence.fetch(id: export.clipID) != nil else { return false }
+        guard let data = try? Data(contentsOf: export.url), let png = MediaStore.pngData(fromEncoded: data) else {
+            ClippyLog.error("open image: the edited file is not a readable image", category: ClippyLog.storage)
+            return false
+        }
+        do {
+            try persistence.saveImage(id: export.clipID, png: png, title: nil)
+            return true
+        } catch {
+            ClippyLog.error("open image: cannot save the edit: \(error)", category: ClippyLog.storage)
+            return false
+        }
+    }
+
+    private static func launch(_ target: URL) {
         onWillOpen?()
         let workspace = NSWorkspace.shared
         if let id = ImageViewerPreference.bundleID(), let app = workspace.urlForApplication(withBundleIdentifier: id) {
@@ -76,6 +127,8 @@ enum ImageViewer {
 
     /// Removes exported copies (app quit): clipboard images should not outlive the session on disk.
     static func cleanUp() {
+        for export in exports.values where isEdited(export) { saveEdit(export) }
+        exports = [:]
         try? FileManager.default.removeItem(at: directory)
     }
 }

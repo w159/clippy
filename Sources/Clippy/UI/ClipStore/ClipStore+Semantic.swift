@@ -24,8 +24,13 @@ enum SemanticSearchGate {
             && parsed.excludedCategories.isEmpty && parsed.sizeConstraints.isEmpty
     }
 
+    /// Fewest words that describe something; one or two words are a lookup, not a description.
+    static let minimumWords = 3
+
     /// True when the semantic pass may run for `query` at all.
-    static func shouldRun(query: String, optedIn: Bool) -> Bool { optedIn && isFreeText(query) }
+    static func shouldRun(query: String, optedIn: Bool) -> Bool {
+        optedIn && query.split(whereSeparator: \.isWhitespace).count >= minimumWords && isFreeText(query)
+    }
 
     /// Orders fused results into clips: keyword clips keep their objects, semantic-only ids resolve through `pool`.
     static func merge(_ results: [SemanticSearchResult], keyword: [Clip], pool: [Int64: Clip]) -> [Clip] {

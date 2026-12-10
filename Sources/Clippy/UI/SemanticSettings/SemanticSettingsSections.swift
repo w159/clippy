@@ -19,7 +19,7 @@ struct SemanticSettingsSections: View {
             Section("Semantic search") {
                 Toggle("Search by meaning", isOn: $semanticOn)
                     .onChange(of: semanticOn) { _, value in SemanticSearchPreferences.standard.isEnabled = value }
-                Text("Ranks clips by meaning as well as keywords. Embeddings are computed on this Mac and stored in a local cache; sensitive clips are never embedded.")
+                Text("When no clip contains the words of a longer search, shows up to 10 clips with a related meaning. Embeddings are computed on this Mac and stored in a local cache; sensitive clips are never embedded.")
                     .font(.caption).foregroundStyle(tokens.textSecondary)
                 LabeledContent("Language model assets", value: assetsReady ? "Installed" : "Not installed")
                 if !assetsReady {
