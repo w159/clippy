@@ -72,7 +72,8 @@ struct ClipRowView: View, @MainActor Equatable {
 
     private var comfortable: Bool { density == .comfortable }
     private var isSelected: Bool { rowState.isSelected }
-    private var showsActions: Bool { isHovering || isSelected }
+    /// Hover only: the selected row keeps its full text. The keyboard has shortcuts and Cmd+K for the same actions.
+    private var showsActions: Bool { isHovering }
     private var kind: ClipKind { clip.kind }
     /// Kind style, label and symbol from the preview classifier (code, rich text and email included).
     private let visual: ClipVisualKind
@@ -339,14 +340,14 @@ struct ClipRowView: View, @MainActor Equatable {
         .frame(minHeight: 16)
     }
 
-    // MARK: - Trailing slot (metadata at rest, actions on hover and selection)
+    // MARK: - Trailing slot (metadata at rest, actions on hover)
 
     /// The actions take the place of the metadata, so the text beside them shortens with an ellipsis instead of
     /// being covered, and rows at rest build neither buttons nor a menu.
     private var trailingSlot: some View {
         Group {
             if showsActions {
-                hoverActions
+                hoverActions.layoutProbe("row.actions")
             } else {
                 ViewThatFits(in: .horizontal) {
                     metadata(showApp: true)

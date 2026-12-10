@@ -82,7 +82,9 @@ final class SearchRelevanceTests: CaptureTestCase {
         let parsed = ClipQueryParser.parse("needle")
         let line = SearchHighlight.snippet(of: text, for: parsed)
         XCTAssertEqual(line?.contains("the needle is here"), true)
+        XCTAssertEqual(line?.hasPrefix("\u{2026}"), true)
         XCTAssertNil(SearchHighlight.snippet(of: "needle first", for: parsed), "already visible")
+        XCTAssertEqual(SearchHighlight.snippet(of: "needle first", for: parsed, visible: 0), "needle first", "nothing was cut")
         XCTAssertNil(SearchHighlight.snippet(of: "nothing", for: parsed))
     }
 

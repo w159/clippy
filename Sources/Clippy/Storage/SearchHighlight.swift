@@ -106,6 +106,6 @@ enum SearchHighlight {
         let from = body.index(hit.lowerBound, offsetBy: -24, limitedBy: body.startIndex) ?? body.startIndex
         let to = body.index(hit.upperBound, offsetBy: 240, limitedBy: body.endIndex) ?? body.endIndex
         let line = body[from..<to].split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        return "\u{2026}" + line
+        return from == body.startIndex ? line : "\u{2026}" + line
     }
 }

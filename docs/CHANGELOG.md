@@ -24,12 +24,12 @@
 
 ### Look and feel
 
-- Row actions no longer cover the clip text on the selected row. They take the place of the metadata and the text shortens beside them.
+- Row actions no longer cover the text of the selected row. They appear under the pointer only, and the text shortens beside them.
 - Rows sit directly on the list, with a fill only for hover and selection, instead of a box around every row.
 - Image cards show the image without checkerboard bars on both sides, and action icons are drawn at full strength instead of partly faded.
 - The Paste button in the preview column has a readable label on every accent color.
 - The pointer stays an arrow over cards, as in other Mac lists.
-- Cmd+Delete also accepts the key code a Mac Delete key sends (U+007F).
+- Cmd+Delete deletes the selected clips. The shortcut compared against a key code (U+0008) that a Mac Delete key does not send (U+007F), so it did nothing.
 
 ### Security
 

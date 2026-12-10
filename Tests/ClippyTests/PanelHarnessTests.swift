@@ -172,6 +172,24 @@ final class PanelHarnessTests: XCTestCase {
         }
     }
 
+    /// Moves the pointer over `windowPoint` the way the window's tracking areas report it.
+    private func hover(at windowPoint: NSPoint) {
+        guard let view = window.contentView else { return }
+        for area in view.trackingAreas {
+            guard let owner = area.owner as? NSResponder, let entered = NSEvent.enterExitEvent(
+                with: .mouseEntered, location: windowPoint, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0,
+                trackingNumber: Int(bitPattern: Unmanaged.passUnretained(area).toOpaque()), userData: nil)
+            else { continue }
+            owner.mouseEntered(with: entered)
+        }
+        if let moved = NSEvent.mouseEvent(
+            with: .mouseMoved, location: windowPoint, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0) {
+            view.mouseMoved(with: moved)
+        }
+    }
+
     // MARK: - On-screen text lookup
 
     /// One recognized line of text with its box in normalized image space
@@ -535,8 +553,13 @@ final class PanelHarnessTests: XCTestCase {
         pasted = []
         let row = try XCTUnwrap(LayoutProbe.shared.frames["row.comfortable"] ?? LayoutProbe.shared.frames["row.compact"],
                                 "row frame reported")
-        // The actions are Paste, Edit, Pin, More, Delete: 5 x 24 pt, 4 x 2 pt apart, 8 pt in from the trailing edge.
-        let paste = windowPoint(fromGlobal: CGPoint(x: row.maxX - 8 - 128 + 12, y: row.midY))
+        hover(at: windowPoint(fromGlobal: CGPoint(x: row.midX, y: row.midY)))
+        pump(seconds: 0.5)
+        // Paste is the first of the 24 pt buttons that hovering shows.
+        guard let actions = LayoutProbe.shared.frames["row.actions"] else {
+            throw XCTSkip("this runner delivers no pointer hover")
+        }
+        let paste = windowPoint(fromGlobal: CGPoint(x: actions.minX + 12, y: actions.midY))
         click(at: paste)
         pump(until: "the Paste button fired") { !self.pasted.isEmpty }
         XCTAssertEqual(pasted.first, "https://github.com/w159/clippy/pull/42")
