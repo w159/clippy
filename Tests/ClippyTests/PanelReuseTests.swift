@@ -95,12 +95,20 @@ final class PanelReuseTests: XCTestCase {
         pump(until: "list mounted") { PanelPresentation.shared.generation > 0 && !store.clips.isEmpty }
         pump(seconds: 0.5)
 
-        // Query text, cursor row and an open overlay (the command palette) before hiding.
-        store.query = "Clip"
-        pump(seconds: 0.5)
+        // A moved cursor. Checked on its own: hiding clears a search, which already puts the cursor on top.
         focusSearch(in: controller)
         send(.downArrow, to: controller)
-        pump(seconds: 0.2)
+        pump(seconds: 0.3)
+        let firstResets = PanelPresentation.shared.resetCount
+        controller.hide()
+        controller.show()
+        pump(until: "cursor reset") { PanelPresentation.shared.resetCount > firstResets }
+        XCTAssertGreaterThan(PanelPresentation.shared.lastReset?.before.cursorIndex ?? 0, 0, "the cursor had moved off the top row")
+        XCTAssertEqual(PanelPresentation.shared.lastReset?.after.cursorIndex, 0, "the cursor is back on the top row")
+
+        // Query text and an open overlay (the command palette) before hiding.
+        store.query = "Clip"
+        pump(seconds: 0.5)
         PanelLaunchRequest.shared.post(.palette)
         pump(seconds: 0.5)
 
@@ -113,9 +121,7 @@ final class PanelReuseTests: XCTestCase {
         XCTAssertEqual(store.query, "", "search text is cleared on show")
         let reset = try XCTUnwrap(PanelPresentation.shared.lastReset)
         XCTAssertTrue(reset.before.paletteVisible, "the palette was open before the reset")
-        XCTAssertGreaterThan(reset.before.cursorIndex, 0, "the cursor had moved off the top row")
         XCTAssertFalse(reset.after.paletteVisible, "the overlay is closed on show")
-        XCTAssertEqual(reset.after.cursorIndex, 0, "the cursor is back on the top row")
         XCTAssertTrue(reset.after.showsHistory)
         XCTAssertFalse(reset.after.filtersExpanded)
         XCTAssertFalse(reset.after.deletionPromptOpen)

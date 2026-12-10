@@ -12,27 +12,23 @@ struct PreviewCheckerboard<Content: View>: View {
         self.content = content()
     }
 
+    /// The content decides the size and the pattern fills behind it. (A `GeometryReader` here reported 10 pt of
+    /// height inside a scroll view, which drew every image in the preview column as a thin strip.)
     var body: some View {
-        GeometryReader { proxy in
-            let columns = Int(ceil(proxy.size.width / tileSize))
-            let rows = Int(ceil(proxy.size.height / tileSize))
-            ZStack(alignment: .topLeading) {
-                tokens.surfaceInset
-                ForEach(0..<rows, id: \.self) { row in
-                    ForEach(0..<columns, id: \.self) { column in
-                        if (row + column).isMultiple(of: 2) {
-                            Rectangle()
-                                .fill(tokens.textSecondary.opacity(0.13))
-                                .frame(width: tileSize, height: tileSize)
-                                .offset(x: CGFloat(column) * tileSize, y: CGFloat(row) * tileSize)
-                        }
+        content.background {
+            Canvas { context, size in
+                var tiles = Path()
+                for row in 0..<Int(ceil(size.height / tileSize)) {
+                    for column in stride(from: row % 2, to: Int(ceil(size.width / tileSize)), by: 2) {
+                        tiles.addRect(CGRect(x: CGFloat(column) * tileSize, y: CGFloat(row) * tileSize,
+                                             width: tileSize, height: tileSize))
                     }
                 }
-                content
+                context.fill(tiles, with: .color(tokens.textSecondary.opacity(0.13)))
             }
-            .clipped()
+            .background(tokens.surfaceInset)
+            .accessibilityHidden(true)
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Transparent image preview background")
+        .clipped()
     }
 }

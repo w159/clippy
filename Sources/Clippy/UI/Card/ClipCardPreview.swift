@@ -88,27 +88,38 @@ extension ClipCardView {
     }
 
     var imagePreview: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            thumbnailRow
+            // Why a search found this image: the recognized text around the match.
+            if let line = MatchSnippetCache.snippet(for: clip, query: query) {
+                Text(HighlightedPreview.attributed(line, query: query, color: tokens.accent))
+                    .font(PanelTypography.metadata(settings))
+                    .foregroundStyle(tokens.textPrimary)
+                    .lineLimit(2)
+            }
+        }
+    }
+
+    private var thumbnailRow: some View {
         HStack(alignment: .bottom, spacing: 8) {
-            // Consistent box, aspect-fit, checkerboard behind for alpha (LAY-10).
-            PreviewCheckerboard(tileSize: 12) {
+            // Fixed height, aspect-fit, checkerboard only behind the image itself for alpha (LAY-10).
+            Group {
                 if let filename = clip.thumbFilename,
                    let nsImage = (decodedThumbnail?.filename == filename ? decodedThumbnail?.image : nil)
                        ?? Self.cachedThumbnail(for: filename) {
-                    Image(nsImage: nsImage)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    PreviewCheckerboard(tileSize: 12) { Image(nsImage: nsImage).resizable().scaledToFit() }
+                        .clipShape(RoundedRectangle(cornerRadius: ClippyRadius.inset, style: .continuous))
                 } else {
                     Image(systemName: "photo")
                         .font(.system(size: placeholderIconSize, weight: .light))
                         .symbolRenderingMode(.hierarchical)
                         .foregroundStyle(tokens.textSecondary)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(tokens.surfaceInset, in: RoundedRectangle(cornerRadius: ClippyRadius.inset, style: .continuous))
                 }
             }
-            .frame(maxWidth: 220)
+            .frame(maxWidth: 220, alignment: .leading)
             .frame(height: 84)
-            .clipShape(RoundedRectangle(cornerRadius: ClippyRadius.inset, style: .continuous))
             .task(id: clip.thumbFilename) {
                 guard let filename = clip.thumbFilename else { return }
                 decodedThumbnail = nil

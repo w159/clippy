@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import Clippy
 
@@ -32,6 +33,14 @@ final class ImageViewerTests: XCTestCase {
         XCTAssertTrue(copy.lastPathComponent.hasSuffix("-42.png"), copy.lastPathComponent)
         XCTAssertEqual(try Data(contentsOf: source), Data([1, 2, 3, 4]))
         XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))
+    }
+
+    /// In a scroll view the preview column drew every image as a 10 pt strip.
+    @MainActor func testCheckerboardTakesTheHeightOfItsImage() {
+        let image = NSImage(size: NSSize(width: 640, height: 360), flipped: false) { NSColor.red.setFill(); $0.fill(); return true }
+        let view = PreviewCheckerboard { Image(nsImage: image).resizable().scaledToFit() }
+            .frame(width: 320).fixedSize(horizontal: false, vertical: true)
+        XCTAssertEqual(NSHostingView(rootView: view).fittingSize.height, 180, accuracy: 1)
     }
 
     /// An edit saved in Preview (or any image app) becomes the clip's image.

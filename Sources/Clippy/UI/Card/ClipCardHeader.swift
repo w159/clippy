@@ -32,8 +32,6 @@ extension ClipCardView {
         .opacity(showsActions ? 0 : 1)
         .overlay(alignment: .trailing) {
             fittingHoverActions
-                .padding(.horizontal, 4)
-                .background(tokens.surfaceElevated, in: RoundedRectangle(cornerRadius: ClippyRadius.inset, style: .continuous))
                 .opacity(showsActions ? 1 : 0)
                 .allowsHitTesting(showsActions)
         }

@@ -523,7 +523,7 @@ final class PanelHarnessTests: XCTestCase {
         pump(until: "Return pasted the clicked row") { !self.pasted.isEmpty }
         XCTAssertEqual(pasted, ["Quarterly invoice for Acme Corp, due Friday"])
 
-        // One hit; select it and click the Paste button of its action overlay.
+        // One hit; select it and click the Paste button of its actions.
         pasted = []
         clearQuery()
         typeText("hub")
@@ -535,8 +535,8 @@ final class PanelHarnessTests: XCTestCase {
         pasted = []
         let row = try XCTUnwrap(LayoutProbe.shared.frames["row.comfortable"] ?? LayoutProbe.shared.frames["row.compact"],
                                 "row frame reported")
-        // The overlay is Paste, Pin, More, Delete: 4 x 24 pt, 3 x 2 pt apart, 8 pt in from the trailing edge.
-        let paste = windowPoint(fromGlobal: CGPoint(x: row.maxX - 8 - 102 + 12, y: row.midY))
+        // The actions are Paste, Edit, Pin, More, Delete: 5 x 24 pt, 4 x 2 pt apart, 8 pt in from the trailing edge.
+        let paste = windowPoint(fromGlobal: CGPoint(x: row.maxX - 8 - 128 + 12, y: row.midY))
         click(at: paste)
         pump(until: "the Paste button fired") { !self.pasted.isEmpty }
         XCTAssertEqual(pasted.first, "https://github.com/w159/clippy/pull/42")

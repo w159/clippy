@@ -1,6 +1,35 @@
 # Changelog
 
-## v2.4.5 - 2026-12-10 - Security updates for the bundled MCP server
+## v2.4.5 - 2026-12-10 - Lockup fixed, images you can open and edit, search that finds things
+
+### Lockup fixed
+
+- Extracting text from an image no longer locks Clippy up. With "Hide on click away" on, opening the result sheet took keyboard focus from the panel, the panel hid itself with the sheet still attached, and macOS kept the app in a modal state with nothing on screen to dismiss. v2.4.4 did not fix this: it treated the freeze as slow image loading. The panel now stays up while a sheet or alert is open, and hiding it by any route (shortcut, Paste in the sheet, Esc) closes its sheets first. (`PanelController.endSheets`, `hideIfFocusLeftClippy`)
+- The real-panel tests for this (`PanelReuseTests`) were never run in CI with a window. They are now part of both UI jobs, and the new ones fail on the v2.4.4 code.
+
+### Images
+
+- Image clips have the same actions as text clips: Open Image, Edit (Cmd+E) and Extract Text are at the top level of the right-click menu and on the buttons shown on hover. Edit opens Clippy's image editor (crop, rotate, flip). Before, the menu, buttons and shortcut offered Edit on text clips only, so that editor could not be reached from an image, and Open Image was only under More.
+- An edit saved in Preview, or in the image app picked in Settings, is read back into the clip when you return to Clippy. Before, the edit stayed in a temporary copy and was lost.
+- The preview column shows images at a readable size. The checkerboard behind transparent images took no height from the image, so every image was drawn as a strip about 10 points tall.
+
+### Search
+
+- A search returns only clips that match it. With "Search by meaning" on, every search, even a nonsense word, also returned the whole history, with unrelated clips between the real hits. Search by meaning now runs only when no clip contains the words of a search of three or more words, shows at most 10 clips, and says that they are related rather than exact.
+- Results are ordered by title, whole words, parts of words, then clips that match only by the app they came from.
+- The hidden bundle id (`com.vendor.app`) is no longer searched as text, so "com" finds clips that contain "com" and not nearly everything. `app:` still reads it.
+- One or two letters match the start of a word instead of any letter inside one.
+- A misspelled word that finds nothing falls back to the nearest word in your history ("passwrod" shows "password"), with a notice above the results.
+- When the match is deep inside a long clip or in the text of an image, the row and card show the text around it.
+
+### Look and feel
+
+- Row actions no longer cover the clip text on the selected row. They take the place of the metadata and the text shortens beside them.
+- Rows sit directly on the list, with a fill only for hover and selection, instead of a box around every row.
+- Image cards show the image without checkerboard bars on both sides, and action icons are drawn at full strength instead of partly faded.
+- The Paste button in the preview column has a readable label on every accent color.
+- The pointer stays an arrow over cards, as in other Mac lists.
+- Cmd+Delete also accepts the key code a Mac Delete key sends (U+007F).
 
 ### Security
 

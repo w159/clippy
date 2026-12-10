@@ -28,7 +28,7 @@ struct RowActionButton: View {
         Button(role: isDestructive ? .destructive : nil, action: action) {
             Image(systemName: systemImage)
                 .font(font)
-                .symbolRenderingMode(.hierarchical)
+                .symbolRenderingMode(.monochrome)
                 .frame(width: width, height: 24)
                 .contentShape(Rectangle())
                 .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))

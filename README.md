@@ -40,7 +40,7 @@
 
 Press **Cmd+Shift+V** anywhere and Clippy appears at your cursor. Type to search your history, hit Return to paste. That is the whole loop, and it stays out of your way the rest of the time.
 
-- **Clipboard history that you can actually find.** Everything you copy is captured and indexed for instant full-text search. Start typing and results filter as you go.
+- **Clipboard history that you can actually find.** Everything you copy is captured and indexed for instant full-text search. Titles you gave come first, then whole words, then parts of words, then clips copied from a matching app. A typo falls back to the nearest word in your history and says so, and a match deep inside a long clip is shown in its row.
 - **Pins and categories.** Keep the snippets you reuse one keystroke away. Pinned clips float to the top and survive history limits and "clear" actions. Organize the rest into color-coded categories.
 - **Appears at your caret.** The panel opens right where you are typing, not in a corner of the screen. In apps that hide the caret it falls back to the mouse.
 - **Smart cards.** Links, emails, file paths, colors, and images are recognized and shown with the right icon, a color swatch, or a thumbnail, tinted to match the app you copied from.
@@ -48,6 +48,7 @@ Press **Cmd+Shift+V** anywhere and Clippy appears at your cursor. Type to search
 - **An AI assistant built in.** Chat with an assistant that can search your clips, create new ones, and (only when you allow it) run your saved scripts. Works with OpenAI, Anthropic, Ollama, or Azure.
 - **Run scripts on your clips.** Save shell scripts and run them from the panel, with live status and output you can copy or save as a new clip.
 - **1Password access.** Browse a 1Password item's full detail, reveal and copy individual fields, and pull TOTP codes on demand. Secrets are marked concealed and the clipboard auto-clears after 90 seconds.
+- **View and edit images.** Image clips have Open Image, Edit (Cmd+E) and Extract Text on hover and at the top of the right-click menu. Edit opens Clippy's own editor (crop, rotate, flip). Open Image uses your default image app or the one you pick in Settings, and an edit you save there is read back into the clip.
 - **Extract text from images (OCR).** Right-click an image clip and "Extract Text" using Apple's on-device Vision engine. The recognized text becomes a new clip.
 - **Make it yours.** Themes, accent colors, panel transparency, card styles, typography, capture sounds, and panel size and position are all adjustable.
 - **Optional iCloud sync.** Turn it on to keep your history in step across your Macs. Off by default.

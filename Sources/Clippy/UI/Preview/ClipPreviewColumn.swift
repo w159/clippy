@@ -227,7 +227,9 @@ struct ClipPreviewColumn: View {
         HStack(spacing: tokens.metrics.space.two) {
             if let onPaste {
                 Button(action: onPaste) {
-                    Label("Paste", systemImage: "arrow.down.doc").frame(maxWidth: .infinity)
+                    // The system label color fails contrast on light accents such as gold.
+                    Label("Paste", systemImage: "arrow.down.doc").symbolRenderingMode(.monochrome)
+                        .foregroundStyle(tokens.onAccent).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.glassProminent)
                 .tint(tokens.accent)

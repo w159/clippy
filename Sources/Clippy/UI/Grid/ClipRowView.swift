@@ -146,7 +146,6 @@ struct ClipRowView: View, @MainActor Equatable {
         }
         .padding(.horizontal, 8)
         .padding(.vertical, comfortable ? 3 : 2)
-        .overlay(alignment: .trailing) { hoverActionsOverlay }
         .frame(minHeight: comfortable ? GridMetrics.comfortableRowHeight : GridMetrics.compactRowHeight)
         .background(rowBackground, in: RoundedRectangle(cornerRadius: Self.rowRadius, style: .continuous))
         .overlay(
@@ -168,12 +167,12 @@ struct ClipRowView: View, @MainActor Equatable {
 
     // MARK: - Pieces
 
-    /// Rows are rounded cards: calm elevated fill at rest, accent wash on hover and selection.
+    /// Rows sit directly on the list, as in any Mac list: only hover and selection draw a fill.
     static let rowRadius: CGFloat = 8
 
     private var rowBackground: Color {
         if isSelected { return tokens.accent.opacity(0.18) }
-        return isHovering ? tokens.accent.opacity(0.10) : tokens.surfaceElevated
+        return isHovering ? tokens.textPrimary.opacity(0.06) : .clear
     }
 
     private var glyphSide: CGFloat { comfortable ? 28 : 20 }
@@ -340,28 +339,23 @@ struct ClipRowView: View, @MainActor Equatable {
         .frame(minHeight: 16)
     }
 
-    // MARK: - Trailing slot (metadata crossfades with actions)
+    // MARK: - Trailing slot (metadata at rest, actions on hover and selection)
 
+    /// The actions take the place of the metadata, so the text beside them shortens with an ellipsis instead of
+    /// being covered, and rows at rest build neither buttons nor a menu.
     private var trailingSlot: some View {
-        ViewThatFits(in: .horizontal) {
-            metadata(showApp: true)
-            metadata(showApp: false)
+        Group {
+            if showsActions {
+                hoverActions
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    metadata(showApp: true)
+                    metadata(showApp: false)
+                }
+            }
         }
-        .opacity(showsActions ? 0 : 1)
         .fixedSize(horizontal: true, vertical: false)
         .layoutPriority(3)
-    }
-
-    /// Hover actions float over the row's trailing edge instead of reserving their width, so
-    /// titles keep the full row; they sit on the row's own fill and cover the text beneath.
-    private var hoverActionsOverlay: some View {
-        hoverActions
-            .padding(.leading, 8)
-            .padding(.trailing, 8)
-            .background(tokens.surfaceElevated, in: RoundedRectangle(cornerRadius: Self.rowRadius, style: .continuous))
-            .background(rowBackground, in: RoundedRectangle(cornerRadius: Self.rowRadius, style: .continuous))
-            .opacity(showsActions ? 1 : 0)
-            .allowsHitTesting(showsActions)
     }
 
     private func metadata(showApp: Bool) -> some View {

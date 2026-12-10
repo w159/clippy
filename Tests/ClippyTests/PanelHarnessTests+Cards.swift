@@ -14,6 +14,9 @@ extension PanelHarnessTests {
             (settings.accentTheme, settings.fontSizeBase, settings.cardStyle, settings.cardColorMode,
              grid.density, grid.columnMode) = before
         }
+        let previewColumn = UserDefaults.standard.object(forKey: PreviewColumnPreferences.enabledKey)
+        defer { UserDefaults.standard.set(previewColumn, forKey: PreviewColumnPreferences.enabledKey) }
+        PreviewColumnPreferences.setEnabled(false)
         settings.accentTheme = .purple
         settings.fontSizeBase = 11
         settings.cardStyle = .filled
@@ -47,6 +50,11 @@ extension PanelHarnessTests {
                 pump(seconds: 0.6)
                 screenshot("\(name)-\(suffix)")
             }
+            // The preview column shows the image at a readable size.
+            PreviewColumnPreferences.setEnabled(true)
+            pump(seconds: 1)
+            screenshot("64-image-preview-\(suffix)")
+            PreviewColumnPreferences.setEnabled(false)
             XCTAssertEqual(store.clips.first?.contentKind, .image, "an image is found by the text in it")
             window.orderOut(nil)
         }

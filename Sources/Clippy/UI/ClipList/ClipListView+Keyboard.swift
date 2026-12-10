@@ -111,7 +111,8 @@ extension ClipListView {
             performEscape()
             return .handled
         }
-        if command, press.key == .delete {
+        // The Delete key of a Mac keyboard sends U+007F; `KeyEquivalent.delete` is U+0008.
+        if command, press.key == .delete || press.key == KeyEquivalent("\u{7F}") {
             // In the search field with text this is a text edit, not a clip delete.
             guard CommandDeletePolicy.deletesClips(source: source, query: store.query) else { return .ignored }
             let targets = actionableClips

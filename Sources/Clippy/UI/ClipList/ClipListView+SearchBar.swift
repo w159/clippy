@@ -173,8 +173,10 @@ extension ClipListView {
     /// Dismissible inline notice listing parser warnings for the current query.
     var searchNotice: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(systemName: BannerSeverity.warning.symbol)
-                .foregroundStyle(designTokens.warning)
+            // Results that differ from the typed query are information; a filter the parser rejected is a warning.
+            let isInfo = store.searchNotice != nil && searchWarnings.count == 1
+            Image(systemName: isInfo ? "text.magnifyingglass" : BannerSeverity.warning.symbol)
+                .foregroundStyle(isInfo ? tokens.textSecondary : designTokens.warning)
                 .accessibilityHidden(true)
             Text(searchWarnings.joined(separator: ". "))
                 .font(.caption)

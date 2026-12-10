@@ -157,17 +157,10 @@ struct ClipCardView: View {
     private func updateHover(_ hovering: Bool) {
         isHovering = hovering
         if hovering, model.isImageLike { OCRWarmupPolicy.shared.noteImageVisible() }
-        if hovering, NSCursor.current !== NSCursor.pointingHand {
-            NSCursor.pointingHand.push()
-        } else if !hovering, NSCursor.current === NSCursor.pointingHand {
-            NSCursor.pop()
-        }
     }
 
     private func clearHover() {
-        guard isHovering else { return }
-        isHovering = false
-        if NSCursor.current === NSCursor.pointingHand { NSCursor.pop() }
+        if isHovering { isHovering = false }
     }
 }
 

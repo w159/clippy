@@ -113,8 +113,10 @@ struct PreviewImageView: View {
             case .loading:
                 Color.clear.frame(maxWidth: .infinity, minHeight: 120, maxHeight: maxHeight)
             case .loaded(let image):
+                // Fits the column, never enlarged past its own size.
                 PreviewCheckerboard(tileSize: 12) { Image(nsImage: image).resizable().scaledToFit() }
-                    .frame(maxWidth: .infinity, maxHeight: maxHeight)
+                    .frame(maxWidth: image.size.width, maxHeight: min(maxHeight, image.size.height))
+                    .frame(maxWidth: .infinity)
             case .failed:
                 Label("Image unavailable", systemImage: "photo").foregroundStyle(tokens.textSecondary)
             }
