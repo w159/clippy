@@ -224,14 +224,27 @@ extension PanelHarnessTests {
         try openLatencyPanel()
         let presses = min(Self.latencyClipCount - 1, store.clips.count + 100)
         let phase = "arrow"
-        // A fixed window that ends inside the walk (about 25 s under the sampler on CI): `sample` then exits and
-        // writes its report by itself. On CI it ignored the early-stop SIGINT and was killed with no report.
+        // `sample` ignores the early-stop SIGINT on CI and only starts taking samples a few seconds after it reports
+        // attaching, so a fixed walk either ends before sampling starts or leaves `sample` running past its deadline.
+        // Instead `sample` gets a fixed 8 s window and the walk keeps going (down to the end, then back up) until it
+        // exits by itself and writes its report.
         let sampler = startPhaseSampler(phase, seconds: 8)
         let phaseStart = ContinuousClock.now
         var samples: [Double] = []
         samples.reserveCapacity(presses)
         for _ in 0..<presses {
             samples.append(latencySample(in: window) { latencyKey(.downArrow) })
+        }
+        if let sampler {
+            let walkCap = Date().addingTimeInterval(120)
+            var goingUp = true
+            while sampler.process.isRunning && Date() < walkCap {
+                let key: HarnessKey = goingUp ? .upArrow : .downArrow
+                for _ in 0..<presses where sampler.process.isRunning {
+                    samples.append(latencySample(in: window) { latencyKey(key) })
+                }
+                goingUp.toggle()
+            }
         }
         finishPhaseSampler(sampler, phase: phase, since: phaseStart, stopEarly: false)
         latencyReport("arrow.sampled", samples)
