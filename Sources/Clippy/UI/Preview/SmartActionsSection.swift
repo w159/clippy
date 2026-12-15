@@ -21,19 +21,26 @@ struct SmartActionsSection: View {
 
     var body: some View {
         let key = SmartActionCache.Key(clip: clip)
-        // A VStack, not a Group: a modifier on a Group applies to its children, so with no actions yet
-        // there was no view to run the task on and detection never started.
-        VStack(alignment: .leading, spacing: 2) {
-            if !actions.isEmpty {
+        // The task sits on the conditional as a whole, so it keeps running when the rows appear.
+        content
+            .task(id: TaskKey(key: key, sensitive: sensitive)) { await load(key: key) }
+    }
+
+    /// Most clips have no actions, and arrowing through them should cost next to nothing: with none, the section
+    /// is a zero-height placeholder that only carries the detection task (not a Group: a modifier on a Group
+    /// applies to its children, so with no rows there was no view to run the task on and detection never started).
+    @ViewBuilder private var content: some View {
+        if actions.isEmpty {
+            Color.clear.frame(height: 0).accessibilityHidden(true)
+        } else {
+            VStack(alignment: .leading, spacing: 2) {
                 InspectorSectionTitle("Actions")
                 ForEach(actions) { action in row(action) }
             }
+            .padding(.bottom, tokens.metrics.space.three)
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Actions")
         }
-        .padding(.bottom, actions.isEmpty ? 0 : tokens.metrics.space.three)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Actions")
-        .accessibilityHidden(actions.isEmpty)
-        .task(id: TaskKey(key: key, sensitive: sensitive)) { await load(key: key) }
     }
 
     private struct TaskKey: Equatable {

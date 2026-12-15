@@ -40,17 +40,25 @@ enum ClipShareItem: Equatable {
     }
 }
 
+/// The clip the inspector's Share button shares. The preview column keeps one box and sets its item on each
+/// render; the box is a plain class (not observed), so the button's input is the same reference on every cursor
+/// move and SwiftUI skips the button entirely. Only a press reads the item.
+@MainActor
+final class ClipShareBox {
+    var item: ClipShareItem?
+}
+
 /// The inspector's Share button: the system share picker (Messages, Mail, AirDrop, Notes...).
 /// A plain button that builds the picker only when pressed. A `ShareLink` here was rebuilt with the new
-/// clip on every cursor move, which showed up as a few milliseconds on each arrow press in the paired
-/// latency runs against 2.4.5.
+/// clip on every cursor move, and a button that took the item itself was re-rendered on every move; both
+/// showed up on each arrow press in the paired latency runs against 2.4.5.
 struct ClipShareButton: View {
-    let item: ClipShareItem
+    let box: ClipShareBox
     @State private var anchor = ShareAnchor()
 
     var body: some View {
         Button {
-            anchor.share(item)
+            if let item = box.item { anchor.share(item) }
         } label: {
             Image(systemName: "square.and.arrow.up")
                 .frame(width: 20)

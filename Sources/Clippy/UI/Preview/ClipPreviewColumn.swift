@@ -96,6 +96,8 @@ struct ClipPreviewColumn: View {
     /// Item, kind tile and metadata of the last clip shown; a cursor move re-evaluates this body
     /// but the same clip needs no re-classification. A reference type, so filling it is not a state write.
     @State private var detailCache = PreviewDetailCache()
+    /// What the Share button shares; one box for the column's lifetime (see `ClipShareBox`).
+    @State private var shareBox = ClipShareBox()
 
     /// Anchor at the top of the preview scroll content; a new clip scrolls back to it.
     static let topAnchorID = "clippy.preview.top"
@@ -156,7 +158,7 @@ struct ClipPreviewColumn: View {
                         // One stack with no spacing: a clip with no actions leaves no empty gap above Details;
                         // the section adds its own bottom spacing only when it shows rows.
                         VStack(alignment: .leading, spacing: 0) {
-                            if !PerfAblation.actionsOff, let onCopy, !sensitive {
+                            if let onCopy, !sensitive {
                                 SmartActionsSection(clip: clip, sensitive: sensitive, imageURL: Self.imageURL(of: item), copy: onCopy)
                             }
                             detailsSection(meta)
@@ -255,7 +257,9 @@ struct ClipPreviewColumn: View {
 
     /// Paste (accent-filled), Quick Look and Share. Sensitive clips get Paste only.
     private func actionBar(sensitive: Bool, item: ClipPreviewItem, clip: Clip) -> some View {
-        HStack(spacing: tokens.metrics.space.two) {
+        let shared = sensitive ? nil : ClipShareItem.make(clip: clip, item: item)
+        shareBox.item = shared
+        return HStack(spacing: tokens.metrics.space.two) {
             if let onPaste {
                 Button(action: onPaste) {
                     // The system label color fails contrast on light accents such as gold.
@@ -276,8 +280,8 @@ struct ClipPreviewColumn: View {
                 .help(clip.isImageLike ? "Open Image" : "Quick Look")
                 .accessibilityLabel(clip.isImageLike ? "Open selected image" : "Quick Look selected clip")
             }
-            if !PerfAblation.shareOff, !sensitive, let shared = ClipShareItem.make(clip: clip, item: item) {
-                ClipShareButton(item: shared)
+            if shared != nil {
+                ClipShareButton(box: shareBox)
             }
         }
     }
@@ -295,12 +299,4 @@ struct ClipPreviewColumn: View {
                 PreviewColumnPreferences.setWidth(width)
             }))
     }
-}
-
-
-/// TEMPORARY perf experiment: switches off the 3.0 inspector additions (Actions, Share) to time arrow presses
-/// without them against 2.4.5. Removed before release.
-enum PerfAblation {
-    static let actionsOff = false
-    static let shareOff = true
 }
