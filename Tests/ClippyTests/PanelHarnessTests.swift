@@ -36,9 +36,17 @@ final class PanelHarnessTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        window?.orderOut(nil)
-        window = nil
+        retireWindow()
         store = nil
+    }
+
+    /// Hides the current window and tears down its SwiftUI host so it stops observing shared state.
+    func retireWindow() {
+        guard let old = window else { return }
+        old.orderOut(nil)
+        old.contentView = nil
+        old.close()
+        window = nil
     }
 
     // MARK: - Fixture
@@ -94,6 +102,9 @@ final class PanelHarnessTests: XCTestCase {
     func show<V: View>(_ content: V, size: NSSize, appearance: NSAppearance.Name, panelChrome: Bool = false) {
         // CI runners cannot always activate the test host, which draws accent controls grey; capture them active.
         let view = content.environment(\.appearsActive, true)
+        // One host at a time, as in the app: hosts share AppSettings' record of the host color scheme,
+        // so a hidden light window that re-renders would hand its scheme to a new dark one.
+        retireWindow()
         NSApp.appearance = NSAppearance(named: appearance)
         let window = PastePanel(contentRect: NSRect(origin: NSPoint(x: 80, y: 80), size: size),
                                  styleMask: PastePanel.chromeStyleMask,
