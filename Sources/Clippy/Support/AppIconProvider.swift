@@ -70,6 +70,12 @@ final class AppIconProvider {
 
     /// Resolves the app and its icon. Runs off the main thread: both calls hit LaunchServices and the disk.
     nonisolated private static func loadIcon(_ bundleID: String) -> LoadedIcon {
+        if bundleID == SourceAppTracker.universalClipboardBundleID {
+            // Not an app: a copy from another device through Universal Clipboard.
+            let symbol = NSImage(systemSymbolName: "laptopcomputer.and.iphone", accessibilityDescription: "Universal Clipboard")
+            symbol?.size = NSSize(width: 32, height: 32)
+            return LoadedIcon(image: symbol)
+        }
         guard let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else {
             return LoadedIcon(image: nil)
         }

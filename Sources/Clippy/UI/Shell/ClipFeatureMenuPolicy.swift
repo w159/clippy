@@ -4,6 +4,8 @@ import Foundation
 enum ClipFeatureMenuItem: Hashable {
     case quickLook, pasteStack, mergeWithSelection, appendClipboard
     case transform, saveSnippet, translate, describeImage, suggestCategory
+    /// The system share menu (Messages, Mail, AirDrop, Notes...).
+    case share
 }
 
 /// Pure decision of which feature menu items a clip gets. Sensitive clips get none:
@@ -16,10 +18,10 @@ enum ClipFeatureMenuPolicy {
         case .text:
             var items: Set<ClipFeatureMenuItem> = [.quickLook, .pasteStack, .mergeWithSelection, .appendClipboard, .translate,
                                                    .suggestCategory]
-            if !clip.contentText.isEmpty { items.formUnion([.transform, .saveSnippet]) }
+            if !clip.contentText.isEmpty { items.formUnion([.transform, .saveSnippet, .share]) }
             return items
-        case .image: return [.quickLook, .pasteStack, .describeImage]
-        case .file: return [.quickLook, .pasteStack]
+        case .image: return [.quickLook, .pasteStack, .describeImage, .share]
+        case .file: return [.quickLook, .pasteStack, .share]
         }
     }
 }

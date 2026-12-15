@@ -174,7 +174,26 @@ extension ClipListView {
             translate: { if let usable, isText { features.translateClip = usable } },
             describe: { if let usable, usable.contentKind == .image { features.describeClip = usable } },
             suggestCategory: { if let usable { requestAutoFile(usable) } })
+        commands += CapturePaletteCommands.make(
+            isPaused: CapturePause.shared.isPaused, selectedText: isText ? usable?.contentText : nil,
+            pause: { CapturePause.shared.pause($0) }, resume: { CapturePause.shared.resume() },
+            forget: { forgetRecent($0) },
+            copy: { text in
+                store.copyOwnText(text)
+                showStatusBanner("Copied the link without tracking.", severity: .success)
+            })
         return commands
+    }
+
+    /// Asks, then deletes the unfiled clips copied in `window`, and reports the result in the panel.
+    func forgetRecent(_ window: ForgetWindow) {
+        guard let deleted = ForgetRecentClips.confirmAndForget(window, database: store.database) else {
+            showStatusBanner("Could not forget recent clips.", severity: .failure)
+            return
+        }
+        if deleted > 0 {
+            showStatusBanner(deleted == 1 ? "Forgot 1 clip." : "Forgot \(deleted) clips.", severity: .success)
+        }
     }
 
     // MARK: - Context menu

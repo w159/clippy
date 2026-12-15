@@ -41,7 +41,9 @@ struct PanelHeaderView<Search: View>: View {
     }
 
     var body: some View {
-        GlassEffectContainer(spacing: 8) {
+        // Spacing below the gaps between the field, the toolbar and Close keeps their glass apart:
+        // shapes closer than the container spacing melt into one blob.
+        GlassEffectContainer(spacing: 4) {
             HStack(spacing: 8) {
                 sectionLabel
                     .fixedSize(horizontal: true, vertical: false)
@@ -56,17 +58,8 @@ struct PanelHeaderView<Search: View>: View {
                         .layoutProbe("search")
                         .frame(minWidth: 120, maxWidth: .infinity)
                 }
-                HStack(spacing: 4) {
-                    IconButton("sidebar.left", label: "Toggle sidebar", help: "Show or hide the sidebar",
-                               glass: true, action: onToggleSidebar)
-                    IconButton(isPinned ? "pin.fill" : "pin", label: isPinned ? "Unpin panel" : "Pin panel",
-                               help: isPinned ? "Unpin panel" : "Pin panel", state: isPinned ? .selected : .rest,
-                               glass: true, action: onTogglePin)
-                        .accessibilityValue(isPinned ? "pinned" : "not pinned")
-                        .accessibilityHint("Keeps the panel visible when you click elsewhere.")
-                    overflowMenu
-                    IconButton("xmark", label: "Close", glass: true, action: onClose)
-                }
+                toolbar
+                IconButton("xmark", label: "Close", glass: true, action: onClose)
             }
         }
         .padding(.horizontal, 12)
@@ -74,6 +67,35 @@ struct PanelHeaderView<Search: View>: View {
         .layoutProbe("header")
         // Any area not covered by a control starts a window drag.
         .background(WindowDragRegion())
+    }
+
+    /// Sidebar, pin and the overflow menu as one glass capsule (a macOS toolbar group), so the three
+    /// read as one control instead of three bubbles running into each other.
+    private var toolbar: some View {
+        HStack(spacing: 0) {
+            toolbarButton(isSidebarSymbol: true)
+            toolbarButton(isSidebarSymbol: false)
+                .accessibilityValue(isPinned ? "pinned" : "not pinned")
+                .accessibilityHint("Keeps the panel visible when you click elsewhere.")
+            overflowMenu
+        }
+        .padding(.horizontal, 2)
+        .frame(height: 26)
+        .glassEffect(.regular, in: Capsule())
+        .layoutProbe("toolbar")
+    }
+
+    private func toolbarButton(isSidebarSymbol: Bool) -> some View {
+        Group {
+            if isSidebarSymbol {
+                IconButton("sidebar.left", label: "Toggle sidebar", help: "Show or hide the sidebar", action: onToggleSidebar)
+            } else {
+                IconButton(isPinned ? "pin.fill" : "pin", label: isPinned ? "Unpin panel" : "Pin panel",
+                           help: isPinned ? "Unpin panel" : "Pin panel", state: isPinned ? .selected : .rest,
+                           action: onTogglePin)
+            }
+        }
+        .frame(width: 28)
     }
 
     /// Section title with the clip count, e.g. "History  128".
@@ -116,9 +138,9 @@ struct PanelHeaderView<Search: View>: View {
         } label: {
             Image(systemName: "ellipsis")
                 .font(.callout.weight(.medium))
-                .frame(width: 24, height: 24)
-                .glassEffect(.regular.interactive(), in: Circle())
-                .contentShape(Circle())
+                .foregroundStyle(tokens.textPrimary)
+                .frame(width: 28, height: 24)
+                .contentShape(Rectangle())
         }
         .menuStyle(.button)
         .buttonStyle(.plain)

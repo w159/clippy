@@ -89,7 +89,8 @@ enum SettingsPaneID: String, CaseIterable, Identifiable {
         case .capture:
             return [Keys.pollingIntervalMs, Keys.captureImages, Keys.maxImageSizeMB, Keys.captureFiles, Keys.maxFileSizeMB,
                     Keys.captureSoundEnabled, Keys.captureSoundName, Keys.captureSoundID, Keys.captureSoundVolume,
-                    Keys.ignoredBundleIDs, Capture.captureOnLaunch, Capture.typeBlocklist, Capture.ocrLanguages]
+                    Keys.ignoredBundleIDs, Capture.captureOnLaunch, Capture.typeBlocklist, Capture.ocrLanguages,
+                    Capture.cleanLinks]
         case .history:
             // The storage ceiling stepper and the retention rules editor are shown in the History pane.
             return [Keys.maxHistoryItems, Keys.allowMultipleCategories, StorageCeiling.defaultsKey,

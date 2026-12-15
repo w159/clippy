@@ -130,6 +130,8 @@ final class SettingsStructureTests: XCTestCase {
             "paste.merge.separator",
             // Refine with Apple Intelligence, and the history storage ceiling
             "clippy.suggestions.useFoundationModels", "storage.clipCeiling",
+            // 3.0: link cleaning on capture
+            Capture.cleanLinks,
         ] + HotKeyAction.allCases.flatMap { [$0.defaultsKey, $0.disabledKey] }
             + SettingsPaneID.colorOverrideKeys
         XCTAssertEqual(SettingsPaneID.allExportableKeys, Set(before))

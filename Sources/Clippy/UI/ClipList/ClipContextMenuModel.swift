@@ -7,6 +7,10 @@ enum ClipContextMenuAction: Hashable {
     case rename, externalEditor, extractText, showInTimeline
     case aiActions, findSimilar
     case quickLook, pasteStack, appendClipboard
+    /// The system share menu.
+    case share
+    /// Copies the clip's link with its tracking parameters removed.
+    case copyCleanLink
     /// "Transform" items plus "Save as snippet".
     case transform
     /// Translate / Describe Image / Suggest Category.
@@ -30,6 +34,8 @@ struct ClipContextMenuContext {
     var features: Set<ClipFeatureMenuItem>
     /// Sensitive clips get no Edit item, as on the cards.
     var isSensitive: Bool = false
+    /// The clip is one web link carrying tracking parameters (`LinkCleaner.hasTracking`).
+    var hasCleanLink: Bool = false
 }
 
 /// Pure model of the single-clip context menu. HIG context menus: no more than
@@ -58,6 +64,7 @@ struct ClipContextMenuModel: Equatable {
 
         var primary: [ClipContextMenuItem] = [.action(.paste)]
         if isText { primary.append(.action(.pasteAlternate)) }
+        if isText && context.hasCleanLink && !context.isSensitive { primary.append(.action(.copyCleanLink)) }
         if context.kind == .file { primary.append(.action(.moveHere)) }
         // Images get the same first-class actions as text: view, edit, extract the text.
         let opensImage = context.isImageLike && features.contains(.quickLook)
@@ -66,6 +73,7 @@ struct ClipContextMenuModel: Equatable {
         if opensImage { primary.append(.action(.extractText)) }
         primary.append(.action(.togglePin))
         primary.append(.action(.categories))
+        if features.contains(.share) { primary.append(.action(.share)) }
 
         var more: [ClipContextMenuAction] = []
         if isText { more.append(.externalEditor) }

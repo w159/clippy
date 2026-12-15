@@ -144,7 +144,8 @@ struct ClipPreviewHost: View {
         ClipPreviewColumn(
             clip: cursor.cursorClip, query: store.highlightQuery,
             onQuickLook: { if let clip = cursor.cursorClip { QuickLookController.shared.toggle(for: clip) } },
-            onPaste: { if let clip = cursor.cursorClip { onPaste(clip) } })
+            onPaste: { if let clip = cursor.cursorClip { onPaste(clip) } },
+            onCopy: { store.copyOwnText($0) })
     }
 }
 

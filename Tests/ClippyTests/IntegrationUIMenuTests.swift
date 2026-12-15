@@ -22,11 +22,13 @@ final class IntegrationUIMenuTests: XCTestCase {
         let items = ClipFeatureMenuPolicy.items(for: clip(.text, text: ""), isSensitive: false)
         XCTAssertFalse(items.contains(.transform))
         XCTAssertFalse(items.contains(.saveSnippet))
+        XCTAssertFalse(items.contains(.share), "an empty clip has nothing to share")
     }
 
     func testImageAndFileClipItems() {
-        XCTAssertEqual(ClipFeatureMenuPolicy.items(for: clip(.image), isSensitive: false), [.quickLook, .pasteStack, .describeImage])
-        XCTAssertEqual(ClipFeatureMenuPolicy.items(for: clip(.file), isSensitive: false), [.quickLook, .pasteStack])
+        XCTAssertEqual(ClipFeatureMenuPolicy.items(for: clip(.image), isSensitive: false),
+                       [.quickLook, .pasteStack, .describeImage, .share])
+        XCTAssertEqual(ClipFeatureMenuPolicy.items(for: clip(.file), isSensitive: false), [.quickLook, .pasteStack, .share])
     }
 
     func testSemanticGateOnlyForOptedInFreeText() {

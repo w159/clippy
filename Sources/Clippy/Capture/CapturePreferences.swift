@@ -22,6 +22,7 @@ enum CapturePreferences {
         static let preserveFlavors = "capture.preserveFlavors"
         static let pasteProfiles = "paste.profiles"
         static let ocrLanguages = "ocr.languages"
+        static let cleanLinks = "capture.cleanLinks"
     }
 
     /// Capture whatever is already on the clipboard when the monitor starts.
@@ -30,6 +31,13 @@ enum CapturePreferences {
     static var captureOnLaunch: Bool {
         get { defaults.bool(forKey: Key.captureOnLaunch) }
         set { defaults.set(newValue, forKey: Key.captureOnLaunch) }
+    }
+
+    /// Remove click-tracking parameters (utm_*, fbclid...) from a copied web link, on the clipboard and in
+    /// history. Off by default: it rewrites what the user copied.
+    static var cleanLinks: Bool {
+        get { defaults.bool(forKey: Key.cleanLinks) }
+        set { defaults.set(newValue, forKey: Key.cleanLinks) }
     }
 
     /// Pasteboard type identifiers (UTIs) that make a copy invisible to Clippy.

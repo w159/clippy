@@ -66,6 +66,7 @@ enum SettingsSearchCatalog {
         row("capture.ignoredApps", .capture, "Ignored apps", ["blocklist", "bundle id", "exclude"]),
         row("capture.onLaunch", .capture, "Capture clipboard on launch", ["startup"]),
         row("capture.typeBlocklist", .capture, "Ignored pasteboard types", ["uti", "blocklist"]),
+        row("capture.cleanLinks", .capture, "Remove tracking from copied links", ["utm", "fbclid", "privacy", "url", "clean"]),
         row("capture.sensitiveClear", .security, "Auto-clear sensitive clips", ["password", "secret", "delete history"]),
         row("capture.pasteProfiles", .paste, "Paste behavior per app", ["plain text", "terminal", "override"]),
     ]

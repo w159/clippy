@@ -119,6 +119,7 @@ extension ClipListView {
                 keyHint(hint.key, hint.label)
             }
             Spacer()
+            CapturePauseFooterBadge()
         }
         .padding(.horizontal, space.three)
         .frame(height: PanelLayout.footerHeight)
