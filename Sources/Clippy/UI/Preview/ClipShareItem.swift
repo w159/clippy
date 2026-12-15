@@ -6,7 +6,8 @@ enum ClipShareItem: Equatable {
     case text(String)
     case file(URL)
 
-    /// Nil when there is nothing to share (blank text, a missing file).
+    /// Nil when there is nothing to share (blank text, a missing file). Runs in the inspector's body on
+    /// every cursor move, so the blank check stops at the first visible character instead of trimming a copy.
     static func make(clip: Clip, item: ClipPreviewItem) -> ClipShareItem? {
         switch item {
         case .masked:
@@ -18,7 +19,7 @@ enum ClipShareItem: Equatable {
             return FileManager.default.fileExists(atPath: path) ? .file(URL(fileURLWithPath: path)) : nil
         default:
             let text = clip.contentText
-            return text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : .text(text)
+            return text.contains(where: { !$0.isWhitespace }) ? .text(text) : nil
         }
     }
 
@@ -33,7 +34,7 @@ enum ClipShareItem: Equatable {
             return .file(URL(fileURLWithPath: path))
         case .text:
             let text = clip.contentText
-            return text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : .text(text)
+            return text.contains(where: { !$0.isWhitespace }) ? .text(text) : nil
         }
     }
 }
