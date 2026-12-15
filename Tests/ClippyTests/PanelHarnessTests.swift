@@ -156,7 +156,7 @@ final class PanelHarnessTests: XCTestCase {
         }
     }
 
-    private func clearQuery() {
+    func clearQuery() {
         store.query = ""
         pump(seconds: 0.2)
     }
@@ -269,7 +269,7 @@ final class PanelHarnessTests: XCTestCase {
         return reason.isEmpty ? nil : reason
     }
 
-    private func skipUnlessVisionWorks() throws {
+    func skipUnlessVisionWorks() throws {
         if let reason = visionUnavailableReason() {
             throw XCTSkip("Apple text recognition is unavailable on this runner: \(reason)")
         }
@@ -294,18 +294,18 @@ final class PanelHarnessTests: XCTestCase {
         return rep.cgImage
     }
 
-    private func isShown(_ fragment: String) -> Bool {
+    func isShown(_ fragment: String) -> Bool {
         recognizedLines().contains { $0.text.localizedCaseInsensitiveContains(fragment) }
     }
 
-    private func assertShown(_ fragment: String, _ message: String = "",
+    func assertShown(_ fragment: String, _ message: String = "",
                              file: StaticString = #filePath, line: UInt = #line) {
         guard !isShown(fragment) else { return }
         dumpDiagnostics("expected on screen: \(fragment)")
         XCTFail("\"\(fragment)\" is not on screen. \(message)", file: file, line: line)
     }
 
-    private func assertNotShown(_ fragment: String, _ message: String = "",
+    func assertNotShown(_ fragment: String, _ message: String = "",
                                 file: StaticString = #filePath, line: UInt = #line) {
         guard isShown(fragment) else { return }
         dumpDiagnostics("expected absent from screen: \(fragment)")
