@@ -442,6 +442,7 @@ jobs:
             matrix:
                 runner: [xcode-27, macos-26]
         runs-on: ${{ matrix.runner }}
+        timeout-minutes: 120
         steps:
             - uses: actions/checkout@v6.0.3
 
@@ -467,7 +468,10 @@ jobs:
                   esac
                   filter='PanelHarnessTests/testLatency|SettingsOpenTimingTests'
                   run() { # $1 tag, $2 dir
-                      (cd "$2" && swift test --skip-build --filter "$filter" 2>&1) > "$RUNNER_TEMP/$1.log" || true
+                      # A run that hangs (seen once in a v2.4.5 base run) is cut at 10 minutes and its tests killed,
+                      # so one stuck run cannot hold the runner for the 6-hour job default.
+                      (cd "$2" && perl -e 'alarm shift; exec @ARGV' 600 swift test --skip-build --filter "$filter" 2>&1) > "$RUNNER_TEMP/$1.log" || true
+                      pkill -9 -x xctest 2>/dev/null || true
                       sed -n "s/^PERFMEASURE /PERFMEASURE $1 /p" "$RUNNER_TEMP/$1.log"
                       grep -E "Executed [0-9]+ tests|error:|failed|Fatal|signal|Exited with" "$RUNNER_TEMP/$1.log" | sed "s/^/$1: /" | tail -8 || true
                       if ! grep -qE "Executed [0-9]+ tests" "$RUNNER_TEMP/$1.log" || grep -qE "signal|Terminating app|uncaught exception|Fatal error" "$RUNNER_TEMP/$1.log"; then
