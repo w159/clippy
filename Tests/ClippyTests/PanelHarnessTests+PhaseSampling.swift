@@ -215,3 +215,22 @@ extension SettingsLatencyHarnessTests {
         perfReport("settings.cycle.max", sorted.last ?? 0, "ms")
     }
 }
+
+extension PanelHarnessTests {
+    /// Down Arrow through 400 rows of the seeded history (the arrow latency test's path), sampled across the whole
+    /// loop, so a per-press cost in the list or the inspector shows up by name in `SAMPLE[arrow]`.
+    func testSampledArrowThroughHistory() throws {
+        try openLatencyPanel()
+        let presses = min(Self.latencyClipCount - 1, store.clips.count + 100)
+        let phase = "arrow"
+        let sampler = startPhaseSampler(phase)
+        let phaseStart = ContinuousClock.now
+        var samples: [Double] = []
+        samples.reserveCapacity(presses)
+        for _ in 0..<presses {
+            samples.append(latencySample(in: window) { latencyKey(.downArrow) })
+        }
+        finishPhaseSampler(sampler, phase: phase, since: phaseStart)
+        latencyReport("arrow.sampled", samples)
+    }
+}
