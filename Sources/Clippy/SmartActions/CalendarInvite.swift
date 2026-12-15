@@ -42,7 +42,7 @@ enum CalendarInvite {
     /// TEXT value escaping: backslash, semicolon, comma and newlines.
     static func escape(_ text: String) -> String {
         text.replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: ";", with: "\;")
+            .replacingOccurrences(of: ";", with: "\\;")
             .replacingOccurrences(of: ",", with: "\\,")
             .replacingOccurrences(of: "\r\n", with: "\\n")
             .replacingOccurrences(of: "\n", with: "\\n")

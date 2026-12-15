@@ -52,12 +52,18 @@ final class CapturePause {
 
     /// Pauses capture for `length`, replacing any pause in effect.
     func pause(_ length: Length) {
+        pause(seconds: length.seconds)
+    }
+
+    /// Pauses capture for `seconds`, or until resumed when nil. `pause(_:)` is the public face; tests use
+    /// this for short pauses.
+    func pause(seconds: TimeInterval?) {
         timer?.cancel()
         timer = nil
         let now = clock()
-        resumeDate = length.seconds.map { now.addingTimeInterval($0) }
+        resumeDate = seconds.map { now.addingTimeInterval($0) }
         isPaused = true
-        if let seconds = length.seconds { scheduleResume(after: seconds) }
+        if let seconds { scheduleResume(after: seconds) }
         onChange?(true)
     }
 
@@ -95,8 +101,10 @@ final class CapturePause {
         timer = Task { [weak self] in
             // Task.sleep runs on the continuous clock, so time asleep counts toward the pause.
             try? await Task.sleep(for: .seconds(seconds))
+            // Resume outright rather than re-reading the wall clock, which can lag the continuous
+            // clock by a few milliseconds and would leave the pause on.
             guard !Task.isCancelled else { return }
-            self?.resumeIfDue()
+            self?.resume()
         }
     }
 }
