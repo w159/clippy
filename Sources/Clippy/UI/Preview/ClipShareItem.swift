@@ -52,6 +52,8 @@ struct ClipShareButton: View {
             }
         }
         .buttonStyle(.glass)
+        // Plain glass like Quick Look: the accent tint is for Paste, the one primary action.
+        .tint(nil)
         .help("Share")
         .accessibilityLabel("Share selected clip")
     }

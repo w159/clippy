@@ -31,13 +31,15 @@ extension PanelHarnessTests {
     }
 
     func testSmartActionsInTheInspector() throws {
+        // Screenshots in both appearances on every runner; the on-screen checks need Apple text recognition.
+        let canRead = (try? skipUnlessVisionWorks()) != nil
         for (appearance, suffix) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
+            let check = canRead && suffix == "light"
             try openPanelWithSmartActionClips(appearance: appearance)
 
             select("youtube")
             screenshot("40-v3-actions-link-\(suffix)")
-            if suffix == "light" {
-                try skipUnlessVisionWorks()
+            if check {
                 assertShown("Open youtube.com")
                 assertShown("Copy Link Without Tracking")
                 assertShown("watch?v=dQw4w9WgXcQ", "the cleaned link is shown under the action")
@@ -45,7 +47,7 @@ extension PanelHarnessTests {
 
             select("offsite")
             screenshot("41-v3-actions-event-\(suffix)")
-            if suffix == "light" {
+            if check {
                 assertShown("Add to Calendar")
                 assertShown("Show in Maps")
                 assertShown("Call")
@@ -54,26 +56,27 @@ extension PanelHarnessTests {
             // A clip with nothing to act on shows no Actions section.
             select("pad thai")
             screenshot("42-v3-no-actions-\(suffix)")
-            if suffix == "light" { assertNotShown("Show in Maps") }
+            if check { assertNotShown("Show in Maps") }
             window.orderOut(nil)
         }
     }
 
     func testPausedCaptureBadge() throws {
         defer { CapturePause.shared.resume() }
+        let canRead = (try? skipUnlessVisionWorks()) != nil
         for (appearance, suffix) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
+            let check = canRead && suffix == "light"
             try openPanel(appearance: appearance)
             CapturePause.shared.pause(.oneHour)
             pump(seconds: 0.5)
             screenshot("43-v3-paused-\(suffix)")
-            if suffix == "light" {
-                try skipUnlessVisionWorks()
+            if check {
                 assertShown("Paused until")
                 assertShown("Resume")
             }
             CapturePause.shared.resume()
             pump(seconds: 0.4)
-            if suffix == "light" { assertNotShown("Paused until") }
+            if check { assertNotShown("Paused until") }
             window.orderOut(nil)
         }
     }

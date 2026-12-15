@@ -142,7 +142,7 @@ struct ClipPreviewColumn: View {
         }
         let item = built.item, visual = built.visual, meta = built.meta
         let space = tokens.metrics.space
-        // One scrolling column (header, content, details, actions) over a fixed button bar, as in Finder's
+        // One scrolling column (header, content, actions, details) over a fixed button bar, as in Finder's
         // inspector: the content takes the height it needs instead of an empty box that fills the column.
         return VStack(spacing: 0) {
             ScrollViewReader { proxy in
@@ -151,10 +151,12 @@ struct ClipPreviewColumn: View {
                         header(for: clip, item: item, visual: visual)
                             .id(Self.topAnchorID)
                         contentCard(item: item)
-                        detailsSection(meta)
+                        // Actions sit above Details: what you can do with a clip matters more than its metadata,
+                        // and a short clip's actions then show without scrolling.
                         if let onCopy, !sensitive {
                             SmartActionsSection(clip: clip, sensitive: sensitive, imageURL: Self.imageURL(of: item), copy: onCopy)
                         }
+                        detailsSection(meta)
                     }
                     .padding(space.three)
                 }
@@ -262,9 +264,11 @@ struct ClipPreviewColumn: View {
             }
             if let onQuickLook, !sensitive {
                 Button(action: onQuickLook) {
-                    Label(clip.isImageLike ? "Open Image" : "Quick Look", systemImage: "eye").frame(maxWidth: .infinity)
+                    Label(clip.isImageLike ? "Open Image" : "Quick Look", systemImage: "eye")
                 }
                 .buttonStyle(.glass).tint(nil)
+                // Natural width so the label is never cut short; Paste takes the rest of the bar.
+                .fixedSize(horizontal: true, vertical: false)
                 .accessibilityLabel(clip.isImageLike ? "Open selected image" : "Quick Look selected clip")
             }
             if !sensitive, let shared = ClipShareItem.make(clip: clip, item: item) {

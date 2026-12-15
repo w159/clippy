@@ -105,7 +105,13 @@ struct SettingsView: View {
                             }
                         }
                     }
-                    .onAppear { proxy.scrollTo(model.selection.id) }
+                    // Reveal the opening pane once the list has its final size. Scrolling during the first
+                    // layout pass moved the list even when the row was already visible, leaving General cut in
+                    // half under the search field.
+                    .task {
+                        await Task.yield()
+                        proxy.scrollTo(model.selection.id)
+                    }
                     .onChange(of: model.selection) { _, pane in
                         proxy.scrollTo(pane.id)
                         searchFocusToken += 1

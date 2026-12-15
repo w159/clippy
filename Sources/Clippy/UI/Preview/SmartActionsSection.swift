@@ -21,16 +21,17 @@ struct SmartActionsSection: View {
 
     var body: some View {
         let key = SmartActionCache.Key(clip: clip)
-        Group {
+        // A VStack, not a Group: a modifier on a Group applies to its children, so with no actions yet
+        // there was no view to run the task on and detection never started.
+        VStack(alignment: .leading, spacing: 2) {
             if !actions.isEmpty {
-                VStack(alignment: .leading, spacing: 2) {
-                    InspectorSectionTitle("Actions")
-                    ForEach(actions) { action in row(action) }
-                }
-                .accessibilityElement(children: .contain)
-                .accessibilityLabel("Actions")
+                InspectorSectionTitle("Actions")
+                ForEach(actions) { action in row(action) }
             }
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Actions")
+        .accessibilityHidden(actions.isEmpty)
         .task(id: TaskKey(key: key, sensitive: sensitive)) { await load(key: key) }
     }
 
