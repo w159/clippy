@@ -142,35 +142,24 @@ struct ClipPreviewColumn: View {
         }
         let item = built.item, visual = built.visual, meta = built.meta
         let space = tokens.metrics.space
-        // One scrolling column (header, content, actions, details) over a fixed button bar, as in Finder's
-        // inspector: the content takes the height it needs instead of an empty box that fills the column.
-        return VStack(spacing: 0) {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: space.three) {
-                        header(for: clip, item: item, visual: visual)
-                            .id(Self.topAnchorID)
-                        contentCard(item: item)
-                        // Actions sit above Details: what you can do with a clip matters more than its metadata,
-                        // and a short clip's actions then show without scrolling.
-                        // One stack with no spacing: a clip with no actions leaves no empty gap above Details;
-                        // the section adds its own bottom spacing only when it shows rows.
-                        VStack(alignment: .leading, spacing: 0) {
-                            if let onCopy, !sensitive {
-                                SmartActionsSection(clip: clip, sensitive: sensitive, imageURL: Self.imageURL(of: item), copy: onCopy)
-                            }
-                            detailsSection(meta)
-                        }
-                    }
-                    .padding(space.three)
+        // The 2.4.5 layout with Actions added: header, a content card that fills the free height and scrolls its
+        // own text, then Actions and Details, then the button bar. A version that scrolled the whole column with a
+        // card sized to its text re-measured and re-scrolled the column on every arrow press, which made arrowing
+        // through history about 1.5 ms slower per press than 2.4.5 in the paired CI runs.
+        return VStack(alignment: .leading, spacing: space.two) {
+            header(for: clip, item: item, visual: visual)
+            contentCard(item: item, clipID: clip.id)
+            // One stack with no spacing: a clip with no actions leaves no empty gap above Details;
+            // the section adds its own bottom spacing only when it shows rows.
+            VStack(alignment: .leading, spacing: 0) {
+                if let onCopy, !sensitive {
+                    SmartActionsSection(clip: clip, sensitive: sensitive, imageURL: Self.imageURL(of: item), copy: onCopy)
                 }
-                .scrollIndicators(.automatic)
-                .onChange(of: clip.id) { _, _ in proxy.scrollTo(Self.topAnchorID, anchor: .top) }
+                detailsSection(meta)
             }
             actionBar(sensitive: sensitive, item: item, clip: clip)
-                .padding(.horizontal, space.three)
-                .padding(.vertical, space.two)
         }
+        .padding(space.three)
     }
 
     /// The image file an image preview shows, for QR detection.
@@ -224,13 +213,20 @@ struct ClipPreviewColumn: View {
         }
     }
 
-    /// Content in a rounded card on the design-system surface, as tall as the content (60 lines at most).
-    private func contentCard(item: ClipPreviewItem) -> some View {
+    /// Content in a rounded card on the design-system surface that fills the free height and scrolls its own text.
+    private func contentCard(item: ClipPreviewItem, clipID: Int64?) -> some View {
         let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
-        return ClipPreviewView(item: item, lineLimit: 60, contentFontSize: 13).equatable()
-            .padding(tokens.metrics.space.two)
-            .frame(maxWidth: .infinity, alignment: .topLeading)
-            .background(Color.primary.opacity(0.05), in: shape)
+        // The reader scrolls back to the top when the clip changes (rebuilding the subtree per clip used to reset it).
+        return ScrollViewReader { proxy in
+            ScrollView {
+                ClipPreviewView(item: item, lineLimit: 60, contentFontSize: 13).equatable()
+                    .id(Self.topAnchorID)
+            }
+            .onChange(of: clipID) { _, _ in proxy.scrollTo(Self.topAnchorID, anchor: .top) }
+        }
+        .padding(tokens.metrics.space.two)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Color.primary.opacity(0.05), in: shape)
     }
 
     private func detailsSection(_ meta: ClipPreviewMetadata) -> some View {
