@@ -34,6 +34,8 @@ enum LinkCleaner {
     /// The cleaned form of `text` when `text` (trimmed) is one http(s) link carrying tracking parameters;
     /// nil when it is not a single web link or there is nothing to remove.
     static func cleaned(_ text: String) -> String? {
+        // A long clip is never one link: skip it before trimming copies the whole text.
+        guard text.utf8.count <= maxLinkLength + 256 else { return nil }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, trimmed.utf8.count <= maxLinkLength,
               !trimmed.contains(where: { $0.isWhitespace }) else { return nil }
