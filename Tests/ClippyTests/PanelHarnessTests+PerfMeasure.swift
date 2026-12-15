@@ -96,8 +96,9 @@ func perfFinishSampler(_ sampler: PerfSampler?, outputPath: String, phase: Strin
     var deadline = sampler.startedAt.addingTimeInterval(Double(sampler.seconds) + 30)
     if stopEarly && process.isRunning {
         process.interrupt()
-        // A stuck sampler must not stall the test: after an interrupt it gets 10 s to write its report.
-        deadline = min(deadline, Date().addingTimeInterval(10))
+        // Symbolicating a long phase (400 arrow presses at 1 ms) takes `sample` well over 10 s, so it gets 90 s to
+        // write its report; a stuck sampler still cannot stall the test past that.
+        deadline = min(deadline, Date().addingTimeInterval(90))
     }
     while process.isRunning && Date() < deadline {
         Thread.sleep(forTimeInterval: 0.1)
