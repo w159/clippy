@@ -156,7 +156,7 @@ struct ClipPreviewColumn: View {
                         // One stack with no spacing: a clip with no actions leaves no empty gap above Details;
                         // the section adds its own bottom spacing only when it shows rows.
                         VStack(alignment: .leading, spacing: 0) {
-                            if let onCopy, !sensitive {
+                            if !PerfAblation.inspectorExtras, let onCopy, !sensitive {
                                 SmartActionsSection(clip: clip, sensitive: sensitive, imageURL: Self.imageURL(of: item), copy: onCopy)
                             }
                             detailsSection(meta)
@@ -276,7 +276,7 @@ struct ClipPreviewColumn: View {
                 .help(clip.isImageLike ? "Open Image" : "Quick Look")
                 .accessibilityLabel(clip.isImageLike ? "Open selected image" : "Quick Look selected clip")
             }
-            if !sensitive, let shared = ClipShareItem.make(clip: clip, item: item) {
+            if !PerfAblation.inspectorExtras, !sensitive, let shared = ClipShareItem.make(clip: clip, item: item) {
                 ClipShareButton(item: shared)
             }
         }
@@ -295,4 +295,11 @@ struct ClipPreviewColumn: View {
                 PreviewColumnPreferences.setWidth(width)
             }))
     }
+}
+
+
+/// TEMPORARY perf experiment: switches off the 3.0 inspector additions (Actions, Share) to time arrow presses
+/// without them against 2.4.5. Removed before release.
+enum PerfAblation {
+    static let inspectorExtras = true
 }
