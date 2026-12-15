@@ -36,6 +36,10 @@ on:
                 description: "With settings_open_ab: ABBA rounds per runner"
                 type: string
                 default: "4"
+            print_screenshots:
+                description: "Shell pattern of macOS 27 screenshot names to print into the log as small JPEGs (empty: none)"
+                type: string
+                default: ""
 
 concurrency:
     group: ci-${{ github.ref }}
@@ -193,6 +197,25 @@ jobs:
                   print("contact sheet: \(cells.count) screenshots, \(Int(width))x\(Int(height))")
                   SWIFT
                   swift "$RUNNER_TEMP/sheet.swift" "$RUNNER_TEMP/screenshots" "$RUNNER_TEMP/clippy-contact-sheet.png"
+
+            # Artifact downloads need a second host; the job log does not. A dispatch can
+            # ask for some screenshots printed here as base64 JPEGs, 1200 px on the long side.
+            - name: Print screenshots to the log
+              if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.print_screenshots != '' }}
+              env:
+                  PATTERN: ${{ inputs.print_screenshots }}
+              run: |
+                  shopt -s nullglob
+                  count=0
+                  for file in "$RUNNER_TEMP"/screenshots/$PATTERN.png; do
+                      name=$(basename "$file" .png)
+                      sips -Z 1200 -s format jpeg -s formatOptions 70 "$file" --out "$RUNNER_TEMP/print.jpg" > /dev/null || continue
+                      echo "IMGBEGIN $name"
+                      base64 -i "$RUNNER_TEMP/print.jpg" | fold -w 4000
+                      echo "IMGEND $name"
+                      count=$((count + 1))
+                  done
+                  echo "printed $count screenshots"
 
             - name: Upload contact sheet
               if: always()
