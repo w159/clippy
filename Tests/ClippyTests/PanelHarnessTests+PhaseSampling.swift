@@ -23,16 +23,17 @@ private func phaseSamplePath(_ phase: String) -> String {
 
 /// Starts the phase sampler; `perfStartSampler` returns only once `sample` has attached, so the phase that follows is
 /// what gets sampled.
-private func startPhaseSampler(_ phase: String) -> PerfSampler? {
+private func startPhaseSampler(_ phase: String, seconds: Int = phaseSampleCap) -> PerfSampler? {
     guard perfSamplingEnabled else { return nil }
-    return perfStartSampler(outputPath: phaseSamplePath(phase), seconds: phaseSampleCap)
+    return perfStartSampler(outputPath: phaseSamplePath(phase), seconds: seconds)
 }
 
 /// Prints the phase wall time, then stops the sampler and prints its tagged call tree.
-private func finishPhaseSampler(_ sampler: PerfSampler?, phase: String, since start: ContinuousClock.Instant) {
+private func finishPhaseSampler(_ sampler: PerfSampler?, phase: String, since start: ContinuousClock.Instant,
+                                stopEarly: Bool = true) {
     perfReport("\(phase).sampled.ms", perfMilliseconds(since: start), "ms")
     guard perfSamplingEnabled else { return }
-    perfFinishSampler(sampler, outputPath: phaseSamplePath(phase), phase: phase, stopEarly: true)
+    perfFinishSampler(sampler, outputPath: phaseSamplePath(phase), phase: phase, stopEarly: stopEarly)
 }
 
 extension PanelHarnessTests {
@@ -223,14 +224,16 @@ extension PanelHarnessTests {
         try openLatencyPanel()
         let presses = min(Self.latencyClipCount - 1, store.clips.count + 100)
         let phase = "arrow"
-        let sampler = startPhaseSampler(phase)
+        // A fixed window that ends inside the walk (about 25 s under the sampler on CI): `sample` then exits and
+        // writes its report by itself. On CI it ignored the early-stop SIGINT and was killed with no report.
+        let sampler = startPhaseSampler(phase, seconds: 8)
         let phaseStart = ContinuousClock.now
         var samples: [Double] = []
         samples.reserveCapacity(presses)
         for _ in 0..<presses {
             samples.append(latencySample(in: window) { latencyKey(.downArrow) })
         }
-        finishPhaseSampler(sampler, phase: phase, since: phaseStart)
+        finishPhaseSampler(sampler, phase: phase, since: phaseStart, stopEarly: false)
         latencyReport("arrow.sampled", samples)
     }
 }
