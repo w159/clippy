@@ -153,10 +153,14 @@ struct ClipPreviewColumn: View {
                         contentCard(item: item)
                         // Actions sit above Details: what you can do with a clip matters more than its metadata,
                         // and a short clip's actions then show without scrolling.
-                        if let onCopy, !sensitive {
-                            SmartActionsSection(clip: clip, sensitive: sensitive, imageURL: Self.imageURL(of: item), copy: onCopy)
+                        // One stack with no spacing: a clip with no actions leaves no empty gap above Details;
+                        // the section adds its own bottom spacing only when it shows rows.
+                        VStack(alignment: .leading, spacing: 0) {
+                            if let onCopy, !sensitive {
+                                SmartActionsSection(clip: clip, sensitive: sensitive, imageURL: Self.imageURL(of: item), copy: onCopy)
+                            }
+                            detailsSection(meta)
                         }
-                        detailsSection(meta)
                     }
                     .padding(space.three)
                 }

@@ -29,6 +29,7 @@ struct SmartActionsSection: View {
                 ForEach(actions) { action in row(action) }
             }
         }
+        .padding(.bottom, actions.isEmpty ? 0 : tokens.metrics.space.three)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Actions")
         .accessibilityHidden(actions.isEmpty)

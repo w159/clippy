@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// What the Share button hands to the system share sheet for a clip: its text, or the file behind an
@@ -40,28 +41,57 @@ enum ClipShareItem: Equatable {
 }
 
 /// The inspector's Share button: the system share picker (Messages, Mail, AirDrop, Notes...).
+/// A plain button that builds the picker only when pressed. A `ShareLink` here was rebuilt with the new
+/// clip on every cursor move, which showed up as a few milliseconds on each arrow press in the paired
+/// latency runs against 2.4.5.
 struct ClipShareButton: View {
     let item: ClipShareItem
+    @State private var anchor = ShareAnchor()
 
     var body: some View {
-        Group {
-            switch item {
-            case .text(let text):
-                ShareLink(item: text) { icon }
-            case .file(let url):
-                ShareLink(item: url) { icon }
-            }
+        Button {
+            anchor.share(item)
+        } label: {
+            Image(systemName: "square.and.arrow.up")
+                .frame(width: 20)
         }
         .buttonStyle(.glass)
         // Plain glass like Quick Look: the accent tint is for Paste, the one primary action.
         .tint(nil)
+        .background(ShareAnchorView(anchor: anchor))
         .help("Share")
         .accessibilityLabel("Share selected clip")
     }
+}
 
-    private var icon: some View {
-        Image(systemName: "square.and.arrow.up")
-            .frame(width: 20)
+/// Holds the AppKit view the share picker is shown from.
+@MainActor
+final class ShareAnchor {
+    weak var view: NSView?
+
+    func share(_ item: ClipShareItem) {
+        guard let view else { return }
+        let payload: Any
+        switch item {
+        case .text(let text): payload = text as NSString
+        case .file(let url): payload = url as NSURL
+        }
+        NSSharingServicePicker(items: [payload]).show(relativeTo: .zero, of: view, preferredEdge: .minY)
+    }
+}
+
+/// A zero-cost view behind the Share button whose NSView anchors the picker.
+private struct ShareAnchorView: NSViewRepresentable {
+    let anchor: ShareAnchor
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        anchor.view = view
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        anchor.view = nsView
     }
 }
 
