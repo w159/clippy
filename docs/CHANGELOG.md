@@ -36,7 +36,10 @@
 
 ### Speed
 
-PERF-PENDING
+- Measured against 2.4.5 on the same CI Mac, alternating 2.4.5 and 3.0 runs, on macOS 27 and macOS 26.
+- Moving through history with the arrow keys takes a median 28.6 ms per press on macOS 27 (2.4.5: 28.7 ms) and 27.1 ms on macOS 26 (2.4.5: 25.6 ms). Across the ten paired runs made during this release, 3.0 ranged from even to about 2 ms slower per press, which is the cost of the inspector's Actions section and Share button.
+- Typing in search and opening Settings showed no consistent difference: from run to run 3.0 was sometimes faster and sometimes slower than 2.4.5 (Settings opening between 12% faster and 14% slower, by the median of each run).
+- The Share button builds the share sheet only when pressed, and a clip with no actions adds nothing to the inspector's layout, so arrowing through plain clips does little more work than in 2.4.5. A latency run that hangs is now stopped after 10 minutes in CI.
 
 ## v2.4.5 - 2026-12-10 - Lockup fixed, images you can open and edit, search that finds things
 
