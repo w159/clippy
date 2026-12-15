@@ -50,7 +50,7 @@ enum SmartAction: Hashable, Sendable, Identifiable {
         case .copyCleanLink(_, let cleaned): return cleaned
         case .showInMaps(let address): return address.replacingOccurrences(of: "\n", with: ", ")
         case .copyCodeText(let text): return text
-        case .addToCalendar(let draft): return "\(draft.whenText) \u{00B7} \(draft.title)"
+        case .addToCalendar(let draft): return draft.whenText
         case .openLink, .email, .call: return nil
         }
     }

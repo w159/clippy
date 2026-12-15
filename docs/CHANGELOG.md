@@ -21,7 +21,7 @@
 
 ### Share
 
-- The inspector's action bar has a Share button, and the right-click menu has Share, for text, image and file clips. Sensitive clips cannot be shared.
+- The inspector's action bar has a Share button, and the right-click menu has Share, for text, image and file clips. Sensitive clips cannot be shared. Quick Look and Share are icon buttons beside Paste, so Paste keeps its full label in a narrow inspector.
 
 ### Universal Clipboard
 

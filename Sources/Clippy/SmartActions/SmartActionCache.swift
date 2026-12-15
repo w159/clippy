@@ -13,8 +13,23 @@ final class SmartActionCache: @unchecked Sendable {
 
         init(clip: Clip) {
             clipID = clip.id
-            textStamp = clip.contentText.hashValue
+            textStamp = Self.stamp(clip.contentText)
             media = clip.mediaFilename
+        }
+
+        /// Length plus the first and last 256 bytes. The key is built in the inspector's body on every
+        /// cursor move, so hashing a whole long clip there would cost the main thread per arrow press.
+        static func stamp(_ text: String) -> Int {
+            let bytes = text.utf8
+            var hasher = Hasher()
+            hasher.combine(bytes.count)
+            if bytes.count <= 512 {
+                for byte in bytes { hasher.combine(byte) }
+            } else {
+                for byte in bytes.prefix(256) { hasher.combine(byte) }
+                for byte in bytes.suffix(256) { hasher.combine(byte) }
+            }
+            return hasher.finalize()
         }
     }
 
