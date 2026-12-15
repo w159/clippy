@@ -263,12 +263,13 @@ struct ClipPreviewColumn: View {
                 .accessibilityLabel("Paste selected clip")
             }
             if let onQuickLook, !sensitive {
+                // Icon buttons beside the one labeled primary action, as in Finder's and Photos' inspectors:
+                // a labeled Quick Look and Share squeezed Paste down to "P..." in a narrow column.
                 Button(action: onQuickLook) {
-                    Label(clip.isImageLike ? "Open Image" : "Quick Look", systemImage: "eye")
+                    Image(systemName: "eye").frame(width: 20)
                 }
                 .buttonStyle(.glass).tint(nil)
-                // Natural width so the label is never cut short; Paste takes the rest of the bar.
-                .fixedSize(horizontal: true, vertical: false)
+                .help(clip.isImageLike ? "Open Image" : "Quick Look")
                 .accessibilityLabel(clip.isImageLike ? "Open selected image" : "Quick Look selected clip")
             }
             if !sensitive, let shared = ClipShareItem.make(clip: clip, item: item) {

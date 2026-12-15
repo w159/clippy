@@ -73,7 +73,7 @@ struct SmartActionsSection: View {
                         .font(.callout)
                         .foregroundStyle(tokens.textPrimary)
                         .lineLimit(1)
-                        .truncationMode(.middle)
+                        .truncationMode(.tail)
                     if done == nil, let detail = action.detail {
                         Text(detail)
                             .font(.caption)
