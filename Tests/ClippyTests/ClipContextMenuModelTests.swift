@@ -24,9 +24,27 @@ final class ClipContextMenuModelTests: XCTestCase {
         let actions = Set(ClipContextMenuModel(context(.text)).allActions)
         let expected: Set<ClipContextMenuAction> = [
             .paste, .pasteAlternate, .edit, .externalEditor, .rename, .togglePin, .categories, .showInTimeline,
-            .aiActions, .findSimilar, .quickLook, .pasteStack, .appendClipboard, .transform, .semantic, .delete
+            .aiActions, .findSimilar, .quickLook, .pasteStack, .appendClipboard, .transform, .semantic, .share, .delete
         ]
         XCTAssertEqual(actions, expected)
+    }
+
+    func testCleanLinkAppearsOnlyForATrackedLinkThatIsNotSensitive() {
+        var tracked = context(.text)
+        tracked.hasCleanLink = true
+        XCTAssertTrue(ClipContextMenuModel(tracked).groups[0].contains(.action(.copyCleanLink)))
+        XCTAssertFalse(ClipContextMenuModel(context(.text)).allActions.contains(.copyCleanLink))
+        var secret = context(.text, sensitive: true)
+        secret.hasCleanLink = true
+        secret.isSensitive = true
+        XCTAssertFalse(ClipContextMenuModel(secret).allActions.contains(.copyCleanLink))
+    }
+
+    func testShareIsOfferedForEveryKindButNotForSensitiveClips() {
+        XCTAssertTrue(ClipContextMenuModel(context(.text)).groups[0].contains(.action(.share)))
+        XCTAssertTrue(ClipContextMenuModel(context(.image, imageLike: true)).allActions.contains(.share))
+        XCTAssertTrue(ClipContextMenuModel(context(.file)).allActions.contains(.share))
+        XCTAssertFalse(ClipContextMenuModel(context(.text, sensitive: true)).allActions.contains(.share))
     }
 
     func testImageAndFileActions() {
@@ -50,7 +68,7 @@ final class ClipContextMenuModelTests: XCTestCase {
 
     func testSensitiveClipGetsNoFeatureItems() {
         let actions = Set(ClipContextMenuModel(context(.text, sensitive: true)).allActions)
-        XCTAssertTrue(actions.isDisjoint(with: [.quickLook, .pasteStack, .appendClipboard, .transform, .semantic]))
+        XCTAssertTrue(actions.isDisjoint(with: [.quickLook, .pasteStack, .appendClipboard, .transform, .semantic, .share]))
     }
 
     func testDeleteIsLastAndSubmenusAreOneLevel() {

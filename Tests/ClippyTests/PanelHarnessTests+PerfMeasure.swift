@@ -96,8 +96,9 @@ func perfFinishSampler(_ sampler: PerfSampler?, outputPath: String, phase: Strin
     var deadline = sampler.startedAt.addingTimeInterval(Double(sampler.seconds) + 30)
     if stopEarly && process.isRunning {
         process.interrupt()
-        // A stuck sampler must not stall the test: after an interrupt it gets 10 s to write its report.
-        deadline = min(deadline, Date().addingTimeInterval(10))
+        // Symbolicating a long phase (400 arrow presses at 1 ms) takes `sample` well over 10 s, so it gets 90 s to
+        // write its report; a stuck sampler still cannot stall the test past that.
+        deadline = min(deadline, Date().addingTimeInterval(90))
     }
     while process.isRunning && Date() < deadline {
         Thread.sleep(forTimeInterval: 0.1)
@@ -149,6 +150,33 @@ func perfFinishSampler(_ sampler: PerfSampler?, outputPath: String, phase: Strin
             printed += 1
         }
         cursor += 1
+    }
+
+    // Inclusive samples per Clippy frame on the main thread (app code only, harness frames left out), so a view that
+    // costs time on every keypress shows by name even when it sits deeper than the printed tree. A frame nested in
+    // another occurrence of itself is counted once.
+    var clippyTotals: [String: Int] = [:]
+    var stack: [(depth: Int, symbol: String)] = []
+    for line in lines[(mainStart + 1)...] {
+        if isTerminator(line) || (line.contains("Thread_") && indent(line) <= mainIndent) { break }
+        guard let digit = line.firstIndex(where: { $0.isNumber }) else { continue }
+        let depth = line.distance(from: line.startIndex, to: digit)
+        let rest = line[digit...]
+        let count = Int(rest.prefix { $0.isNumber }) ?? 0
+        guard let module = rest.range(of: "  (in ") else { continue }
+        let symbol = rest[rest.index(rest.startIndex, offsetBy: String(count).count)..<module.lowerBound]
+            .trimmingCharacters(in: .whitespaces)
+        while let last = stack.last, last.depth >= depth { stack.removeLast() }
+        let isClippy = rest[module.upperBound...].hasPrefix("ClippyPackageTests)")
+            || rest[module.upperBound...].hasPrefix("Clippy)")
+        let isHarness = symbol.contains("PanelHarnessTests") || symbol.contains("perf") || symbol.contains("latency")
+        if isClippy, !isHarness, !stack.contains(where: { $0.symbol == symbol }) {
+            clippyTotals[symbol, default: 0] += count
+        }
+        stack.append((depth, symbol))
+    }
+    for (symbol, count) in clippyTotals.sorted(by: { $0.value > $1.value }).prefix(60) {
+        print("SAMPLECLIPPY[\(phase)] \(count) \(symbol.prefix(220))")
     }
 
     if let top = lines.firstIndex(where: { $0.contains("Sort by top of stack, same collapsed") }) {

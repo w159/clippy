@@ -89,11 +89,15 @@ struct ClipPreviewColumn: View {
     var onQuickLook: (() -> Void)?
     /// Called for the "Paste" action.
     var onPaste: (() -> Void)?
+    /// Writes text to the clipboard as the panel's own write (smart actions that copy).
+    var onCopy: ((String) -> Void)?
     @State private var width = PreviewColumnPreferences.width()
     @State private var dragStartWidth: CGFloat?
     /// Item, kind tile and metadata of the last clip shown; a cursor move re-evaluates this body
     /// but the same clip needs no re-classification. A reference type, so filling it is not a state write.
     @State private var detailCache = PreviewDetailCache()
+    /// What the Share button shares; one box for the column's lifetime (see `ClipShareBox`).
+    @State private var shareBox = ClipShareBox()
 
     /// Anchor at the top of the preview scroll content; a new clip scrolls back to it.
     static let topAnchorID = "clippy.preview.top"
@@ -139,13 +143,42 @@ struct ClipPreviewColumn: View {
             detailCache.store(built, for: key)
         }
         let item = built.item, visual = built.visual, meta = built.meta
-        return VStack(alignment: .leading, spacing: tokens.metrics.space.two) {
-            header(for: clip, item: item, visual: visual)
-            contentCard(item: item, clipID: clip.id)
-            metadataGrid(meta)
-            actionBar(sensitive: sensitive)
+        let space = tokens.metrics.space
+        // One scrolling column (header, content, actions, details) over a fixed button bar, as in Finder's
+        // inspector: the content takes the height it needs instead of an empty box that fills the column.
+        return VStack(spacing: 0) {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: space.three) {
+                        header(for: clip, item: item, visual: visual)
+                            .id(Self.topAnchorID)
+                        contentCard(item: item)
+                        // Actions sit above Details: what you can do with a clip matters more than its metadata,
+                        // and a short clip's actions then show without scrolling.
+                        // One stack with no spacing: a clip with no actions leaves no empty gap above Details;
+                        // the section adds its own bottom spacing only when it shows rows.
+                        VStack(alignment: .leading, spacing: 0) {
+                            if let onCopy, !sensitive {
+                                SmartActionsSection(clip: clip, sensitive: sensitive, imageURL: Self.imageURL(of: item), copy: onCopy)
+                            }
+                            detailsSection(meta)
+                        }
+                    }
+                    .padding(space.three)
+                }
+                .scrollIndicators(.automatic)
+                .onChange(of: clip.id) { _, _ in proxy.scrollTo(Self.topAnchorID, anchor: .top) }
+            }
+            actionBar(sensitive: sensitive, item: item, clip: clip)
+                .padding(.horizontal, space.three)
+                .padding(.vertical, space.two)
         }
-        .padding(tokens.metrics.space.three)
+    }
+
+    /// The image file an image preview shows, for QR detection.
+    static func imageURL(of item: ClipPreviewItem) -> URL? {
+        if case .image(let url, _, _) = item { return url }
+        return nil
     }
 
     /// 32pt kind tile, title (2 lines) and "App \u{00B7} time" subtitle.
@@ -193,20 +226,20 @@ struct ClipPreviewColumn: View {
         }
     }
 
-    /// Content in a rounded card on the design-system surface that fills the free height.
-    /// The reader scrolls back to the top when the clip changes (rebuilding the subtree per clip used to reset it).
-    private func contentCard(item: ClipPreviewItem, clipID: Int64?) -> some View {
+    /// Content in a rounded card on the design-system surface, as tall as the content (60 lines at most).
+    private func contentCard(item: ClipPreviewItem) -> some View {
         let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
-        return ScrollViewReader { proxy in
-            ScrollView {
-                ClipPreviewView(item: item, lineLimit: 60, contentFontSize: 13).equatable()
-                    .id(Self.topAnchorID)
-            }
-            .onChange(of: clipID) { _, _ in proxy.scrollTo(Self.topAnchorID, anchor: .top) }
+        return ClipPreviewView(item: item, lineLimit: 60, contentFontSize: 13).equatable()
+            .padding(tokens.metrics.space.two)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .background(Color.primary.opacity(0.05), in: shape)
+    }
+
+    private func detailsSection(_ meta: ClipPreviewMetadata) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            InspectorSectionTitle("Details")
+            metadataGrid(meta)
         }
-        .padding(tokens.metrics.space.two)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Color.primary.opacity(0.05), in: shape)
     }
 
     private func metadataGrid(_ meta: ClipPreviewMetadata) -> some View {
@@ -222,9 +255,11 @@ struct ClipPreviewColumn: View {
         }
     }
 
-    /// Paste (accent-filled) and Quick Look (bordered) side by side.
-    private func actionBar(sensitive: Bool) -> some View {
-        HStack(spacing: tokens.metrics.space.two) {
+    /// Paste (accent-filled), Quick Look and Share. Sensitive clips get Paste only.
+    private func actionBar(sensitive: Bool, item: ClipPreviewItem, clip: Clip) -> some View {
+        let shared = sensitive ? nil : ClipShareItem.make(clip: clip, item: item)
+        shareBox.item = shared
+        return HStack(spacing: tokens.metrics.space.two) {
             if let onPaste {
                 Button(action: onPaste) {
                     // The system label color fails contrast on light accents such as gold.
@@ -236,11 +271,17 @@ struct ClipPreviewColumn: View {
                 .accessibilityLabel("Paste selected clip")
             }
             if let onQuickLook, !sensitive {
+                // Icon buttons beside the one labeled primary action, as in Finder's and Photos' inspectors:
+                // a labeled Quick Look and Share squeezed Paste down to "P..." in a narrow column.
                 Button(action: onQuickLook) {
-                    Label(clip?.isImageLike == true ? "Open Image" : "Quick Look", systemImage: "eye").frame(maxWidth: .infinity)
+                    Image(systemName: "eye").frame(width: 20)
                 }
                 .buttonStyle(.glass).tint(nil)
-                .accessibilityLabel(clip?.isImageLike == true ? "Open selected image" : "Quick Look selected clip")
+                .help(clip.isImageLike ? "Open Image" : "Quick Look")
+                .accessibilityLabel(clip.isImageLike ? "Open selected image" : "Quick Look selected clip")
+            }
+            if shared != nil {
+                ClipShareButton(box: shareBox)
             }
         }
     }

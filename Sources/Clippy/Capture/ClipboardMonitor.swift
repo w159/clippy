@@ -376,6 +376,9 @@ extension ClipboardMonitor {
             if ignored.contains(id) { return true }
             source = SourceAppTracker.App(bundleID: id, name: front.localizedName)
         }
+        // A copy made on an iPhone, iPad or another Mac arrives through Universal Clipboard; the frontmost
+        // app here did not make it, so name the real origin.
+        if let remote = SourceAppTracker.universalClipboardSource(types: types.map(\.rawValue)) { source = remote }
 
         // File URLs must be checked before the text path: Finder's copy puts
         // both a file URL and a display-name string on the pasteboard, and we
@@ -383,7 +386,13 @@ extension ClipboardMonitor {
         if captureFileIfPresent(from: source) { return true }
 
         if let text = Self.plainText(from: pasteboard) {
-            captureText(text, typeIdentifier: nil, from: source)
+            // Opt-in: a copied web link loses its tracking parameters, on the clipboard and in history.
+            if CapturePreferences.cleanLinks, let cleaned = LinkCleaner.cleaned(text) {
+                replaceClipboardText(with: cleaned)
+                captureText(cleaned, typeIdentifier: nil, from: source)
+            } else {
+                captureText(text, typeIdentifier: nil, from: source)
+            }
             return true
         }
         if let fallback = Self.fallbackText(from: pasteboard) {
@@ -391,6 +400,14 @@ extension ClipboardMonitor {
             return true
         }
         return captureImageIfPresent(from: source)
+    }
+
+    /// Puts `text` alone on the clipboard as Clippy's own write, so it is not captured a second time.
+    private func replaceClipboardText(with text: String) {
+        performOwnWrite {
+            pasteboard.clearContents()
+            pasteboard.setString(text, forType: .string)
+        }
     }
 
     /// The pasteboard's text. A multi-item pasteboard (several strings copied at

@@ -12,6 +12,27 @@ Every user-facing feature and operation of the Clippy macOS app, the tests that 
 - Map source: explorer-map-every feature map at HEAD afa8643 (157 rows); the 8 rows it marked 'none' now list the tests added in a606426 (Tests/ClippyTests/FeatureCoverageTests.swift). Rows added since: Settings pane loads, palette keys before focus, preview column anchor, search keystroke render counts and sampled phase timings.
 - 'Where' is the test file of the first named test (the map gave no production file per row). A row lists at most 3 tests; '(+k more)' are further tests of the same row.
 
+## New in 3.0
+
+Branch feature/3.0.0. Swift job of CI run 49505791262 (commit 534dacb): 1725 tests, 43 skipped, 0 failures. Harness rows are filled from the macOS 27 and macOS 26 UI jobs.
+
+| Feature | Where (file) | Test(s) | CI result |
+|---|---|---|---|
+| Smart actions: links, email, phone, address, dates | Tests/ClippyTests/SmartActionsTests.swift | SmartActionDetectorTests.testWebLinkOffersOpenAndCleanWhenTracked; SmartActionDetectorTests.testFutureDateWithATimeOffersATimedEvent; SmartActionDetectorTests.testStreetAddressOffersMaps (+12 more) | 15 passed (run 49505791262) |
+| Smart actions: calendar invite (.ics) | Tests/ClippyTests/SmartActionsTests.swift | CalendarInviteTests.testTimedEventUsesUTCStampsAndCRLF; CalendarInviteTests.testAllDayEventUsesDateValues; CalendarInviteTests.testLongLinesFoldAt75Octets (+2 more) | 5 passed (run 49505791262) |
+| Smart actions: QR codes in image clips | Tests/ClippyTests/SmartActionsTests.swift | QRCodeReaderTests.testReadsTheTextOfAQRCode; QRCodeReaderTests.testWebPayloadOffersOpenCleanAndCopy; QRCodeReaderTests.testAnImageWithoutACodeHasNoPayloads (+1 more) | 4 passed (run 49505791262) |
+| Smart actions: cache, sensitive and file clips | Tests/ClippyTests/SmartActionsTests.swift | SmartActionCacheTests.testStoresAndEvictsTheOldestEntry; SmartActionCacheTests.testSensitiveAndFileClipsHaveNoActions; SmartActionCacheTests.testEditedTextIsADifferentKey | 3 passed (run 49505791262) |
+| Smart actions: open, mail, call and Maps URLs; copy feedback | Tests/ClippyTests/SmartActionsTests.swift | SmartActionPerformerURLTests.testEmailCallAndMapsURLs; SmartActionPerformerURLTests.testCopyActionsCopyAndReportCopied; SmartActionPerformerURLTests.testOpenFailureIsReported (+1 more) | 4 passed (run 49505791262) |
+| Smart actions: shown in the real inspector | Tests/ClippyTests/PanelHarnessTests+V3.swift | PanelHarnessTests.testSmartActionsInTheInspector | passed on macOS 27 and macOS 26 (run 49591644288) |
+| Link cleaning: tracking removal, site rules, transform | Tests/ClippyTests/SmartActionsTests.swift | LinkCleanerTests.testRemovesCampaignAndClickParametersAndKeepsTheRest; LinkCleanerTests.testSiteParametersOnlyApplyOnTheirSite; LinkCleanerTests.testTheRemoveLinkTrackingTransformIsRegistered (+6 more) | 9 passed (run 49505791262) |
+| Link cleaning: context menu item only for a tracked, non-sensitive link | Tests/ClippyTests/ClipContextMenuModelTests.swift | ClipContextMenuModelTests.testCleanLinkAppearsOnlyForATrackedLinkThatIsNotSensitive | 1 passed (run 49505791262) |
+| Pause capture: timed, until resumed, toggle, timer | Tests/ClippyTests/CaptureControlsTests.swift | CapturePauseTests.testTimedPauseRecordsWhenItEndsAndResumesWhenDue; CapturePauseTests.testTheTimerResumesCaptureByItself; CapturePauseTests.testToggleAndResumeOnlyReportRealChanges (+3 more) | 6 passed (run 49505791262) |
+| Pause capture: footer badge in the real panel | Tests/ClippyTests/PanelHarnessTests+V3.swift | PanelHarnessTests.testPausedCaptureBadge | passed on macOS 27 and macOS 26 (run 49591644288) |
+| Forget recent clips: window, message, delete keeps pinned and frees media | Tests/ClippyTests/CaptureControlsTests.swift | ForgetRecentClipsTests.testDeletesOnlyRecentUnfiledClipsAndFreesTheirMedia; ForgetRecentClipsTests.testMessages; ForgetRecentClipsTests.testCutoffs | 3 passed (run 49505791262) |
+| Palette: pause, resume, forget, copy clean link | Tests/ClippyTests/CaptureControlsTests.swift | CapturePaletteCommandsTests.testOffersPausesOrResumeAndAlwaysForget; CapturePaletteCommandsTests.testCommandsCallTheirHandlers; CapturePaletteCommandsTests.testCleanLinkOnlyForATrackedLink (+1 more) | 4 passed (run 49505791262) |
+| Share: text, image and file clips, never sensitive | Tests/ClippyTests/CaptureControlsTests.swift | ClipShareItemTests.testTextClipsShareTheirTextButNotBlankText; ClipShareItemTests.testImageAndFileClipsShareAnExistingFile; ClipContextMenuModelTests.testShareIsOfferedForEveryKindButNotForSensitiveClips | 3 passed (run 49505791262) |
+| Universal Clipboard source label | Tests/ClippyTests/CaptureControlsTests.swift | UniversalClipboardSourceTests.testRemoteMarkerNamesUniversalClipboard | 1 passed (run 49505791262) |
+
 ## Capture and OCR
 
 | Feature | Where (file) | Test(s) | CI result |

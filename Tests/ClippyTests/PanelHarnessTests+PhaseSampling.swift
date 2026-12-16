@@ -23,16 +23,17 @@ private func phaseSamplePath(_ phase: String) -> String {
 
 /// Starts the phase sampler; `perfStartSampler` returns only once `sample` has attached, so the phase that follows is
 /// what gets sampled.
-private func startPhaseSampler(_ phase: String) -> PerfSampler? {
+private func startPhaseSampler(_ phase: String, seconds: Int = phaseSampleCap) -> PerfSampler? {
     guard perfSamplingEnabled else { return nil }
-    return perfStartSampler(outputPath: phaseSamplePath(phase), seconds: phaseSampleCap)
+    return perfStartSampler(outputPath: phaseSamplePath(phase), seconds: seconds)
 }
 
 /// Prints the phase wall time, then stops the sampler and prints its tagged call tree.
-private func finishPhaseSampler(_ sampler: PerfSampler?, phase: String, since start: ContinuousClock.Instant) {
+private func finishPhaseSampler(_ sampler: PerfSampler?, phase: String, since start: ContinuousClock.Instant,
+                                stopEarly: Bool = true) {
     perfReport("\(phase).sampled.ms", perfMilliseconds(since: start), "ms")
     guard perfSamplingEnabled else { return }
-    perfFinishSampler(sampler, outputPath: phaseSamplePath(phase), phase: phase, stopEarly: true)
+    perfFinishSampler(sampler, outputPath: phaseSamplePath(phase), phase: phase, stopEarly: stopEarly)
 }
 
 extension PanelHarnessTests {
@@ -213,5 +214,39 @@ extension SettingsLatencyHarnessTests {
         let sorted = samples.sorted()
         perfReport("settings.cycle.p50", sorted[sorted.count / 2], "ms")
         perfReport("settings.cycle.max", sorted.last ?? 0, "ms")
+    }
+}
+
+extension PanelHarnessTests {
+    /// Down Arrow through 400 rows of the seeded history (the arrow latency test's path), sampled across the whole
+    /// loop, so a per-press cost in the list or the inspector shows up by name in `SAMPLE[arrow]`.
+    func testSampledArrowThroughHistory() throws {
+        try openLatencyPanel()
+        let presses = min(Self.latencyClipCount - 1, store.clips.count + 100)
+        let phase = "arrow"
+        // `sample` ignores the early-stop SIGINT on CI and only starts taking samples a few seconds after it reports
+        // attaching, so a fixed walk either ends before sampling starts or leaves `sample` running past its deadline.
+        // Instead `sample` gets a fixed 8 s window and the walk keeps going (down to the end, then back up) until it
+        // exits by itself and writes its report.
+        let sampler = startPhaseSampler(phase, seconds: 8)
+        let phaseStart = ContinuousClock.now
+        var samples: [Double] = []
+        samples.reserveCapacity(presses)
+        for _ in 0..<presses {
+            samples.append(latencySample(in: window) { latencyKey(.downArrow) })
+        }
+        if let sampler {
+            let walkCap = Date().addingTimeInterval(120)
+            var goingUp = true
+            while sampler.process.isRunning && Date() < walkCap {
+                let key: HarnessKey = goingUp ? .upArrow : .downArrow
+                for _ in 0..<presses where sampler.process.isRunning {
+                    samples.append(latencySample(in: window) { latencyKey(key) })
+                }
+                goingUp.toggle()
+            }
+        }
+        finishPhaseSampler(sampler, phase: phase, since: phaseStart, stopEarly: false)
+        latencyReport("arrow.sampled", samples)
     }
 }

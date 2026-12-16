@@ -36,6 +36,18 @@ on:
                 description: "With settings_open_ab: ABBA rounds per runner"
                 type: string
                 default: "4"
+            latency_ab:
+                description: "Time panel typing, arrows, panel open and Settings open on this commit and on v2.4.5, alternating on the same runners"
+                type: boolean
+                default: false
+            latency_ab_rounds:
+                description: "With latency_ab: ABBA rounds per runner"
+                type: string
+                default: "4"
+            print_screenshots:
+                description: "Shell pattern of macOS 27 screenshot names to print into the log as small JPEGs (empty: none)"
+                type: string
+                default: ""
 
 concurrency:
     group: ci-${{ github.ref }}
@@ -193,6 +205,25 @@ jobs:
                   print("contact sheet: \(cells.count) screenshots, \(Int(width))x\(Int(height))")
                   SWIFT
                   swift "$RUNNER_TEMP/sheet.swift" "$RUNNER_TEMP/screenshots" "$RUNNER_TEMP/clippy-contact-sheet.png"
+
+            # Artifact downloads need a second host; the job log does not. A dispatch can
+            # ask for some screenshots printed here as base64 JPEGs, 1200 px on the long side.
+            - name: Print screenshots to the log
+              if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.print_screenshots != '' }}
+              env:
+                  PATTERN: ${{ inputs.print_screenshots }}
+              run: |
+                  shopt -s nullglob
+                  count=0
+                  for file in "$RUNNER_TEMP"/screenshots/$PATTERN.png; do
+                      name=$(basename "$file" .png)
+                      sips -Z 1200 -s format jpeg -s formatOptions 70 "$file" --out "$RUNNER_TEMP/print.jpg" > /dev/null || continue
+                      echo "IMGBEGIN $name"
+                      base64 -i "$RUNNER_TEMP/print.jpg" | fold -w 4000
+                      echo "IMGEND $name"
+                      count=$((count + 1))
+                  done
+                  echo "printed $count screenshots"
 
             - name: Upload contact sheet
               if: always()
@@ -397,6 +428,65 @@ jobs:
                       head -120 "$f" || true
                   done
                   true
+
+    # Dispatch only (latency_ab): the panel latency tests (PanelHarnessTests/testLatency*: typing, arrows,
+    # results, panel open) and SettingsOpenTimingTests on this commit and on v2.4.5 (45972ad), alternating builds
+    # on the same runner. One run per build swings by up to 50% between runners, so a lag regression against the
+    # last release is judged only from these paired rounds. A warm-up run of each build is discarded; the order
+    # alternates per round (base first in odd rounds, head first in even rounds).
+    latency-ab:
+        name: Panel and Settings latency vs v2.4.5 (${{ matrix.runner }})
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.latency_ab }}
+        strategy:
+            fail-fast: false
+            matrix:
+                runner: [xcode-27, macos-26]
+        runs-on: ${{ matrix.runner }}
+        timeout-minutes: 120
+        steps:
+            - uses: actions/checkout@v6.0.3
+
+            - uses: actions/checkout@v6.0.3
+              with:
+                  ref: 45972ad16e2e90dc4b9a74cb9711041dbaf715a8 # tag v2.4.5
+                  path: base
+
+            - name: Build both
+              run: |
+                  cp Tests/ClippyTests/SettingsOpenTimingTests.swift base/Tests/ClippyTests/
+                  swift build --build-tests
+                  (cd base && swift build --build-tests)
+
+            - name: Alternate timing runs
+              env:
+                  CLIPPY_UI_HARNESS: "1"
+                  ROUNDS: ${{ inputs.latency_ab_rounds || '4' }}
+              run: |
+                  case "$ROUNDS" in
+                      ''|*[!0-9]*) echo "latency_ab_rounds '$ROUNDS' is not an integer from 1 to 20, using 4"; ROUNDS=4 ;;
+                      *) if [ "$ROUNDS" -lt 1 ] || [ "$ROUNDS" -gt 20 ]; then echo "latency_ab_rounds '$ROUNDS' is not an integer from 1 to 20, using 4"; ROUNDS=4; fi ;;
+                  esac
+                  filter='PanelHarnessTests/testLatency|SettingsOpenTimingTests'
+                  run() { # $1 tag, $2 dir
+                      # A run that hangs (seen once in a v2.4.5 base run) is cut at 10 minutes and its tests killed,
+                      # so one stuck run cannot hold the runner for the 6-hour job default.
+                      (cd "$2" && perl -e 'alarm shift; exec @ARGV' 600 swift test --skip-build --filter "$filter" 2>&1) > "$RUNNER_TEMP/$1.log" || true
+                      pkill -9 -x xctest 2>/dev/null || true
+                      sed -n "s/^PERFMEASURE /PERFMEASURE $1 /p" "$RUNNER_TEMP/$1.log"
+                      grep -E "Executed [0-9]+ tests|error:|failed|Fatal|signal|Exited with" "$RUNNER_TEMP/$1.log" | sed "s/^/$1: /" | tail -8 || true
+                      if ! grep -qE "Executed [0-9]+ tests" "$RUNNER_TEMP/$1.log" || grep -qE "signal|Terminating app|uncaught exception|Fatal error" "$RUNNER_TEMP/$1.log"; then
+                          tail -60 "$RUNNER_TEMP/$1.log" | sed "s/^/$1| /"
+                      fi
+                  }
+                  run warmup.base base
+                  run warmup.head .
+                  for round in $(seq 1 "$ROUNDS"); do
+                      if [ $((round % 2)) -eq 1 ]; then first=base; second=head; else first=head; second=base; fi
+                      for b in "$first" "$second"; do
+                          if [ "$b" = base ]; then dir=base; else dir=.; fi
+                          run "$b.r$round" "$dir"
+                      done
+                  done
 
     # Every screen of Clippy 2.2.0 (b8aa9a0), 2.4.0 (f1c1035, tag v2.4.0) and this
     # commit side by side, light and dark, at actual size, so the redesign can be

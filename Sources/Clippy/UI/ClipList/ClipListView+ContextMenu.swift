@@ -111,7 +111,8 @@ extension ClipListView {
             suggestionsEnabled: settings.suggestionsEnabled,
             features: ClipFeatureMenuPolicy.items(for: clip),
             // Cards hide Edit for sensitive clips; the menu must agree.
-            isSensitive: CardSensitivity.isSensitive(clip)))
+            isSensitive: CardSensitivity.isSensitive(clip),
+            hasCleanLink: clip.contentKind == .text && LinkCleaner.hasTracking(clip.contentText)))
         ForEach(Array(model.groups.enumerated()), id: \.offset) { index, group in
             if index > 0 { Divider() }
             ForEach(Array(group.enumerated()), id: \.offset) { _, item in
@@ -183,6 +184,17 @@ extension ClipListView {
             SemanticIntegration.menuItems(
                 for: clip, translate: { features.translateClip = clip }, describe: { features.describeClip = clip },
                 suggestCategory: { requestAutoFile(clip) })
+        case .share:
+            if let item = ClipShareItem.make(clip: clip, mediaURL: store.imageURL(for: clip)) {
+                ClipShareMenuItem(item: item)
+            }
+        case .copyCleanLink:
+            if let cleaned = LinkCleaner.cleaned(clip.contentText) {
+                Button {
+                    store.copyOwnText(cleaned)
+                    showStatusBanner("Copied the link without tracking.", severity: .success)
+                } label: { Label("Copy Link Without Tracking", systemImage: "link.badge.plus") }
+            }
         case .delete:
             Button(role: .destructive) { requestDelete(clip) } label: { Label("Delete", systemImage: "trash") }
         }

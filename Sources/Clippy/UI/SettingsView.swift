@@ -76,14 +76,17 @@ struct SettingsView: View {
     @ViewBuilder
     private var paneList: some View {
         // The field sits beside the list, not inside it: swapping the pane list for the results list
-        // while typing must not rebuild the field, or it loses focus after the first character.
-        VStack(spacing: 0) {
-            SettingsSearchField(text: $model.query, focusToken: searchFocusToken, onMove: handleMove,
-                                onSubmit: openHighlightedHit, onCancel: closeOrClearSearch)
-                .padding(.horizontal, 10).padding(.top, 6).padding(.bottom, 4)
-            paneListBody
-        }
-        .onChange(of: model.query) { _, _ in highlightedHit = 0 }
+        // while typing must not rebuild the field, or it loses focus after the first character. The ZStack
+        // keeps one stable view under the inset while its content switches.
+        // As a top safe-area inset (not a VStack row) the list insets its content below the field and
+        // scrolls under it with the system edge effect, instead of a row sitting half hidden under it.
+        ZStack { paneListBody }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                SettingsSearchField(text: $model.query, focusToken: searchFocusToken, onMove: handleMove,
+                                    onSubmit: openHighlightedHit, onCancel: closeOrClearSearch)
+                    .padding(.horizontal, 10).padding(.top, 6).padding(.bottom, 6)
+            }
+            .onChange(of: model.query) { _, _ in highlightedHit = 0 }
     }
 
     @ViewBuilder
@@ -102,7 +105,13 @@ struct SettingsView: View {
                             }
                         }
                     }
-                    .onAppear { proxy.scrollTo(model.selection.id) }
+                    // Reveal the opening pane once the list has its final size. Scrolling during the first
+                    // layout pass moved the list even when the row was already visible, leaving General cut in
+                    // half under the search field.
+                    .task {
+                        await Task.yield()
+                        proxy.scrollTo(model.selection.id)
+                    }
                     .onChange(of: model.selection) { _, pane in
                         proxy.scrollTo(pane.id)
                         searchFocusToken += 1

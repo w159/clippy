@@ -1,5 +1,46 @@
 # Changelog
 
+## v3.0.0 - 2026-12-15 - Smart actions, links without tracking, pause and forget, share
+
+### Smart actions
+
+- The inspector has an Actions section under the clip's content. For the selected clip it offers what you would do next: Open the link's site, Email an address, Call a number, Show in Maps for a street address, and Add to Calendar for a date. Add to Calendar opens an event file in your calendar app, which asks where to add it, so Clippy needs no calendar permission. A date with no time is an all-day event, a timed one lasts an hour, and dates more than a day in the past are skipped.
+- Image clips with a QR code (a screenshot of a menu, a ticket, a Wi-Fi card) offer Open for its link and Copy QR Code Text. Up to three codes per image are read with Apple's Vision on your Mac.
+- Detection uses Apple's data detectors and runs off the main thread after the selection settles, so moving through the list does not slow down. Results are kept per clip, so going back to a clip shows its actions at once. A clip offers at most six actions, only its first 4,000 characters are read, and sensitive clips and file clips offer none.
+
+### Links without tracking
+
+- Copy Link Without Tracking removes `utm_` campaign tags and click ids (`fbclid`, `gclid`, `msclkid`, `mc_cid`, `igshid`, `ttclid` and others) from a link. Share ids are removed only on the site that uses them: `si` on YouTube and Spotify, `s` and `t` on X, TikTok's share fields, LinkedIn's `trk` fields and Reddit's `share_id`. Every other part of the link stays as it was, including `ref`, the page anchor and encoded characters.
+- It is in the inspector, in the right-click menu of a link that carries tracking, and in the command palette. Remove link tracking is also a text transform for clips with several links.
+- Settings > Capture > Links has "Remove tracking from copied links". When it is on, Clippy cleans a link as you copy it, so both the clipboard and your history hold the clean link. It is off by default.
+
+### Pause and forget
+
+- Pause Capture in the menu bar menu pauses for 5, 15 or 60 minutes or until you resume. The command palette offers 15 minutes, an hour, or until you resume. While capture is paused the panel footer says until when, with a Resume button, and the menu offers Resume Capture. A timed pause ends on its own, and is checked again when the Mac wakes. A pause does not carry over a restart of Clippy.
+- Forget Recent Clips, in the menu bar menu and the palette, deletes the clips copied in the last 15 minutes, hour or day after asking with a count. Pinned and filed clips are kept. Their image files and Spotlight entries are removed with them.
+
+### Share
+
+- The inspector's action bar has a Share button, and the right-click menu has Share, for text, image and file clips. Sensitive clips cannot be shared. Quick Look and Share are icon buttons beside Paste, so Paste keeps its full label in a narrow inspector.
+
+### Universal Clipboard
+
+- A copy that comes from your iPhone or iPad is labeled Universal Clipboard, with its own icon. Before, it was credited to whichever Mac app was in front.
+
+### Look and feel
+
+- The header's sidebar, pin and more buttons sit together in one glass toolbar, with Close on its own. Before, the three blurred into one shape.
+- The inspector scrolls as one column (title, content, Actions, Details) with the Paste bar fixed at the bottom. A short clip no longer leaves an empty grey box under its text, and the column returns to the top when you pick another clip.
+- The Settings sidebar starts below the search field. Before, General sat half hidden under it when Settings opened on a pane lower in the list.
+- Clear Unpinned History in the menu bar menu ends with an ellipsis, because it asks before it deletes.
+
+### Speed
+
+- Measured against 2.4.5 on the same CI Mac, alternating 2.4.5 and 3.0 runs, on macOS 27 and macOS 26.
+- Moving through history with the arrow keys takes a median 28.6 ms per press on macOS 27 (2.4.5: 28.7 ms) and 27.1 ms on macOS 26 (2.4.5: 25.6 ms). Across the ten paired runs made during this release, 3.0 ranged from even to about 2 ms slower per press, which is the cost of the inspector's Actions section and Share button.
+- Typing in search and opening Settings showed no consistent difference: from run to run 3.0 was sometimes faster and sometimes slower than 2.4.5 (Settings opening between 12% faster and 14% slower, by the median of each run).
+- The Share button builds the share sheet only when pressed, and a clip with no actions adds nothing to the inspector's layout, so arrowing through plain clips does little more work than in 2.4.5. A latency run that hangs is now stopped after 10 minutes in CI.
+
 ## v2.4.5 - 2026-12-10 - Lockup fixed, images you can open and edit, search that finds things
 
 ### Lockup fixed

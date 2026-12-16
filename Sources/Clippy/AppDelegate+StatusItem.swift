@@ -31,6 +31,19 @@ extension AppDelegate {
         observeChanges(of: { PasteStack.shared.count }) { [weak self] _ in
             self?.updateStatusIcon()
         }
+        // Every pause (menu, panel footer, palette) goes through CapturePause; the monitor follows it.
+        CapturePause.shared.onChange = { [weak self] paused in
+            guard let self else { return }
+            self.monitor.isPaused = paused
+            self.updateStatusIcon()
+        }
+        monitor.isPaused = CapturePause.shared.isPaused
+        // A timed pause that ran out while the Mac slept ends on wake.
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+        ) { _ in
+            MainActor.assumeIsolated { _ = CapturePause.shared.resumeIfDue() }
+        }
     }
 
     /// Current icon state: locked beats paused beats capturing.
@@ -77,17 +90,25 @@ extension AppDelegate {
 
         addRecentClips(to: menu)
 
-        let pauseItem = NSMenuItem(title: "Pause Capture", action: #selector(togglePause), keyEquivalent: "")
-        pauseItem.target = self
-        pauseItem.state = monitor.isPaused ? .on : .off
-        menu.addItem(pauseItem)
+        addPauseItems(to: menu)
         menu.addItem(.separator())
 
         let settingsItem = NSMenuItem(title: "Settings\u{2026}", action: #selector(openSettings), keyEquivalent: ",")
         settingsItem.target = self
         menu.addItem(settingsItem)
 
-        let clearItem = NSMenuItem(title: "Clear Unpinned History", action: #selector(clearHistory), keyEquivalent: "")
+        let forgetItem = NSMenuItem(title: "Forget Recent Clips", action: nil, keyEquivalent: "")
+        let forgetMenu = NSMenu(title: "Forget Recent Clips")
+        for window in ForgetWindow.allCases {
+            let item = NSMenuItem(title: window.menuTitle, action: #selector(forgetRecentClips(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = window.rawValue
+            forgetMenu.addItem(item)
+        }
+        forgetItem.submenu = forgetMenu
+        menu.addItem(forgetItem)
+
+        let clearItem = NSMenuItem(title: "Clear Unpinned History\u{2026}", action: #selector(clearHistory), keyEquivalent: "")
         clearItem.target = self
         menu.addItem(clearItem)
 
@@ -148,8 +169,43 @@ extension AppDelegate {
         panelController.onPaste?(clip, AppSettings.shared.pastePlainTextByDefault)
     }
 
+    /// "Pause Capture" with a submenu of lengths while capturing; "Resume Capture" with the end time while paused.
+    private func addPauseItems(to menu: NSMenu) {
+        let pause = CapturePause.shared
+        if pause.isPaused {
+            let resumeItem = NSMenuItem(title: "Resume Capture", action: #selector(resumeCapture), keyEquivalent: "")
+            resumeItem.target = self
+            resumeItem.subtitle = pause.statusText
+            menu.addItem(resumeItem)
+            return
+        }
+        let pauseItem = NSMenuItem(title: "Pause Capture", action: nil, keyEquivalent: "")
+        let lengths = NSMenu(title: "Pause Capture")
+        for length in CapturePause.Length.allCases {
+            let item = NSMenuItem(title: length.title, action: #selector(pauseCapture(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = length.rawValue
+            lengths.addItem(item)
+        }
+        pauseItem.submenu = lengths
+        menu.addItem(pauseItem)
+    }
+
+    @objc func pauseCapture(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let length = CapturePause.Length(rawValue: raw) else { return }
+        CapturePause.shared.pause(length)
+    }
+
+    @objc func resumeCapture() {
+        CapturePause.shared.resume()
+    }
+
     @objc func togglePause() {
-        monitor.isPaused.toggle()
-        updateStatusIcon()
+        CapturePause.shared.toggle()
+    }
+
+    @objc func forgetRecentClips(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let window = ForgetWindow(rawValue: raw) else { return }
+        ForgetRecentClips.confirmAndForget(window, database: database)
     }
 }

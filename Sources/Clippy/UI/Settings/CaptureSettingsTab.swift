@@ -36,6 +36,7 @@ struct CaptureSettingsTab: View {
                 SettingsNote("Files at or below this size are kept locally so they can be pasted later even if the original moves. " +
                     "Larger files are stored as a location reference only. Avoid copying files with sensitive client data.")
             }
+            CaptureLinksSection()
             soundsSection
             IgnoredAppsSection(bundleIDs: $settings.ignoredBundleIDs)
             CaptureTypeBlocklistSection()

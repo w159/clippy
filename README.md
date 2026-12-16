@@ -41,6 +41,10 @@
 Press **Cmd+Shift+V** anywhere and Clippy appears at your cursor. Type to search your history, hit Return to paste. That is the whole loop, and it stays out of your way the rest of the time.
 
 - **Clipboard history that you can actually find.** Everything you copy is captured and indexed for instant full-text search. Titles you gave come first, then whole words, then parts of words, then clips copied from a matching app. A typo falls back to the nearest word in your history and says so, and a match deep inside a long clip is shown in its row.
+- **Smart actions on what you copied.** Select a clip and the inspector offers what you would do next: open a link, email an address, call a number, show an address in Maps, add a date to your calendar, or open the link in a QR code from a screenshot. Detection runs on your Mac with Apple's data detectors and Vision.
+- **Links without tracking.** Copy Link Without Tracking removes `utm_` campaign tags, click ids such as `fbclid` and `gclid`, and share ids on YouTube, Spotify, X, TikTok, LinkedIn and Reddit. Turn on "Remove tracking from copied links" in Settings > Capture to clean every link as you copy it.
+- **Pause and forget.** Pause capture for 5, 15 or 60 minutes or until you resume, from the menu bar or the command palette, and the panel shows when it resumes. Copied something private by mistake? Forget Recent Clips deletes the unpinned clips from the last 15 minutes, hour or day.
+- **Share anywhere.** Send a clip to Messages, Mail, AirDrop or Notes from the inspector or the right-click menu.
 - **Pins and categories.** Keep the snippets you reuse one keystroke away. Pinned clips float to the top and survive history limits and "clear" actions. Organize the rest into color-coded categories.
 - **Appears at your caret.** The panel opens right where you are typing, not in a corner of the screen. In apps that hide the caret it falls back to the mouse.
 - **Smart cards.** Links, emails, file paths, colors, and images are recognized and shown with the right icon, a color swatch, or a thumbnail, tinted to match the app you copied from.
@@ -61,6 +65,7 @@ Clippy is local-first. Your clipboard data lives in a single database file on yo
 - Passwords and other content marked concealed by the source app (the `org.nspasteboard.ConcealedType` marker) are never stored.
 - Transient and auto-generated clipboard writes are never stored.
 - Any app you add to the ignore list is never captured.
+- You can pause capture at any time, and Forget Recent Clips removes what you just copied. Copies that arrive from your iPhone or iPad through Universal Clipboard are labeled as such.
 - AI features and iCloud sync are opt-in. Script and code execution by the assistant are off by default and always ask before running, showing you exactly what will run.
 
 ## Getting started

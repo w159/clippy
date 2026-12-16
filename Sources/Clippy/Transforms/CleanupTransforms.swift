@@ -15,7 +15,9 @@ enum CleanupTransforms {
         FunctionTransform(id: "unescape.json", title: "Unescape (JSON)", category: .cleanup) { try unescapeJSON($0) },
         FunctionTransform(id: "escape.shell", title: "Escape (shell)", category: .cleanup) { shellQuote($0) },
         FunctionTransform(id: "unescape.shell", title: "Unescape (shell)", category: .cleanup) { try shellUnquote($0) },
-        FunctionTransform(id: "cleanup.striphtml", title: "Strip HTML tags", category: .cleanup) { stripHTML($0) }
+        FunctionTransform(id: "cleanup.striphtml", title: "Strip HTML tags", category: .cleanup) { stripHTML($0) },
+        FunctionTransform(id: "cleanup.linktracking", title: "Remove link tracking", category: .cleanup,
+                          keywords: ["utm", "fbclid", "url", "privacy"]) { LinkCleaner.cleanAll(in: $0) }
     ]
 
     /// Trims and collapses every run of whitespace (including newlines) to a single space.

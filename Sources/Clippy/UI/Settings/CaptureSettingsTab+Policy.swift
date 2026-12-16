@@ -81,3 +81,24 @@ struct CaptureTypeBlocklistSection: View {
         newType = ""
     }
 }
+
+/// Link cleaning on capture (CapturePreferences, not AppSettings).
+struct CaptureLinksSection: View {
+    private let settings = AppSettings.shared
+    @State private var cleanLinks = CapturePreferences.cleanLinks
+
+    var body: some View {
+        Section("Links") {
+            Toggle("Remove tracking from copied links", isOn: $cleanLinks)
+                .settingsRow("capture.cleanLinks")
+                .onChange(of: cleanLinks) { _, value in CapturePreferences.cleanLinks = value }
+                .onChange(of: settings.storageRevision) { _, _ in
+                    let stored = CapturePreferences.cleanLinks
+                    if stored != cleanLinks { cleanLinks = stored }
+                }
+            SettingsNote("Strips utm_, fbclid, gclid and similar click trackers from a copied web link, " +
+                "on the clipboard and in history. Off: links are kept as copied, and Copy Link Without Tracking " +
+                "is still in the clip's actions.")
+        }
+    }
+}

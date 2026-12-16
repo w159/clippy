@@ -36,9 +36,17 @@ final class PanelHarnessTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        window?.orderOut(nil)
-        window = nil
+        retireWindow()
         store = nil
+    }
+
+    /// Hides the current window and tears down its SwiftUI host so it stops observing shared state.
+    func retireWindow() {
+        guard let old = window else { return }
+        old.orderOut(nil)
+        old.contentView = nil
+        old.close()
+        window = nil
     }
 
     // MARK: - Fixture
@@ -94,6 +102,9 @@ final class PanelHarnessTests: XCTestCase {
     func show<V: View>(_ content: V, size: NSSize, appearance: NSAppearance.Name, panelChrome: Bool = false) {
         // CI runners cannot always activate the test host, which draws accent controls grey; capture them active.
         let view = content.environment(\.appearsActive, true)
+        // One host at a time, as in the app: hosts share AppSettings' record of the host color scheme,
+        // so a hidden light window that re-renders would hand its scheme to a new dark one.
+        retireWindow()
         NSApp.appearance = NSAppearance(named: appearance)
         let window = PastePanel(contentRect: NSRect(origin: NSPoint(x: 80, y: 80), size: size),
                                  styleMask: PastePanel.chromeStyleMask,
@@ -156,7 +167,7 @@ final class PanelHarnessTests: XCTestCase {
         }
     }
 
-    private func clearQuery() {
+    func clearQuery() {
         store.query = ""
         pump(seconds: 0.2)
     }
@@ -269,7 +280,7 @@ final class PanelHarnessTests: XCTestCase {
         return reason.isEmpty ? nil : reason
     }
 
-    private func skipUnlessVisionWorks() throws {
+    func skipUnlessVisionWorks() throws {
         if let reason = visionUnavailableReason() {
             throw XCTSkip("Apple text recognition is unavailable on this runner: \(reason)")
         }
@@ -294,18 +305,18 @@ final class PanelHarnessTests: XCTestCase {
         return rep.cgImage
     }
 
-    private func isShown(_ fragment: String) -> Bool {
+    func isShown(_ fragment: String) -> Bool {
         recognizedLines().contains { $0.text.localizedCaseInsensitiveContains(fragment) }
     }
 
-    private func assertShown(_ fragment: String, _ message: String = "",
+    func assertShown(_ fragment: String, _ message: String = "",
                              file: StaticString = #filePath, line: UInt = #line) {
         guard !isShown(fragment) else { return }
         dumpDiagnostics("expected on screen: \(fragment)")
         XCTFail("\"\(fragment)\" is not on screen. \(message)", file: file, line: line)
     }
 
-    private func assertNotShown(_ fragment: String, _ message: String = "",
+    func assertNotShown(_ fragment: String, _ message: String = "",
                                 file: StaticString = #filePath, line: UInt = #line) {
         guard isShown(fragment) else { return }
         dumpDiagnostics("expected absent from screen: \(fragment)")

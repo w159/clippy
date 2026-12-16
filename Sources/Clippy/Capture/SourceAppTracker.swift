@@ -20,6 +20,17 @@ final class SourceAppTracker: @unchecked Sendable {
     /// well-behaved apps (nspasteboard.org convention).
     static let sourceType = NSPasteboard.PasteboardType("org.nspasteboard.source")
 
+    /// Pasteboard type that marks data received through Universal Clipboard (Handoff).
+    static let remoteClipboardType = "com.apple.is-remote-clipboard"
+    /// Source id recorded for Universal Clipboard copies; `AppIconProvider` draws a device symbol for it.
+    static let universalClipboardBundleID = "com.apple.universal-clipboard"
+
+    /// The Universal Clipboard source when `types` carries the remote-clipboard marker, else nil.
+    static func universalClipboardSource(types: [String]) -> App? {
+        guard types.contains(remoteClipboardType) else { return nil }
+        return App(bundleID: universalClipboardBundleID, name: "Universal Clipboard")
+    }
+
     private let lock = NSLock()
     private var history: [Activation] = []
     private let maxEntries = 16
