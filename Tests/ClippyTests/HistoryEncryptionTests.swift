@@ -200,6 +200,24 @@ final class HistoryEncryptionTests: XCTestCase {
         XCTAssertEqual(try plain.contents(key: store.key), before)
     }
 
+    /// The restart that starts a conversion opens Clippy only after the running copy is gone.
+    func testTheRestartWaitsForTheRunningCopyToQuit() throws {
+        let folder = try HistoryFixture(self).support
+        let opened = folder.appendingPathComponent("My \"odd\" $(name).app")
+        let running = Process()
+        running.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        running.arguments = ["30"]
+        try running.run()
+        let helper = AppRelauncher.helper(waitingFor: running.processIdentifier, toOpen: opened, opener: "/usr/bin/touch")
+        try helper.run()
+        Thread.sleep(forTimeInterval: 0.6)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: opened.path))
+        running.terminate()
+        running.waitUntilExit()
+        helper.waitUntilExit()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: opened.path))
+    }
+
     // MARK: - Keys that do not fit
 
     func testAWrongMissingOrRefusedKeyChangesNothingAndTheRecoveryCodeOpensIt() throws {
