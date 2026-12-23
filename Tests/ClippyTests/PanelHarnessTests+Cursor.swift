@@ -26,6 +26,27 @@ extension PanelHarnessTests {
         XCTAssertLessThan(returned, moved / 5, "Up Arrow must bring the same highlight back")
     }
 
+    /// The inspector's text becomes selectable when the pointer reaches it: double-click a word, copy it.
+    func testInspectorTextCanBeSelectedAndCopied() throws {
+        try openPanel(appearance: .aqua)
+        press(.downArrow)
+        pump(seconds: 0.5)
+        let content = try XCTUnwrap(LayoutProbe.shared.frames["detail.content"], "no inspector content frame")
+        let word = windowPoint(fromGlobal: CGPoint(x: content.minX + 24, y: content.minY + 16))
+        hover(at: word)
+        pump(seconds: 0.4)
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        click(at: word)
+        click(at: word, clickCount: 2)
+        pump(seconds: 0.3)
+        NSApp.sendAction(#selector(NSText.copy(_:)), to: nil, from: nil)
+        let copied = pasteboard.string(forType: .string) ?? ""
+        print("MEASURE inspector.selection \"\(copied)\"")
+        XCTAssertFalse(copied.isEmpty, "a double-click selects a word that Copy copies")
+        XCTAssertTrue(store.clips.contains { $0.contentText.contains(copied) }, "copied \"\(copied)\"")
+    }
+
     /// The clip list, cropped from a screenshot of the window.
     private func listPixels(_ name: String) throws -> [UInt8] {
         screenshot(name)

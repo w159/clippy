@@ -8,11 +8,14 @@ struct ClipPreviewView: View, @MainActor Equatable {
     var lineLimit: Int?
     /// Point size for text, JSON and code; nil keeps the system text styles.
     var contentFontSize: CGFloat?
+    /// Whether the text can be selected with the pointer (see `InspectorTextSelection`).
+    var isSelectable = true
 
     /// Inputs only (the environment still invalidates): lets `.equatable()` skip the code tokenizing
     /// and JSON pretty-printing when a cursor move re-evaluates the column with the same item.
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.item == rhs.item && lhs.lineLimit == rhs.lineLimit && lhs.contentFontSize == rhs.contentFontSize
+            && lhs.isSelectable == rhs.isSelectable
     }
 
     private var bodyFont: Font { contentFontSize.map { .system(size: $0) } ?? .body }
@@ -23,11 +26,11 @@ struct ClipPreviewView: View, @MainActor Equatable {
         case .masked:
             MaskedText("", sensitive: true)
         case .text(let text), .markdown(let text):
-            Text(limited(text)).font(bodyFont).foregroundStyle(tokens.textPrimary).textSelection(.enabled)
+            Text(limited(text)).font(bodyFont).foregroundStyle(tokens.textPrimary).selectable(isSelectable)
                 .frame(maxWidth: .infinity, alignment: .leading)
         case .json(let text):
             Text(limited(Self.prettyJSON(text))).font(contentFontSize == nil ? .system(.body, design: .monospaced) : monoFont)
-                .foregroundStyle(tokens.textPrimary).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                .foregroundStyle(tokens.textPrimary).selectable(isSelectable).frame(maxWidth: .infinity, alignment: .leading)
         case .code(let text, let language, let dropped):
             codeView(text, language: language, dropped: dropped)
         case .csv(let table):
@@ -59,7 +62,7 @@ struct ClipPreviewView: View, @MainActor Equatable {
     private func codeView(_ text: String, language: CodeLanguage, dropped: Int) -> some View {
         VStack(alignment: .leading, spacing: tokens.metrics.space.one) {
             Text(CodePreviewStyler.attributed(text, language: language, tokens: tokens))
-                .font(contentFontSize == nil ? .system(.callout, design: .monospaced) : monoFont).textSelection(.enabled)
+                .font(contentFontSize == nil ? .system(.callout, design: .monospaced) : monoFont).selectable(isSelectable)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if dropped > 0 {
                 Text("\u{2026} \(dropped) more \(dropped == 1 ? "line" : "lines")").font(.caption).foregroundStyle(tokens.textSecondary)

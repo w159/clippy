@@ -460,14 +460,18 @@ jobs:
                   ref: bac548f4e09d9f75d824bd9c8039c746ddf41516 # tag v3.0.0
                   path: v300
 
+            # This commit in a folder of its own too, so the three builds differ in nothing but their code.
+            - uses: actions/checkout@v6.0.3
+              with:
+                  path: head
+
             # The three builds drive the panel with this commit's latency test, so only the app differs.
             - name: Build all three
               run: |
                   for dir in base v300; do
-                      cp Tests/ClippyTests/SettingsOpenTimingTests.swift Tests/ClippyTests/PanelHarnessTests+LatencyMeasure.swift "$dir/Tests/ClippyTests/"
-                      (cd "$dir" && swift build --build-tests)
+                      cp head/Tests/ClippyTests/SettingsOpenTimingTests.swift head/Tests/ClippyTests/PanelHarnessTests+LatencyMeasure.swift "$dir/Tests/ClippyTests/"
                   done
-                  swift build --build-tests
+                  for dir in base v300 head; do (cd "$dir" && swift build --build-tests); done
 
             - name: Alternate timing runs
               env:
@@ -481,10 +485,9 @@ jobs:
                   esac
                   run() { # $1 build (base, v300, head), $2 run name
                       tag="$1.$2"
-                      if [ "$1" = head ]; then dir=.; else dir="$1"; fi
                       # A run that hangs (seen once in a v2.4.5 base run) is cut at 10 minutes and its tests killed,
                       # so one stuck run cannot hold the runner for the 6-hour job default.
-                      (cd "$dir" && perl -e 'alarm shift; exec @ARGV' 600 swift test --skip-build --filter "$FILTER" 2>&1) > "$RUNNER_TEMP/$tag.log" || true
+                      (cd "$1" && perl -e 'alarm shift; exec @ARGV' 600 swift test --skip-build --filter "$FILTER" 2>&1) > "$RUNNER_TEMP/$tag.log" || true
                       pkill -9 -x xctest 2>/dev/null || true
                       sed -n "s/^PERFMEASURE /PERFMEASURE $tag /p" "$RUNNER_TEMP/$tag.log"
                       grep -E "Executed [0-9]+ tests|error:|failed|Fatal|signal|Exited with" "$RUNNER_TEMP/$tag.log" | sed "s/^/$tag: /" | tail -8 || true

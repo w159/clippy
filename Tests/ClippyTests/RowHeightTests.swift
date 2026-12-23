@@ -69,6 +69,19 @@ final class RowHeightTests: XCTestCase {
         return host.fittingSize
     }
 
+    func testInspectorTextIsSelectableFromThePointerEnteringUntilTheNextClip() {
+        var selection = InspectorTextSelection()
+        XCTAssertFalse(selection.isEnabled)
+        selection.pointer(inside: true)
+        XCTAssertTrue(selection.isEnabled)
+        selection.clipChanged()
+        XCTAssertTrue(selection.isEnabled, "the pointer is still there")
+        selection.pointer(inside: false)
+        XCTAssertTrue(selection.isEnabled, "a selection survives the pointer leaving, so it can be copied")
+        selection.clipChanged()
+        XCTAssertFalse(selection.isEnabled)
+    }
+
     /// The bar compares what it draws and ignores its closures, which act on the clip under the cursor.
     func testInspectorBarIsRebuiltOnlyWhenItsButtonsChange() {
         let box = ClipShareBox()

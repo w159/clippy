@@ -172,11 +172,11 @@ final class PanelHarnessTests: XCTestCase {
         pump(seconds: 0.2)
     }
 
-    private func click(at windowPoint: NSPoint) {
+    func click(at windowPoint: NSPoint, clickCount: Int = 1) {
         for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
             guard let event = NSEvent.mouseEvent(
                 with: type, location: windowPoint, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: clickCount, pressure: 1)
             else { return XCTFail("could not make mouse event") }
             window.sendEvent(event)
             RunLoop.main.run(until: Date().addingTimeInterval(0.03))
@@ -184,7 +184,7 @@ final class PanelHarnessTests: XCTestCase {
     }
 
     /// Moves the pointer over `windowPoint` the way the window's tracking areas report it.
-    private func hover(at windowPoint: NSPoint) {
+    func hover(at windowPoint: NSPoint) {
         guard let view = window.contentView else { return }
         for area in view.trackingAreas {
             guard let owner = area.owner as? NSResponder, let entered = NSEvent.enterExitEvent(
@@ -509,7 +509,7 @@ final class PanelHarnessTests: XCTestCase {
     // MARK: - Search regressions (2.4.2)
 
     /// Window-coordinate point for a point in the SwiftUI global space (origin top-left of the content).
-    private func windowPoint(fromGlobal point: CGPoint) -> NSPoint {
+    func windowPoint(fromGlobal point: CGPoint) -> NSPoint {
         guard let view = window?.contentView else { return point }
         let y = view.isFlipped ? point.y : view.bounds.height - point.y
         return view.convert(NSPoint(x: point.x, y: y), to: nil)

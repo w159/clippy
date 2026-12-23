@@ -85,6 +85,31 @@ final class InspectorScrollState {
     var isScrolled = false
 }
 
+/// When the inspector's text can be selected: from the moment the pointer enters it. SwiftUI backs each selectable
+/// `Text` with an AppKit view of its own and lays the text out a second time for it, which every arrow press paid
+/// for the content and each Details row, though only a pointer can select. A selection stays after the pointer
+/// leaves, until the next clip.
+struct InspectorTextSelection: Equatable {
+    private(set) var isEnabled = false
+    private var isPointerInside = false
+
+    mutating func pointer(inside: Bool) {
+        isPointerInside = inside
+        if inside { isEnabled = true }
+    }
+
+    mutating func clipChanged() {
+        if isEnabled, !isPointerInside { isEnabled = false }
+    }
+}
+
+extension View {
+    /// `textSelection(.enabled)` only while `isOn`.
+    @ViewBuilder func selectable(_ isOn: Bool) -> some View {
+        if isOn { textSelection(.enabled) } else { self }
+    }
+}
+
 /// Optional right-hand preview column (LAY-11). Show it with
 /// `PreviewColumnPreferences.isVisible(panelWidth:enabled:)`; the width is user-resizable and persisted.
 struct ClipPreviewColumn: View {
@@ -106,6 +131,8 @@ struct ClipPreviewColumn: View {
     @State private var shareBox = ClipShareBox()
     /// Whether the user scrolled the column; a new clip scrolls back to the top only then.
     @State private var scrollState = InspectorScrollState()
+    /// Whether the column's text is selectable right now.
+    @State private var textSelection = InspectorTextSelection()
 
     /// Anchor at the top of the preview scroll content; a new clip scrolls back to it.
     static let topAnchorID = "clippy.preview.top"
@@ -175,6 +202,7 @@ struct ClipPreviewColumn: View {
                     .padding(space.three)
                 }
                 .scrollIndicators(.automatic)
+                .onHover { textSelection.pointer(inside: $0) }
                 .onScrollGeometryChange(for: Bool.self) { geometry in
                     geometry.contentOffset.y + geometry.contentInsets.top > 0.5
                 } action: { _, scrolled in
@@ -183,6 +211,7 @@ struct ClipPreviewColumn: View {
                 // Only when there is something to scroll back: a `scrollTo` lays the column out a second time, and
                 // on almost every arrow press it is at the top already.
                 .onChange(of: clip.id) { _, _ in
+                    textSelection.clipChanged()
                     if scrollState.isScrolled { proxy.scrollTo(Self.topAnchorID, anchor: .top) }
                 }
             }
@@ -246,10 +275,11 @@ struct ClipPreviewColumn: View {
     /// Content in a rounded card on the design-system surface, as tall as the content (60 lines at most).
     private func contentCard(item: ClipPreviewItem) -> some View {
         let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
-        return ClipPreviewView(item: item, lineLimit: 60, contentFontSize: 13).equatable()
+        return ClipPreviewView(item: item, lineLimit: 60, contentFontSize: 13, isSelectable: textSelection.isEnabled).equatable()
             .padding(tokens.metrics.space.two)
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .background(Color.primary.opacity(0.05), in: shape)
+            .layoutProbe("detail.content")
     }
 
     private func detailsSection(_ meta: ClipPreviewMetadata) -> some View {
@@ -265,7 +295,7 @@ struct ClipPreviewColumn: View {
                 GridRow {
                     Text(row.label).font(.caption).foregroundStyle(.secondary)
                     Text(row.value).font(.caption).foregroundStyle(.primary)
-                        .textSelection(.enabled).lineLimit(2)
+                        .selectable(textSelection.isEnabled).lineLimit(2)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
