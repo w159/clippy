@@ -62,8 +62,12 @@ struct HistoryFixture {
     }
 
     /// Clips of every kind with categories, titles, recognized text, paste flavors, sensitive
-    /// flags, drafts, an assistant conversation and a backup.
+    /// flags, drafts, an assistant conversation and a backup. Always plain, also while a test
+    /// has encryption active for another folder.
     func fill(clips: Int = 300, images: Int = 4) throws {
+        let active = HistoryEncryption.key
+        HistoryEncryption.activate(nil)
+        defer { HistoryEncryption.activate(active) }
         let database = try openDatabase()
         let start = Date(timeIntervalSince1970: 1_750_000_000)
         try database.dbQueue.write { db in

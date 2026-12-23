@@ -55,7 +55,7 @@ struct ClipReader {
             source = bridge
         } catch HistoryBridgeError.unavailable {
             throw CLIError.runtime("""
-                the clip history is encrypted. Open Clippy, and check that Settings > Security lets \
+                the clip history is encrypted. Open Clippy, and check that Settings > Privacy & Security lets \
                 the command line tool and MCP server read it
                 """)
         }

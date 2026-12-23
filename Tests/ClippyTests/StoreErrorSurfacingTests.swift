@@ -55,9 +55,9 @@ final class StoreErrorSurfacingTests: XCTestCase {
     // MARK: - Semantic search read
 
     func testFailedSemanticReadThrowsInsteadOfReturningNoCandidates() throws {
-        let closed = try DatabaseQueue()
-        try closed.close()
-        XCTAssertThrowsError(try ClipStore.recentTextCandidates(from: closed))
+        // A database without the table. (A closed one is no way to make a read fail: SQLCipher is
+        // built without SQLite's checks for a missing connection and crashes instead of reporting it.)
+        XCTAssertThrowsError(try ClipStore.recentTextCandidates(from: DatabaseQueue()))
 
         let db = try makeTestDatabase(self)
         _ = try db.insertTextClip("candidate", sourceAppName: "Test")

@@ -314,7 +314,7 @@ final class HistoryEncryptionTests: XCTestCase {
             "DELETE FROM converted.clips WHERE id = 17",
             "INSERT INTO converted.clips (contentText, typeIdentifier, createdAt) VALUES ('extra', 't', '2026-01-01')",
             "DELETE FROM converted.clip_category WHERE clipID = 1",
-            "UPDATE converted.category SET name = 'Other'",
+            "UPDATE converted.category SET name = 'Other' WHERE name = 'Kept'",
             "DROP INDEX converted.clips_kind_created",
             "UPDATE converted.sqlite_sequence SET seq = 1 WHERE name = 'clips'",
         ]

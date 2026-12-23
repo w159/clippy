@@ -298,6 +298,7 @@ final class EncryptedHistoryCopiesTests: XCTestCase {
         // Alternating, so a busy runner slows both.
         for _ in 0..<3 {
             for (name, fixture) in [("plain", plain), ("encrypted", encrypted)] {
+                HistoryEncryption.activate(name == "plain" ? nil : store.key)
                 func measure(_ what: String, _ times: Int = 5, _ body: () throws -> Void) rethrows {
                     for _ in 0..<times {
                         let start = ContinuousClock.now
