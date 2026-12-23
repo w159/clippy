@@ -136,7 +136,7 @@ enum OCRService {
     /// encoded file via ImageIO, applying EXIF orientation, so a huge image is
     /// never fully decoded.
     static func loadCGImage(from url: URL) -> CGImage? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        guard let source = ProtectedFile.imageSource(url) else { return nil }
         // Never upscale: cap at the image's own long edge when it is smaller.
         let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
         let longEdge = max(props?[kCGImagePropertyPixelWidth] as? Int ?? 0, props?[kCGImagePropertyPixelHeight] as? Int ?? 0)

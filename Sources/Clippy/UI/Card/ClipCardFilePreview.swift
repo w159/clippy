@@ -12,8 +12,7 @@ extension ClipCardView {
             if FileManager.default.fileExists(atPath: url.path) { return url }
         }
         guard let mediaFilename = clip.mediaFilename else { return nil }
-        let stored = ClipDatabase.shared.media.url(for: mediaFilename)
-        return FileManager.default.fileExists(atPath: stored.path) ? stored : nil
+        return ClipDatabase.shared.media.readableURL(for: mediaFilename)
     }
 
     func filePasteAction() {

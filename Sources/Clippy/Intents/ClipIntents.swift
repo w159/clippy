@@ -57,7 +57,8 @@ struct AddClipIntent: AppIntent {
         guard !text.isEmpty else { throw ClippyIntentError.empty }
         guard text.utf8.count <= ClippyURL.maxTextBytes else { throw ClippyIntentError.tooLarge }
         try await requestConfirmation(dialog: "Add \(text.utf8.count) bytes of text to Clippy?")
-        let identifier = try ClipDatabase.shared.insertTextClip(text, sourceAppName: "Shortcuts")
+        // Throws while the history cannot be opened, rather than adding to one that is thrown away.
+        let identifier = try ClipDatabase.loadShared().insertTextClip(text, sourceAppName: "Shortcuts")
         AuditLog.shared.record(actor: "intent", action: "add", detail: "bytes=\(text.utf8.count)", clipIDs: [identifier])
         let clip = try? await ClipDatabase.shared.dbQueue.read { try Clip.fetchOne($0, key: identifier) }
         return .result(value: clip.flatMap(ClipEntity.init(clip:)))

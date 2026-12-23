@@ -10,7 +10,7 @@ extension OCRService {
     /// scanned pages are rasterised and recognised with Vision. Runs on the
     /// calling (background) thread.
     static func recognizePDF(at url: URL) -> RecognitionResult {
-        guard let document = PDFDocument(url: url), document.pageCount > 0 else {
+        guard let document = (try? ProtectedFile.read(url)).flatMap(PDFDocument.init(data:)), document.pageCount > 0 else {
             return .failure(OCRError.pdfLoadFailed(url))
         }
         return recognizePDF(document: document, maxPages: OCRPreferences.pdfMaxPages) { page in

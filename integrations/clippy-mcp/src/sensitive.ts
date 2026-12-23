@@ -1,6 +1,5 @@
-import fs from "node:fs";
-import path from "node:path";
 import { createHash } from "node:crypto";
+import type { HistoryDatabase } from "./history.js";
 import type { ClipRow } from "./types.js";
 
 /**
@@ -32,21 +31,15 @@ export interface SensitiveFlags {
   entries: Map<string, FlagEntry>;
 }
 
-/** `Application Support/Clippy/media/_sidecar/sensitive-flags.json`. */
-export function sensitiveFlagsPath(supportDir: string): string {
-  return path.join(supportDir, "media", "_sidecar", "sensitive-flags.json");
-}
-
-export function loadSensitiveFlags(supportDir: string): SensitiveFlags {
-  const file = sensitiveFlagsPath(supportDir);
-  let raw: string;
+export function loadSensitiveFlags(db: HistoryDatabase): SensitiveFlags {
+  let raw: string | null;
   try {
-    raw = fs.readFileSync(file, "utf8");
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return { unreadable: false, entries: new Map() };
+    raw = db.sensitiveFlagsText();
+  } catch {
     console.error("clippy-mcp: sensitive flag store unreadable; withholding all clip content");
     return { unreadable: true, entries: new Map() };
   }
+  if (raw === null) return { unreadable: false, entries: new Map() };
   try {
     const parsed = JSON.parse(raw);
     if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("not an object");

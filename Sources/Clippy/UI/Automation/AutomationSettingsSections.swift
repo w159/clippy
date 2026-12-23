@@ -16,11 +16,13 @@ struct AutomationSettingsSections: View {
             }
             Section("Spotlight") {
                 Toggle("Show clips in Spotlight", isOn: $spotlight)
+                    .disabled(HistoryEncryption.isActive)
                     .onChange(of: spotlight) { _, value in
                         AutomationSettings().spotlightIndexingEnabled = value
                         if value { ClipSpotlightIndexer.donateRecent() } else { ClipSpotlightIndexer.removeAll() }
                     }
-                Text("Titles and short previews of non-sensitive text clips are given to macOS Spotlight. "
+                Text(HistoryEncryption.isActive ? "Off while your history is encrypted: Spotlight would keep a readable copy."
+                    : "Titles and short previews of non-sensitive text clips are given to macOS Spotlight. "
                     + "Sensitive clips are never shared. Off by default; turning it off removes them.")
                     .font(.caption).foregroundStyle(.secondary)
             }

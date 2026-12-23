@@ -34,13 +34,13 @@ enum ClipCopyBridge {
                 wrote = pasteboard.writeObjects([item])
             } else if first.contentKind == .image {
                 guard let name = first.mediaFilename,
-                      let data = try? Data(contentsOf: media.url(for: name)) else { return }
+                      let data = try? media.data(for: name) else { return }
                 pasteboard.clearContents()
                 wrote = pasteboard.setData(data, forType: .png)
             } else if first.contentKind == .file {
                 let url = first.filePath.map { URL(fileURLWithPath: $0) }.flatMap {
                     FileManager.default.fileExists(atPath: $0.path) ? $0 : nil
-                } ?? first.mediaFilename.map(media.url(for:))
+                } ?? first.mediaFilename.flatMap(media.readableURL(for:))
                 guard let url else { return }
                 pasteboard.clearContents()
                 wrote = pasteboard.writeObjects([url as NSURL])

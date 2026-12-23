@@ -115,6 +115,18 @@ if [[ -z "$SPARKLE_FRAMEWORK" ]]; then
     exit 1
 fi
 cp -R "$SPARKLE_FRAMEWORK" "$APP/Contents/Frameworks/"
+
+# SQLCipher (the SQLite build that can encrypt the history) is a binary framework too.
+SQLCIPHER_FRAMEWORK="$(find .build/artifacts -type d -name 'SQLCipher.framework' -path '*macos*' | head -n 1)"
+if [[ -z "$SQLCIPHER_FRAMEWORK" ]]; then
+    echo "error: SQLCipher.framework not found under .build/artifacts" >&2
+    exit 1
+fi
+cp -R "$SQLCIPHER_FRAMEWORK" "$APP/Contents/Frameworks/"
+# Both licenses ask for their notice to ship with the app.
+mkdir -p "$APP/Contents/Resources/Licenses"
+cp Vendor/SQLCipher-LICENSE.md "$APP/Contents/Resources/Licenses/SQLCipher.md"
+cp Vendor/GRDB.swift/LICENSE "$APP/Contents/Resources/Licenses/GRDB.txt"
 install_name_tool -add_rpath "@executable_path/../Frameworks" "$APP/Contents/MacOS/Clippy"
 
 # The Sparkle plist keys only go in when a real public key is committed;
@@ -230,6 +242,11 @@ if [[ -n "$CODESIGN_IDENTITY" ]]; then
     # 5. The framework bundle itself (covers all remaining resources)
     codesign --force --sign "$CODESIGN_IDENTITY" --options runtime --timestamp \
         "$SPARKLE_FW"
+
+    # 5a. SQLCipher: re-signed with our identity, since the hardened runtime only loads
+    #     libraries signed by Apple or by the same team.
+    codesign --force --sign "$CODESIGN_IDENTITY" --options runtime --timestamp \
+        "$APP/Contents/Frameworks/SQLCipher.framework"
 
     # 5b. The bundled CLI (a nested Mach-O, signed before the outer app)
     codesign --force --sign "$CODESIGN_IDENTITY" --options runtime --timestamp \

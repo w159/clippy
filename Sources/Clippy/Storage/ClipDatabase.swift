@@ -1,10 +1,11 @@
+import ClippyCLICore
 import Foundation
 import GRDB
 import os
 
 /// All persistence. SQLite via GRDB, with an FTS5 index kept in sync with the
-/// clips table for full-text search. Unencrypted for milestone 1; SQLCipher
-/// swaps in behind this same interface later.
+/// clips table for full-text search. The file is plain, or encrypted with SQLCipher
+/// when the user turned that on (`HistoryEncryption`); nothing above this layer can tell.
 final class ClipDatabase: Sendable {
     /// The error from the most recent attempt to open the on-disk database, if
     /// it failed. AppDelegate reads this at launch to present a recovery alert
@@ -107,6 +108,9 @@ final class ClipDatabase: Sendable {
     let dbQueue: DatabaseWriter
     let databaseURL: URL
     let media: MediaStore
+    /// Whether the file on disk is encrypted. Read once, before the first connection:
+    /// opening the file again to look would drop SQLite's locks on it.
+    let isEncrypted: Bool
 
     init(databaseURL: URL? = nil, mediaDirectory: URL? = nil) throws {
         if let databaseURL, let mediaDirectory {
@@ -117,36 +121,52 @@ final class ClipDatabase: Sendable {
                 .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
                 .appendingPathComponent("Clippy", isDirectory: true)
             try FileManager.default.createDirectory(at: supportDir, withIntermediateDirectories: true)
+            // Loads the key and finishes a conversion that was asked for or interrupted.
+            if databaseURL == nil {
+                try HistoryEncryption.prepare(support: supportDir, caches: HistoryEncryption.contentCaches,
+                                              strays: HistoryEncryption.strayCopies)
+            }
             self.databaseURL = databaseURL ?? supportDir.appendingPathComponent("clippy.sqlite")
             self.media = try MediaStore(
                 directory: mediaDirectory ?? supportDir.appendingPathComponent("media", isDirectory: true)
             )
         }
-        Self.backUpIfUpgradePending(databaseURL: self.databaseURL, mediaDirectory: self.media.directory)
-        dbQueue = try DatabasePool(path: self.databaseURL.path, configuration: Self.makeConfiguration())
+        let key = try Self.key(forDatabaseAt: self.databaseURL)
+        isEncrypted = key != nil
+        Self.backUpIfUpgradePending(databaseURL: self.databaseURL, mediaDirectory: self.media.directory, key: key)
+        dbQueue = try DatabasePool(path: self.databaseURL.path, configuration: Self.makeConfiguration(key: key))
         let started = ContinuousClock.now
         try Self.makeMigrator().migrate(dbQueue)
         ClippyLog.info("Database migrations finished in \(started.duration(to: .now))", category: ClippyLog.storage)
     }
 
-    /// Hook run on every new connection before anything else. This is the seam
-    /// for encryption at rest (DAT-12, deferred): a SQLCipher build sets it to
-    /// `{ db in try db.usePassphrase(key) }` and every pool connection (writer
-    /// and readers) is keyed identically, without touching any caller.
-    static var prepareConnection: (@Sendable (Database) throws -> Void)? {
-        get { prepareConnectionSlot.withLock { $0 } }
-        set { prepareConnectionSlot.withLock { $0 = newValue } }
+    /// The key the file at `url` needs: nil for a plain file. A new database is created
+    /// encrypted when encryption is on.
+    static func key(forDatabaseAt url: URL) throws -> HistoryKey? {
+        if fileHasContent(url), !HistoryFormat.isEncryptedDatabase(atPath: url.path) { return nil }
+        guard let key = HistoryEncryption.key else {
+            if fileHasContent(url) { throw HistoryEncryptionError.keyMissing }
+            return nil
+        }
+        return key
     }
-    private static let prepareConnectionSlot =
-        OSAllocatedUnfairLock<(@Sendable (Database) throws -> Void)?>(initialState: nil)
+
+    /// Page cache per connection for an encrypted database, in KiB. SQLite's default 2 MB made
+    /// broad searches about ten times slower, because every page that fell out of the cache had
+    /// to be decrypted again. It is a ceiling: a small history only uses its own size.
+    static let encryptedCacheKiB = 64 * 1024
 
     /// WAL journal (implicit for `DatabasePool`) plus a 5s busy timeout, because
     /// two processes (the app and the MCP server) write to this file (DAT-13).
-    static func makeConfiguration() -> Configuration {
+    static func makeConfiguration(key: HistoryKey?) -> Configuration {
         var config = Configuration()
         config.busyMode = .timeout(5)
-        config.prepareDatabase { connection in
-            try prepareConnection?(connection)
+        if let key {
+            // Runs on every connection of the pool, before anything else touches the file.
+            config.prepareDatabase { connection in
+                try connection.usePassphrase(key.databasePassphrase)
+                try connection.execute(sql: "PRAGMA cache_size = -\(encryptedCacheKiB)")
+            }
         }
         return config
     }
@@ -157,6 +177,7 @@ final class ClipDatabase: Sendable {
         self.dbQueue = queue
         self.databaseURL = url
         self.media = media
+        self.isEncrypted = false
     }
 
 

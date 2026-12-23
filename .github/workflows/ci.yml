@@ -158,6 +158,10 @@ jobs:
                   /usr/sbin/screencapture -x "$RUNNER_TEMP/screenshots/09-first-launch.png" || true
                   pkill -x Clippy || true
 
+            # Turns history encryption on and off in the built app, with the real Keychain.
+            - name: Encryption end to end
+              run: scripts/test-encryption-app.sh build/Clippy.app
+
             # New install, update with the old default, update with a custom shortcut and with the shortcut
             # off, on the real app: the released 3.0.0 runs first, then this build.
             - name: Shortcut after install and update
@@ -307,6 +311,10 @@ jobs:
                   pgrep -x Clippy
                   /usr/sbin/screencapture -x "$RUNNER_TEMP/screenshots/09-first-launch.png" || true
                   pkill -x Clippy || true
+
+            # Turns history encryption on and off in the built app, with the real Keychain.
+            - name: Encryption end to end
+              run: scripts/test-encryption-app.sh build/Clippy.app
 
             # New install, update with the old default, update with a custom shortcut and with the shortcut
             # off, on the real app: the released 3.0.0 runs first, then this build.

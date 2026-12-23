@@ -82,6 +82,7 @@ Press **Ctrl+Shift+Cmd+V** anywhere and Clippy appears at your cursor. Type to s
 
 Clippy is local-first. Your clips live on your Mac in `~/Library/Application Support/Clippy`: text in `clippy.sqlite`, copied images and files in a folder beside it. None of it is sent anywhere unless you turn on a feature that needs it: iCloud sync, an AI provider that is not on your Mac, the assistant's web search, link previews (they fetch the page a copied link points to), or the MCP server, which lets AI apps you choose read your clips. All of them are off by default.
 
+- **Encryption on disk, if you want it.** Settings > Privacy & Security > Encryption encrypts your clips, images, drafts and backups with a key kept in your Keychain, and gives you a recovery code. Exported archives and the iCloud copy stay readable so your other Macs can open them. Snippets, scripts and AI actions are not encrypted.
 - Passwords and other content marked concealed by the source app (the `org.nspasteboard.ConcealedType` marker) are never stored.
 - Transient and auto-generated clipboard writes are never stored.
 - Any app you add to the ignore list is never captured.
@@ -135,7 +136,7 @@ Requires macOS 26 (Tahoe) or newer.
 | Editor | Font size, line numbers, word wrap, spelling, external editor |
 | AI | Provider and key, AI actions, what the assistant may do |
 | Suggestions | Smart suggestions, search by meaning |
-| Privacy & Security | App lock, sensitive content, retention rules, audit log, script sandbox |
+| Privacy & Security | App lock, encryption, sensitive content, retention rules, audit log, script sandbox |
 | Integrations | 1Password, MCP server and the AI apps it is installed in |
 | Scripts | Create, edit, and manage your saved scripts |
 | About | Version, update check, diagnostics |
@@ -217,7 +218,7 @@ AI features are off by default. Enable them in Settings > AI and pick a provider
 
 Clippy ships an MCP server so external AI agents can read and write your clips. The app bundles it and can install it for supported clients from Settings > Integrations.
 
-- [`integrations/clippy-mcp`](integrations/clippy-mcp) talks directly to Clippy's SQLite database (no running app required) and exposes 22 tools for clips, categories, scripts and AI actions. Scripts it creates or edits stay disabled until you enable them in Clippy. See its [README](integrations/clippy-mcp/README.md) and [SCHEMA.md](integrations/clippy-mcp/SCHEMA.md). It uses Node's built-in `node:sqlite` (Node 22.13+), so there are no native dependencies.
+- [`integrations/clippy-mcp`](integrations/clippy-mcp) talks directly to Clippy's SQLite database (no running app required, unless the history is encrypted) and exposes 22 tools for clips, categories, scripts and AI actions. Scripts it creates or edits stay disabled until you enable them in Clippy. See its [README](integrations/clippy-mcp/README.md) and [SCHEMA.md](integrations/clippy-mcp/SCHEMA.md). It uses Node's built-in `node:sqlite` (Node 22.13+), so there are no native dependencies.
 - [`integrations/clippy-plugin`](integrations/clippy-plugin) is a Claude Code plugin that registers the server and adds `/clippy-search`, `/clippy-add`, and `/clippy-recent` slash commands, three skills and a curator agent.
 
 Override the database path with the `CLIPPY_DB_PATH` environment variable.

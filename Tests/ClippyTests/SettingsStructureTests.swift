@@ -132,6 +132,8 @@ final class SettingsStructureTests: XCTestCase {
             "clippy.suggestions.useFoundationModels", "storage.clipCeiling",
             // 3.0: link cleaning on capture
             Capture.cleanLinks,
+            // Whether the command line tool and MCP server may use an encrypted history
+            HistoryBridgePreference.key,
         ] + HotKeyAction.allCases.flatMap { [$0.defaultsKey, $0.disabledKey] }
             + SettingsPaneID.colorOverrideKeys
         XCTAssertEqual(SettingsPaneID.allExportableKeys, Set(before))
@@ -182,6 +184,7 @@ final class SettingsStructureTests: XCTestCase {
               "Settings/AI/AIConnectionTestSection.swift"],
         .intelligence: ["Settings/Panes/IntelligenceSettingsPane.swift", "SemanticSettings/SemanticSettingsSections.swift"],
         .security: ["Settings/Panes/SecuritySettingsPane.swift", "Settings/Panes/SecurityAppLockSection.swift",
+                    "Settings/Panes/SecurityEncryptionSection.swift",
                     "Settings/Panes/SecuritySensitiveSection.swift", "Settings/Panes/SecuritySandboxSection.swift",
                     "Settings/Panes/SecurityAuditSection.swift"],
         .integrations: ["Settings/IntegrationsSettingsTab.swift", "Settings/IntegrationsSettingsTab+MCP.swift",

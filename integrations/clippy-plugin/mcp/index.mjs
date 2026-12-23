@@ -1763,7 +1763,7 @@ var require_code2 = __commonJS({
       return allSchemaProperties(schemaMap).filter((p) => !(0, util_1.alwaysValidSchema)(it, schemaMap[p]));
     }
     exports.schemaProperties = schemaProperties;
-    function callValidateCode({ schemaCode, data, it: { gen, topSchemaRef, schemaPath, errorPath }, it }, func, context2, passSchema) {
+    function callValidateCode({ schemaCode, data, it: { gen, topSchemaRef, schemaPath, errorPath }, it }, func, context, passSchema) {
       const dataAndSchema = passSchema ? (0, codegen_1._)`${schemaCode}, ${data}, ${topSchemaRef}${schemaPath}` : data;
       const valCxt = [
         [names_1.default.instancePath, (0, codegen_1.strConcat)(names_1.default.instancePath, errorPath)],
@@ -1774,7 +1774,7 @@ var require_code2 = __commonJS({
       if (it.opts.dynamicRef)
         valCxt.push([names_1.default.dynamicAnchors, names_1.default.dynamicAnchors]);
       const args = (0, codegen_1._)`${dataAndSchema}, ${gen.object(...valCxt)}`;
-      return context2 !== codegen_1.nil ? (0, codegen_1._)`${func}.call(${context2}, ${args})` : (0, codegen_1._)`${func}(${args})`;
+      return context !== codegen_1.nil ? (0, codegen_1._)`${func}.call(${context}, ${args})` : (0, codegen_1._)`${func}(${args})`;
     }
     exports.callValidateCode = callValidateCode;
     var newRegExp = (0, codegen_1._)`new RegExp`;
@@ -3262,8 +3262,8 @@ var require_utils = __commonJS({
       }
       return ind;
     }
-    function removeDotSegments(path6) {
-      let input2 = path6;
+    function removeDotSegments(path5) {
+      let input2 = path5;
       const output2 = [];
       let nextSlash = -1;
       let len = 0;
@@ -3337,11 +3337,11 @@ var require_utils = __commonJS({
       }
       return output2.join("");
     }
-    function removeDotSegmentsRelative(path6) {
-      if (path6 === "" || path6[0] === "/") {
-        return removeDotSegments(path6);
+    function removeDotSegmentsRelative(path5) {
+      if (path5 === "" || path5[0] === "/") {
+        return removeDotSegments(path5);
       }
-      const segments = path6.split("/");
+      const segments = path5.split("/");
       const last = segments.length - 1;
       const output2 = [];
       let trailingDirectory = false;
@@ -3704,8 +3704,8 @@ var require_schemes = __commonJS({
       }
       if (wsComponent.resourceName) {
         const queryIndex = wsComponent.resourceName.indexOf("?");
-        const path6 = queryIndex === -1 ? wsComponent.resourceName : wsComponent.resourceName.slice(0, queryIndex);
-        wsComponent.path = path6 && path6 !== "/" ? path6 : void 0;
+        const path5 = queryIndex === -1 ? wsComponent.resourceName : wsComponent.resourceName.slice(0, queryIndex);
+        wsComponent.path = path5 && path5 !== "/" ? path5 : void 0;
         wsComponent.query = queryIndex === -1 ? void 0 : wsComponent.resourceName.slice(queryIndex + 1);
         wsComponent.resourceName = void 0;
       }
@@ -7242,12 +7242,12 @@ var require_dist = __commonJS({
         throw new Error(`Unknown format "${name}"`);
       return f;
     };
-    function addFormats(ajv, list, fs4, exportName) {
+    function addFormats(ajv, list, fs3, exportName) {
       var _a3;
       var _b;
       (_a3 = (_b = ajv.opts.code).formats) !== null && _a3 !== void 0 ? _a3 : _b.formats = (0, codegen_1._)`require("ajv-formats/dist/formats").${exportName}`;
       for (const f of list)
-        ajv.addFormat(f, fs4[f]);
+        ajv.addFormat(f, fs3[f]);
     }
     module.exports = exports = formatsPlugin;
     Object.defineProperty(exports, "__esModule", { value: true });
@@ -7917,10 +7917,10 @@ function mergeDefs(...defs) {
 function cloneDef(schema) {
   return mergeDefs(schema._zod.def);
 }
-function getElementAtPath(obj, path6) {
-  if (!path6)
+function getElementAtPath(obj, path5) {
+  if (!path5)
     return obj;
-  return path6.reduce((acc, key) => acc?.[key], obj);
+  return path5.reduce((acc, key) => acc?.[key], obj);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -8260,11 +8260,11 @@ function explicitlyAborted(x, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path6, issues) {
+function prefixIssues(path5, issues) {
   return issues.map((iss) => {
     var _a3;
     (_a3 = iss).path ?? (_a3.path = []);
-    iss.path.unshift(path6);
+    iss.path.unshift(path5);
     return iss;
   });
 }
@@ -8726,16 +8726,16 @@ function flattenError(error62, mapper = (issue2) => issue2.message) {
 }
 function formatError(error62, mapper = (issue2) => issue2.message) {
   const fieldErrors = { _errors: [] };
-  const processError = (error63, path6 = []) => {
+  const processError = (error63, path5 = []) => {
     for (const issue2 of error63.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
-        issue2.errors.map((issues) => processError({ issues }, [...path6, ...issue2.path]));
+        issue2.errors.map((issues) => processError({ issues }, [...path5, ...issue2.path]));
       } else if (issue2.code === "invalid_key") {
-        processError({ issues: issue2.issues }, [...path6, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path5, ...issue2.path]);
       } else if (issue2.code === "invalid_element") {
-        processError({ issues: issue2.issues }, [...path6, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path5, ...issue2.path]);
       } else {
-        const fullpath = [...path6, ...issue2.path];
+        const fullpath = [...path5, ...issue2.path];
         if (fullpath.length === 0) {
           fieldErrors._errors.push(mapper(issue2));
         } else {
@@ -8774,17 +8774,17 @@ function formatError(error62, mapper = (issue2) => issue2.message) {
 }
 function treeifyError(error62, mapper = (issue2) => issue2.message) {
   const result = { errors: [] };
-  const processError = (error63, path6 = []) => {
+  const processError = (error63, path5 = []) => {
     var _a3;
     for (const issue2 of error63.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
-        issue2.errors.map((issues) => processError({ issues }, [...path6, ...issue2.path]));
+        issue2.errors.map((issues) => processError({ issues }, [...path5, ...issue2.path]));
       } else if (issue2.code === "invalid_key") {
-        processError({ issues: issue2.issues }, [...path6, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path5, ...issue2.path]);
       } else if (issue2.code === "invalid_element") {
-        processError({ issues: issue2.issues }, [...path6, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path5, ...issue2.path]);
       } else {
-        const fullpath = [...path6, ...issue2.path];
+        const fullpath = [...path5, ...issue2.path];
         if (fullpath.length === 0) {
           result.errors.push(mapper(issue2));
           continue;
@@ -8823,8 +8823,8 @@ function treeifyError(error62, mapper = (issue2) => issue2.message) {
 }
 function toDotPath(_path) {
   const segs = [];
-  const path6 = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
-  for (const seg of path6) {
+  const path5 = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
+  for (const seg of path5) {
     if (typeof seg === "number")
       segs.push(`[${seg}]`);
     else if (typeof seg === "symbol")
@@ -26443,13 +26443,13 @@ function resolveRef(ref, ctx) {
   if (!ref.startsWith("#")) {
     throw new Error("External $ref is not supported, only local refs (#/...) are allowed");
   }
-  const path6 = ref.slice(1).split("/").filter(Boolean);
-  if (path6.length === 0) {
+  const path5 = ref.slice(1).split("/").filter(Boolean);
+  if (path5.length === 0) {
     return ctx.rootSchema;
   }
   const defsKey = ctx.version === "draft-2020-12" ? "$defs" : "definitions";
-  if (path6[0] === defsKey) {
-    const key = path6[1] === void 0 ? void 0 : decodeJSONPointerSegment(path6[1]);
+  if (path5[0] === defsKey) {
+    const key = path5[1] === void 0 ? void 0 : decodeJSONPointerSegment(path5[1]);
     if (!key || !ctx.defs[key]) {
       throw new Error(`Reference not found: ${ref}`);
     }
@@ -32519,10 +32519,10 @@ var StreamableHTTPServerTransport = class {
     this._requestContext = /* @__PURE__ */ new WeakMap();
     this._webStandardTransport = new WebStandardStreamableHTTPServerTransport(options);
     this._requestListener = getRequestListener(async (webRequest) => {
-      const context2 = this._requestContext.get(webRequest);
+      const context = this._requestContext.get(webRequest);
       return this._webStandardTransport.handleRequest(webRequest, {
-        authInfo: context2?.authInfo,
-        parsedBody: context2?.parsedBody
+        authInfo: context?.authInfo,
+        parsedBody: context?.parsedBody
       });
     }, { overrideGlobalObjects: false });
   }
@@ -32646,18 +32646,18 @@ function openDatabase(dbPath2) {
   if (!existsSync(dbPath2)) {
     throw new Error("database file does not exist; launch Clippy once so it can create it");
   }
-  const db2 = new DatabaseSync(dbPath2);
+  const db = new DatabaseSync(dbPath2);
   try {
-    db2.exec("PRAGMA busy_timeout = 5000;");
-    db2.exec("PRAGMA foreign_keys = ON;");
-    requireAppSchema(db2);
+    db.exec("PRAGMA busy_timeout = 5000;");
+    db.exec("PRAGMA foreign_keys = ON;");
+    requireAppSchema(db);
   } catch (err) {
-    db2.close();
+    db.close();
     throw err;
   }
-  return db2;
+  return db;
 }
-function requireAppSchema(db2) {
+function requireAppSchema(db) {
   const requiredColumns = {
     clips: ["contentText", "typeIdentifier", "sourceAppName", "createdAt", "contentKind", "userTitle", "ocrText"],
     category: ["name", "colorHex", "iconKind", "iconValue", "sortOrder", "isStarter", "createdAt"],
@@ -32665,7 +32665,7 @@ function requireAppSchema(db2) {
   };
   const requiredTables = [...Object.keys(requiredColumns), "clips_fts", "smart_collections"];
   const presentTables = new Set(
-    db2.prepare(`SELECT name FROM sqlite_master WHERE type = 'table'`).all().map(
+    db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table'`).all().map(
       (row) => row.name
     )
   );
@@ -32674,7 +32674,7 @@ function requireAppSchema(db2) {
   for (const [table, columns] of Object.entries(requiredColumns)) {
     if (!presentTables.has(table)) continue;
     const presentColumns = new Set(
-      db2.prepare(`PRAGMA table_info(${table})`).all().map((row) => row.name)
+      db.prepare(`PRAGMA table_info(${table})`).all().map((row) => row.name)
     );
     for (const column of columns) {
       if (!presentColumns.has(column)) missingColumns.push(`${table}.${column}`);
@@ -32688,15 +32688,15 @@ function requireAppSchema(db2) {
     throw new Error(`database schema is not ready for MCP (${details}); launch/update Clippy first`);
   }
 }
-function inWriteTransaction(db2, body) {
-  db2.exec("BEGIN IMMEDIATE");
+function inWriteTransaction(db, body) {
+  db.exec("BEGIN IMMEDIATE");
   try {
     const result = body();
-    db2.exec("COMMIT");
+    db.exec("COMMIT");
     return result;
   } catch (err) {
     try {
-      db2.exec("ROLLBACK");
+      db.exec("ROLLBACK");
     } catch {
     }
     throw err;
@@ -32717,8 +32717,176 @@ function buildPrefixPattern(query) {
   return tokens.map((t) => `"${t.replace(/"/g, '""')}"*`).join(" ");
 }
 
-// src/tools/clips.ts
-import path3 from "node:path";
+// src/history.ts
+import { closeSync, openSync, readFileSync, readSync } from "node:fs";
+import path2 from "node:path";
+import { MessageChannel, Worker, receiveMessageOnPort } from "node:worker_threads";
+var PLAIN_HEADER = "SQLite format 3\0";
+var BRIDGE_SOCKET = "bridge.sock";
+function isEncryptedDatabase(dbPath2) {
+  let file2;
+  try {
+    file2 = openSync(dbPath2, "r");
+  } catch {
+    return false;
+  }
+  try {
+    const head = Buffer.alloc(PLAIN_HEADER.length);
+    const count = readSync(file2, head, 0, head.length, 0);
+    return count > 0 && head.toString("latin1") !== PLAIN_HEADER;
+  } finally {
+    closeSync(file2);
+  }
+}
+function openHistory(dbPath2) {
+  if (!isEncryptedDatabase(dbPath2)) return new PlainHistory(dbPath2);
+  const bridged = new BridgedHistory(resolveSupportDir(dbPath2));
+  requireAppSchema(bridged);
+  return bridged;
+}
+var PlainHistory = class {
+  constructor(dbPath2) {
+    this.dbPath = dbPath2;
+    this.db = openDatabase(dbPath2);
+  }
+  dbPath;
+  db;
+  prepare(sql) {
+    return this.db.prepare(sql);
+  }
+  exec(sql) {
+    this.db.exec(sql);
+  }
+  close() {
+    this.db.close();
+  }
+  sensitiveFlagsText() {
+    const file2 = path2.join(resolveMediaDir(this.dbPath), "_sidecar", "sensitive-flags.json");
+    try {
+      return readFileSync(file2, "utf8");
+    } catch (err) {
+      if (err.code === "ENOENT") return null;
+      throw err;
+    }
+  }
+  mediaPath(name) {
+    return path2.join(resolveMediaDir(this.dbPath), name);
+  }
+};
+var HistoryUnavailable = class extends Error {
+  constructor() {
+    super(
+      "The clip history is encrypted, so Clippy has to be running and has to allow this: Settings > Privacy & Security > Encryption > Command line tool and MCP server."
+    );
+  }
+};
+var BridgedHistory = class {
+  line;
+  constructor(supportDir2) {
+    this.line = new SyncLine(path2.join(supportDir2, BRIDGE_SOCKET));
+    try {
+      this.request({ op: "hello" });
+    } catch (err) {
+      this.line.close();
+      throw err;
+    }
+  }
+  request(message) {
+    const reply = JSON.parse(this.line.request(JSON.stringify(message)));
+    if (reply.ok !== true) throw new Error(String(reply.error ?? "Clippy refused the request"));
+    return reply;
+  }
+  query(sql, args) {
+    return this.request({ op: "query", sql, args });
+  }
+  prepare(sql) {
+    return {
+      all: (...params) => this.query(sql, params).rows,
+      get: (...params) => this.query(sql, params).rows[0],
+      run: (...params) => {
+        const reply = this.query(sql, params);
+        return { changes: reply.changes, lastInsertRowid: reply.lastID };
+      }
+    };
+  }
+  exec(sql) {
+    this.query(sql, []);
+  }
+  close() {
+    this.line.close();
+  }
+  sensitiveFlagsText() {
+    return this.request({ op: "flags" }).flags;
+  }
+  mediaPath(name) {
+    return this.request({ op: "media", name }).path;
+  }
+};
+var WORKER_SOURCE = `
+const net = require("node:net");
+const { workerData } = require("node:worker_threads");
+const { socketPath, port, signal } = workerData;
+const flag = new Int32Array(signal);
+let received = [];
+let waiting = false;
+let closed = false;
+const answer = (message) => {
+  waiting = false;
+  port.postMessage(message);
+  Atomics.store(flag, 0, 1);
+  Atomics.notify(flag, 0);
+};
+const socket = net.createConnection(socketPath);
+socket.on("data", (chunk) => {
+  received.push(chunk);
+  if (chunk[chunk.length - 1] !== 10) return;
+  const line = Buffer.concat(received).toString("utf8");
+  received = [];
+  if (waiting) answer({ line });
+});
+const gone = () => {
+  closed = true;
+  if (waiting) answer({ closed: true });
+};
+socket.on("error", gone);
+socket.on("close", gone);
+port.on("message", (text) => {
+  if (text === null) { socket.destroy(); port.close(); return; }
+  waiting = true;
+  if (closed) answer({ closed: true });
+  else socket.write(text + "\\n");
+});
+`;
+var SyncLine = class _SyncLine {
+  static TIMEOUT_MS = 15e3;
+  port;
+  worker;
+  flag;
+  constructor(socketPath) {
+    const signal = new SharedArrayBuffer(4);
+    this.flag = new Int32Array(signal);
+    const { port1, port2 } = new MessageChannel();
+    this.port = port1;
+    this.worker = new Worker(WORKER_SOURCE, {
+      eval: true,
+      workerData: { socketPath, port: port2, signal },
+      transferList: [port2]
+    });
+    this.worker.unref();
+    this.port.unref();
+  }
+  request(line) {
+    Atomics.store(this.flag, 0, 0);
+    this.port.postMessage(line);
+    if (Atomics.wait(this.flag, 0, 0, _SyncLine.TIMEOUT_MS) === "timed-out") throw new HistoryUnavailable();
+    const reply = receiveMessageOnPort(this.port)?.message;
+    if (reply?.line === void 0) throw new HistoryUnavailable();
+    return reply.line;
+  }
+  close() {
+    this.port.postMessage(null);
+  }
+};
 
 // src/types.ts
 var clipID = external_exports.number().int().min(1);
@@ -32727,23 +32895,17 @@ var limitSchema = external_exports.number().int().min(1).max(500).optional();
 var uuidSchema = external_exports.guid();
 
 // src/sensitive.ts
-import fs from "node:fs";
-import path2 from "node:path";
 import { createHash } from "node:crypto";
 var SENSITIVE_THRESHOLD = 1;
-function sensitiveFlagsPath(supportDir) {
-  return path2.join(supportDir, "media", "_sidecar", "sensitive-flags.json");
-}
-function loadSensitiveFlags(supportDir) {
-  const file2 = sensitiveFlagsPath(supportDir);
+function loadSensitiveFlags(db) {
   let raw;
   try {
-    raw = fs.readFileSync(file2, "utf8");
-  } catch (err) {
-    if (err.code === "ENOENT") return { unreadable: false, entries: /* @__PURE__ */ new Map() };
+    raw = db.sensitiveFlagsText();
+  } catch {
     console.error("clippy-mcp: sensitive flag store unreadable; withholding all clip content");
     return { unreadable: true, entries: /* @__PURE__ */ new Map() };
   }
+  if (raw === null) return { unreadable: false, entries: /* @__PURE__ */ new Map() };
   try {
     const parsed = JSON.parse(raw);
     if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("not an object");
@@ -32773,9 +32935,9 @@ function isSensitive(flags, row) {
 var WITHHELD = "sensitive_content_withheld";
 
 // src/tools/clips.ts
-function collectVisible(db2, flags, sql, params, limit) {
+function collectVisible(db, flags, sql, params, limit) {
   const pageSize = Math.max(100, limit * 2);
-  const statement = db2.prepare(`${sql} LIMIT ? OFFSET ?`);
+  const statement = db.prepare(`${sql} LIMIT ? OFFSET ?`);
   const out = [];
   for (let offset = 0; out.length < limit; offset += pageSize) {
     const page = statement.all(...params, pageSize, offset);
@@ -32795,8 +32957,8 @@ function preview(text) {
 function titleFor(row) {
   return row.userTitle ?? row.sourceAppName ?? "Unknown app";
 }
-function categoriesForClip(db2, id) {
-  return db2.prepare(
+function categoriesForClip(db, id) {
+  return db.prepare(
     `SELECT c.id AS id, c.name AS name
          FROM clip_category cc
          JOIN category c ON c.id = cc.categoryID
@@ -32804,7 +32966,7 @@ function categoriesForClip(db2, id) {
         ORDER BY c.sortOrder, c.createdAt`
   ).all(id);
 }
-function summarize(db2, row) {
+function summarize(db, row) {
   return {
     id: row.id,
     title: titleFor(row),
@@ -32812,7 +32974,7 @@ function summarize(db2, row) {
     kind: row.contentKind,
     sourceApp: row.sourceAppName,
     createdAt: grdbToIso(row.createdAt),
-    categories: categoriesForClip(db2, row.id)
+    categories: categoriesForClip(db, row.id)
   };
 }
 var clipTools = [
@@ -32826,7 +32988,7 @@ var clipTools = [
       sourceApp: external_exports.string().optional().describe("Only clips copied from this app, matched exactly (e.g. 'Microsoft Word')."),
       limit: limitSchema.describe("Maximum results. Defaults to 25.")
     }),
-    handler: ({ db: db2, supportDir }, args) => {
+    handler: ({ db }, args) => {
       const { query, kind, categoryID: categoryID2, sourceApp, limit } = args;
       const pattern = buildPrefixPattern(query);
       if (!pattern) return { results: [], note: "Query had no searchable terms." };
@@ -32845,8 +33007,8 @@ var clipTools = [
         params.push(categoryID2);
       }
       const rows = collectVisible(
-        db2,
-        loadSensitiveFlags(supportDir),
+        db,
+        loadSensitiveFlags(db),
         `SELECT clips.* FROM clips
            JOIN clips_fts ON clips_fts.rowid = clips.id
           WHERE ${where.join(" AND ")}
@@ -32854,7 +33016,7 @@ var clipTools = [
         params,
         limit ?? 25
       );
-      return { results: rows.map((row) => summarize(db2, row)) };
+      return { results: rows.map((row) => summarize(db, row)) };
     }
   },
   {
@@ -32864,18 +33026,18 @@ var clipTools = [
       kind: external_exports.enum(["text", "image", "file"]).optional().describe("Only clips of this kind."),
       limit: limitSchema.describe("Maximum results. Defaults to 25.")
     }),
-    handler: ({ db: db2, supportDir }, args) => {
+    handler: ({ db }, args) => {
       const { kind, limit } = args;
       const rows = collectVisible(
-        db2,
-        loadSensitiveFlags(supportDir),
+        db,
+        loadSensitiveFlags(db),
         `SELECT * FROM clips
           ${kind ? "WHERE contentKind = ?" : ""}
           ORDER BY createdAt DESC, id DESC`,
         kind ? [kind] : [],
         limit ?? 25
       );
-      return { results: rows.map((row) => summarize(db2, row)) };
+      return { results: rows.map((row) => summarize(db, row)) };
     }
   },
   {
@@ -32884,18 +33046,17 @@ var clipTools = [
     schema: external_exports.object({
       id: clipID.describe("Clip id, from a search or list result.")
     }),
-    handler: ({ db: db2, dbPath: dbPath2, supportDir }, args) => {
+    handler: ({ db }, args) => {
       const { id } = args;
-      const row = db2.prepare(`SELECT * FROM clips WHERE id = ?`).get(id);
+      const row = db.prepare(`SELECT * FROM clips WHERE id = ?`).get(id);
       if (!row) return { error: "not_found", id };
-      if (isSensitive(loadSensitiveFlags(supportDir), row)) {
+      if (isSensitive(loadSensitiveFlags(db), row)) {
         return {
           error: WITHHELD,
           id,
           hint: "This clip is flagged sensitive in Clippy and is not available over MCP."
         };
       }
-      const mediaDir = resolveMediaDir(dbPath2);
       return {
         id: row.id,
         title: titleFor(row),
@@ -32906,10 +33067,10 @@ var clipTools = [
         sourceAppBundleID: row.sourceAppBundleID,
         userTitle: row.userTitle,
         createdAt: grdbToIso(row.createdAt),
-        categories: categoriesForClip(db2, row.id),
+        categories: categoriesForClip(db, row.id),
         media: row.mediaFilename ? {
-          mediaPath: path3.join(mediaDir, row.mediaFilename),
-          thumbPath: row.thumbFilename ? path3.join(mediaDir, row.thumbFilename) : null,
+          mediaPath: db.mediaPath(row.mediaFilename),
+          thumbPath: row.thumbFilename ? db.mediaPath(row.thumbFilename) : null,
           pixelWidth: row.pixelWidth,
           pixelHeight: row.pixelHeight,
           byteSize: row.byteSize
@@ -32927,21 +33088,21 @@ var clipTools = [
       title: external_exports.string().optional().describe("Short label shown on the clip card. Strongly recommended."),
       categoryID: external_exports.number().int().min(1).optional().describe("File the new clip into this category immediately.")
     }),
-    handler: ({ db: db2 }, args) => {
+    handler: ({ db }, args) => {
       const { text, title, categoryID: categoryID2 } = args;
       const now = grdbNow();
-      const info = db2.prepare(
+      const info = db.prepare(
         `INSERT INTO clips
              (contentText, typeIdentifier, sourceAppName, createdAt, contentKind, userTitle)
            VALUES (?, 'public.utf8-plain-text', 'clippy-mcp', ?, 'text', ?)`
       ).run(text, now, title ?? null);
       const id = Number(info.lastInsertRowid);
       if (categoryID2 !== void 0) {
-        db2.prepare(
+        db.prepare(
           `INSERT OR IGNORE INTO clip_category (clipID, categoryID, addedAt) VALUES (?, ?, ?)`
         ).run(id, categoryID2, now);
       }
-      return { id, createdAt: grdbToIso(now), categories: categoriesForClip(db2, id) };
+      return { id, createdAt: grdbToIso(now), categories: categoriesForClip(db, id) };
     }
   },
   {
@@ -32954,14 +33115,14 @@ var clipTools = [
       text: external_exports.string().min(1).optional().describe("Replacement content."),
       title: external_exports.string().optional().describe("Replacement title. Empty string clears it.")
     }),
-    handler: ({ db: db2, supportDir }, args) => {
+    handler: ({ db }, args) => {
       const { id, text, title } = args;
       if (text === void 0 && title === void 0) {
         return { error: "nothing_to_update", id, hint: "Pass text, title, or both." };
       }
-      const existing = db2.prepare(`SELECT * FROM clips WHERE id = ?`).get(id);
+      const existing = db.prepare(`SELECT * FROM clips WHERE id = ?`).get(id);
       if (!existing) return { error: "not_found", id };
-      if (isSensitive(loadSensitiveFlags(supportDir), existing)) {
+      if (isSensitive(loadSensitiveFlags(db), existing)) {
         return { error: WITHHELD, id };
       }
       const sets = [];
@@ -32975,9 +33136,9 @@ var clipTools = [
         params.push(title === "" ? null : title);
       }
       params.push(id);
-      db2.prepare(`UPDATE clips SET ${sets.join(", ")} WHERE id = ?`).run(...params);
-      const row = db2.prepare(`SELECT * FROM clips WHERE id = ?`).get(id);
-      return { updated: true, ...summarize(db2, row) };
+      db.prepare(`UPDATE clips SET ${sets.join(", ")} WHERE id = ?`).run(...params);
+      const row = db.prepare(`SELECT * FROM clips WHERE id = ?`).get(id);
+      return { updated: true, ...summarize(db, row) };
     }
   },
   {
@@ -32988,9 +33149,9 @@ var clipTools = [
     schema: external_exports.object({
       ids: external_exports.array(clipID).min(1).max(500).describe("Clip ids to delete. Batch them rather than calling once per clip.")
     }),
-    handler: ({ db: db2 }, args) => {
+    handler: ({ db }, args) => {
       const { ids } = args;
-      const statement = db2.prepare(`DELETE FROM clips WHERE id = ?`);
+      const statement = db.prepare(`DELETE FROM clips WHERE id = ?`);
       const deleted = [];
       const missing = [];
       for (const id of ids) {
@@ -33026,10 +33187,10 @@ var categoryTools = [
     name: "clippy_list_categories",
     description: "List the user's categories - the named, colored boards they file clips into - with how many clips each holds. Call this before filing anything so you reuse an existing category instead of creating a near-duplicate, and to get the ids that clippy_assign_clips and the category filter on clippy_search_clips need.",
     schema: external_exports.object({}),
-    handler: ({ db: db2 }) => {
-      const rows = db2.prepare(`SELECT * FROM category ORDER BY sortOrder, createdAt`).all();
+    handler: ({ db }) => {
+      const rows = db.prepare(`SELECT * FROM category ORDER BY sortOrder, createdAt`).all();
       const counts = /* @__PURE__ */ new Map();
-      for (const row of db2.prepare(`SELECT categoryID, COUNT(*) AS n FROM clip_category GROUP BY categoryID`).all()) {
+      for (const row of db.prepare(`SELECT categoryID, COUNT(*) AS n FROM clip_category GROUP BY categoryID`).all()) {
         counts.set(row.categoryID, row.n);
       }
       return { categories: rows.map((row) => shape(row, counts.get(row.id) ?? 0)) };
@@ -33046,10 +33207,10 @@ var categoryTools = [
       iconKind: external_exports.enum(["symbol", "emoji", "appLogo"]).optional().describe("symbol = SF Symbol (default), emoji = a character, appLogo = an app bundle id."),
       iconValue: external_exports.string().optional().describe(`SF Symbol name, emoji, or bundle id. Defaults to ${DEFAULT_SYMBOL}.`)
     }),
-    handler: ({ db: db2 }, args) => {
+    handler: ({ db }, args) => {
       const { name, colorHex, iconKind, iconValue } = args;
-      const order = db2.prepare(`SELECT IFNULL(MAX(sortOrder), -1) AS m FROM category`).get().m + 1;
-      const info = db2.prepare(
+      const order = db.prepare(`SELECT IFNULL(MAX(sortOrder), -1) AS m FROM category`).get().m + 1;
+      const info = db.prepare(
         `INSERT INTO category (name, colorHex, iconKind, iconValue, sortOrder, isStarter, createdAt)
            VALUES (?, ?, ?, ?, ?, 0, ?)`
       ).run(
@@ -33060,7 +33221,7 @@ var categoryTools = [
         order,
         grdbNow()
       );
-      const row = db2.prepare(`SELECT * FROM category WHERE id = ?`).get(Number(info.lastInsertRowid));
+      const row = db.prepare(`SELECT * FROM category WHERE id = ?`).get(Number(info.lastInsertRowid));
       return shape(row, 0);
     }
   },
@@ -33077,9 +33238,9 @@ var categoryTools = [
       iconValue: external_exports.string().optional().describe("New SF Symbol name, emoji, or bundle id."),
       position: external_exports.number().int().min(0).optional().describe("Sort position; lower sits higher in the sidebar.")
     }),
-    handler: ({ db: db2 }, args) => {
+    handler: ({ db }, args) => {
       const { id, name, colorHex, iconKind, iconValue, position } = args;
-      const existing = db2.prepare(`SELECT * FROM category WHERE id = ?`).get(id);
+      const existing = db.prepare(`SELECT * FROM category WHERE id = ?`).get(id);
       if (!existing) return { error: "not_found", id };
       const sets = [];
       const params = [];
@@ -33096,9 +33257,9 @@ var categoryTools = [
         return { error: "nothing_to_update", id, hint: "Pass at least one field to change." };
       }
       params.push(id);
-      db2.prepare(`UPDATE category SET ${sets.join(", ")} WHERE id = ?`).run(...params);
-      const row = db2.prepare(`SELECT * FROM category WHERE id = ?`).get(id);
-      const count = db2.prepare(`SELECT COUNT(*) AS n FROM clip_category WHERE categoryID = ?`).get(id).n;
+      db.prepare(`UPDATE category SET ${sets.join(", ")} WHERE id = ?`).run(...params);
+      const row = db.prepare(`SELECT * FROM category WHERE id = ?`).get(id);
+      const count = db.prepare(`SELECT COUNT(*) AS n FROM clip_category WHERE categoryID = ?`).get(id).n;
       return { updated: true, ...shape(row, count) };
     }
   },
@@ -33110,9 +33271,9 @@ var categoryTools = [
     schema: external_exports.object({
       id: categoryID.describe("Category id to delete.")
     }),
-    handler: ({ db: db2 }, args) => {
+    handler: ({ db }, args) => {
       const { id } = args;
-      const existing = db2.prepare(`SELECT * FROM category WHERE id = ?`).get(id);
+      const existing = db.prepare(`SELECT * FROM category WHERE id = ?`).get(id);
       if (!existing) return { error: "not_found", id };
       if (existing.isStarter === 1) {
         return {
@@ -33121,9 +33282,9 @@ var categoryTools = [
           hint: "Clippy's built-in starter category cannot be removed."
         };
       }
-      const releasedCount = db2.prepare(`SELECT COUNT(*) AS n FROM clip_category WHERE categoryID = ?`).get(id).n;
-      db2.prepare(`DELETE FROM clip_category WHERE categoryID = ?`).run(id);
-      db2.prepare(`DELETE FROM category WHERE id = ?`).run(id);
+      const releasedCount = db.prepare(`SELECT COUNT(*) AS n FROM clip_category WHERE categoryID = ?`).get(id).n;
+      db.prepare(`DELETE FROM clip_category WHERE categoryID = ?`).run(id);
+      db.prepare(`DELETE FROM category WHERE id = ?`).run(id);
       return { deleted: true, id, name: existing.name, clipsReleased: releasedCount };
     }
   },
@@ -33137,21 +33298,21 @@ var categoryTools = [
       categoryID: categoryID.describe("Target category, from clippy_list_categories."),
       member: external_exports.boolean().default(true).describe("true files the clips into the category, false removes them from it.")
     }),
-    handler: ({ db: db2 }, args) => {
+    handler: ({ db }, args) => {
       const { clipIDs, categoryID: target, member } = args;
-      const category = db2.prepare(`SELECT * FROM category WHERE id = ?`).get(target);
+      const category = db.prepare(`SELECT * FROM category WHERE id = ?`).get(target);
       if (!category) return { error: "category_not_found", categoryID: target };
       const known = new Set(
-        db2.prepare(
+        db.prepare(
           `SELECT id FROM clips WHERE id IN (${clipIDs.map(() => "?").join(",")})`
         ).all(...clipIDs).map((row) => row.id)
       );
       const missing = clipIDs.filter((id) => !known.has(id));
       const now = grdbNow();
-      const insert = db2.prepare(
+      const insert = db.prepare(
         `INSERT OR IGNORE INTO clip_category (clipID, categoryID, addedAt) VALUES (?, ?, ?)`
       );
-      const remove = db2.prepare(`DELETE FROM clip_category WHERE clipID = ? AND categoryID = ?`);
+      const remove = db.prepare(`DELETE FROM clip_category WHERE clipID = ? AND categoryID = ?`);
       for (const id of known) {
         if (member) insert.run(id, target, now);
         else remove.run(id, target);
@@ -33170,8 +33331,8 @@ var categoryTools = [
     name: "clippy_stats",
     description: "Get the shape of the user's clipboard history before doing anything else: how many clips there are, how they break down by kind, how many are filed versus loose, which categories exist, and which apps they copy from most. Start here when the user asks something open-ended like 'help me clean this up' or 'what's in my clipboard history', so your plan fits the real data.",
     schema: external_exports.object({}),
-    handler: ({ db: db2, dbPath: dbPath2 }) => {
-      const scalar = (sql) => db2.prepare(sql).get().n;
+    handler: ({ db, dbPath: dbPath2 }) => {
+      const scalar = (sql) => db.prepare(sql).get().n;
       const total = scalar(`SELECT COUNT(*) AS n FROM clips`);
       const filed = scalar(`SELECT COUNT(DISTINCT clipID) AS n FROM clip_category`);
       return {
@@ -33181,24 +33342,24 @@ var categoryTools = [
           filed,
           unfiled: total - filed,
           titled: scalar(`SELECT COUNT(*) AS n FROM clips WHERE userTitle IS NOT NULL`),
-          byKind: db2.prepare(
+          byKind: db.prepare(
             `SELECT contentKind AS kind, COUNT(*) AS count FROM clips GROUP BY contentKind ORDER BY count DESC`
           ).all(),
           oldest: grdbToIso(
-            db2.prepare(`SELECT MIN(createdAt) AS t FROM clips`).get().t
+            db.prepare(`SELECT MIN(createdAt) AS t FROM clips`).get().t
           ),
           newest: grdbToIso(
-            db2.prepare(`SELECT MAX(createdAt) AS t FROM clips`).get().t
+            db.prepare(`SELECT MAX(createdAt) AS t FROM clips`).get().t
           )
         },
-        categories: db2.prepare(
+        categories: db.prepare(
           `SELECT c.id, c.name, COUNT(cc.clipID) AS clipCount
                FROM category c
                LEFT JOIN clip_category cc ON cc.categoryID = c.id
               GROUP BY c.id
               ORDER BY c.sortOrder`
         ).all(),
-        topSourceApps: db2.prepare(
+        topSourceApps: db.prepare(
           `SELECT sourceAppName AS app, COUNT(*) AS count
                FROM clips WHERE sourceAppName IS NOT NULL
               GROUP BY sourceAppName ORDER BY count DESC LIMIT 10`
@@ -33209,8 +33370,8 @@ var categoryTools = [
 ];
 
 // src/stores.ts
-import fs2 from "node:fs";
-import path4 from "node:path";
+import fs from "node:fs";
+import path3 from "node:path";
 import { randomUUID } from "node:crypto";
 var SCRIPT_INTERPRETERS = [
   "zsh",
@@ -33231,7 +33392,7 @@ function newID() {
 }
 function readArray(filePath) {
   try {
-    const raw = fs2.readFileSync(filePath, "utf8");
+    const raw = fs.readFileSync(filePath, "utf8");
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
   } catch {
@@ -33241,8 +33402,8 @@ function readArray(filePath) {
 function writeArray(filePath, items) {
   const body = JSON.stringify(items.map(sortKeys), null, 2);
   const temp = `${filePath}.${process.pid}.tmp`;
-  fs2.writeFileSync(temp, body, "utf8");
-  fs2.renameSync(temp, filePath);
+  fs.writeFileSync(temp, body, "utf8");
+  fs.renameSync(temp, filePath);
 }
 function sortKeys(value) {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return value;
@@ -33290,11 +33451,11 @@ var JsonListStore = class {
     return true;
   }
 };
-function scriptStore(supportDir) {
-  return new JsonListStore(path4.join(supportDir, "scripts.json"));
+function scriptStore(supportDir2) {
+  return new JsonListStore(path3.join(supportDir2, "scripts.json"));
 }
-function aiActionStore(supportDir) {
-  return new JsonListStore(path4.join(supportDir, "ai-actions.json"));
+function aiActionStore(supportDir2) {
+  return new JsonListStore(path3.join(supportDir2, "ai-actions.json"));
 }
 
 // src/tools/scripts.ts
@@ -33316,8 +33477,8 @@ var scriptTools = [
     name: "clippy_list_scripts",
     description: "List the user's saved Clippy scripts - the small shell/python/node snippets they run from the panel, optionally piping the current clip through. Returns names, interpreters, and whether each is enabled, but not the bodies; use clippy_get_script for one script's code. Check here before creating a script so you extend what exists instead of duplicating it.",
     schema: external_exports.object({}),
-    handler: ({ supportDir }) => {
-      const scripts = scriptStore(supportDir).all();
+    handler: ({ supportDir: supportDir2 }) => {
+      const scripts = scriptStore(supportDir2).all();
       return {
         scripts: scripts.map(summarize2),
         disabledCount: scripts.filter((s) => s.isEnabled === false).length
@@ -33330,9 +33491,9 @@ var scriptTools = [
     schema: external_exports.object({
       id: uuidSchema.describe("Script id, from clippy_list_scripts.")
     }),
-    handler: ({ supportDir }, args) => {
+    handler: ({ supportDir: supportDir2 }, args) => {
       const { id } = args;
-      const script = scriptStore(supportDir).find(id);
+      const script = scriptStore(supportDir2).find(id);
       if (!script) return { error: "not_found", id };
       return { ...summarize2(script), body: script.body, createdAt: script.createdAt };
     }
@@ -33348,9 +33509,9 @@ var scriptTools = [
       feedsClipboard: external_exports.boolean().default(false).describe("Pass the current clip to the script on stdin and in $CLIPPY_CLIP."),
       outputToClipboard: external_exports.boolean().default(false).describe("Offer the script's stdout as a new clip when it finishes.")
     }),
-    handler: ({ supportDir }, args) => {
+    handler: ({ supportDir: supportDir2 }, args) => {
       const { name, body, interpreter, feedsClipboard, outputToClipboard } = args;
-      const store = scriptStore(supportDir);
+      const store = scriptStore(supportDir2);
       const now = swiftISODate();
       const script = {
         id: newID(),
@@ -33380,9 +33541,9 @@ var scriptTools = [
       feedsClipboard: external_exports.boolean().optional().describe("Whether it receives the current clip."),
       outputToClipboard: external_exports.boolean().optional().describe("Whether its stdout becomes a clip.")
     }),
-    handler: ({ supportDir }, args) => {
+    handler: ({ supportDir: supportDir2 }, args) => {
       const { id, ...changes } = args;
-      const store = scriptStore(supportDir);
+      const store = scriptStore(supportDir2);
       if (!store.find(id)) return { error: "not_found", id };
       const defined = Object.fromEntries(
         Object.entries(changes).filter(([, value]) => value !== void 0)
@@ -33406,9 +33567,9 @@ var scriptTools = [
     schema: external_exports.object({
       id: uuidSchema.describe("Script id to delete.")
     }),
-    handler: ({ supportDir }, args) => {
+    handler: ({ supportDir: supportDir2 }, args) => {
       const { id } = args;
-      const store = scriptStore(supportDir);
+      const store = scriptStore(supportDir2);
       const script = store.find(id);
       if (!script) return { error: "not_found", id };
       store.remove(id);
@@ -33436,8 +33597,8 @@ var aiActionTools = [
     name: "clippy_list_ai_actions",
     description: "List the user's AI actions - the one-click prompts that appear on a clip's menu, like 'Summarize' or 'Fix grammar'. Returns each action's name, what it does with the result, and its model settings, but not the prompt text. Check here before creating one so you extend an existing action instead of adding a near-duplicate.",
     schema: external_exports.object({}),
-    handler: ({ supportDir }) => ({
-      actions: aiActionStore(supportDir).all().map(summarize3)
+    handler: ({ supportDir: supportDir2 }) => ({
+      actions: aiActionStore(supportDir2).all().map(summarize3)
     })
   },
   {
@@ -33446,9 +33607,9 @@ var aiActionTools = [
     schema: external_exports.object({
       id: uuidSchema.describe("Action id, from clippy_list_ai_actions.")
     }),
-    handler: ({ supportDir }, args) => {
+    handler: ({ supportDir: supportDir2 }, args) => {
       const { id } = args;
-      const action = aiActionStore(supportDir).find(id);
+      const action = aiActionStore(supportDir2).find(id);
       if (!action) return { error: "not_found", id };
       return { ...summarize3(action), promptTemplate: action.promptTemplate };
     }
@@ -33465,7 +33626,7 @@ var aiActionTools = [
       maxTokens: external_exports.number().int().min(16).max(8192).default(512).describe("Response ceiling."),
       symbolName: external_exports.string().default("wand.and.sparkles").describe("SF Symbol name for the menu icon, e.g. 'text.badge.checkmark'.")
     }),
-    handler: ({ supportDir }, args) => {
+    handler: ({ supportDir: supportDir2 }, args) => {
       const { name, promptTemplate, outputDisposition, temperature, maxTokens, symbolName } = args;
       if (!promptTemplate.includes(CLIP_PLACEHOLDER)) {
         return {
@@ -33473,7 +33634,7 @@ var aiActionTools = [
           hint: `The prompt must contain ${CLIP_PLACEHOLDER}; without it the action never sees the clip.`
         };
       }
-      const store = aiActionStore(supportDir);
+      const store = aiActionStore(supportDir2);
       const action = {
         id: newID(),
         name,
@@ -33503,9 +33664,9 @@ var aiActionTools = [
       maxTokens: external_exports.number().int().min(16).max(8192).optional().describe("New response ceiling."),
       symbolName: external_exports.string().optional().describe("New SF Symbol name.")
     }),
-    handler: ({ supportDir }, args) => {
+    handler: ({ supportDir: supportDir2 }, args) => {
       const { id, ...changes } = args;
-      const store = aiActionStore(supportDir);
+      const store = aiActionStore(supportDir2);
       if (!store.find(id)) return { error: "not_found", id };
       if (changes.promptTemplate !== void 0 && !changes.promptTemplate.includes(CLIP_PLACEHOLDER)) {
         return {
@@ -33530,9 +33691,9 @@ var aiActionTools = [
     schema: external_exports.object({
       id: uuidSchema.describe("Action id to delete.")
     }),
-    handler: ({ supportDir }, args) => {
+    handler: ({ supportDir: supportDir2 }, args) => {
       const { id } = args;
-      const store = aiActionStore(supportDir);
+      const store = aiActionStore(supportDir2);
       const action = store.find(id);
       if (!action) return { error: "not_found", id };
       if (action.isBuiltIn) {
@@ -33577,8 +33738,8 @@ function resolveToken(env) {
 }
 
 // src/audit.ts
-import fs3 from "node:fs";
-import path5 from "node:path";
+import fs2 from "node:fs";
+import path4 from "node:path";
 import { createHash as createHash2 } from "node:crypto";
 var GENESIS = "0".repeat(64);
 function sha256Hex(data) {
@@ -33590,7 +33751,7 @@ function auditFileName(date5 = /* @__PURE__ */ new Date()) {
 function lastLine(file2) {
   let data;
   try {
-    data = fs3.readFileSync(file2);
+    data = fs2.readFileSync(file2);
   } catch {
     return null;
   }
@@ -33604,13 +33765,13 @@ function withLock(lockPath, body) {
   const deadline = Date.now() + 2e3;
   for (; ; ) {
     try {
-      const fd = fs3.openSync(lockPath, "wx", 384);
-      fs3.closeSync(fd);
+      const fd = fs2.openSync(lockPath, "wx", 384);
+      fs2.closeSync(fd);
       break;
     } catch (err) {
       if (err.code !== "EEXIST") throw err;
       try {
-        if (Date.now() - fs3.statSync(lockPath).mtimeMs > 5e3) fs3.rmSync(lockPath, { force: true });
+        if (Date.now() - fs2.statSync(lockPath).mtimeMs > 5e3) fs2.rmSync(lockPath, { force: true });
       } catch {
       }
       if (Date.now() > deadline) throw new Error("audit lock timeout");
@@ -33620,14 +33781,14 @@ function withLock(lockPath, body) {
   try {
     return body();
   } finally {
-    fs3.rmSync(lockPath, { force: true });
+    fs2.rmSync(lockPath, { force: true });
   }
 }
-function appendAudit(supportDir, entry, now = /* @__PURE__ */ new Date()) {
+function appendAudit(supportDir2, entry, now = /* @__PURE__ */ new Date()) {
   try {
-    const dir = path5.join(supportDir, "audit");
-    fs3.mkdirSync(dir, { recursive: true, mode: 448 });
-    const file2 = path5.join(dir, auditFileName(now));
+    const dir = path4.join(supportDir2, "audit");
+    fs2.mkdirSync(dir, { recursive: true, mode: 448 });
+    const file2 = path4.join(dir, auditFileName(now));
     withLock(`${file2}.lock`, () => {
       const previous = lastLine(file2);
       const line = {
@@ -33638,11 +33799,11 @@ function appendAudit(supportDir, entry, now = /* @__PURE__ */ new Date()) {
         clipIDs: entry.clipIDs ?? [],
         prev: previous ? sha256Hex(previous) : GENESIS
       };
-      const fd = fs3.openSync(file2, "a", 384);
+      const fd = fs2.openSync(file2, "a", 384);
       try {
-        fs3.writeSync(fd, JSON.stringify(line) + "\n");
+        fs2.writeSync(fd, JSON.stringify(line) + "\n");
       } finally {
-        fs3.closeSync(fd);
+        fs2.closeSync(fd);
       }
     });
   } catch (err) {
@@ -33680,22 +33841,38 @@ function clipIDsFor(tool, args, result) {
 
 // src/index.ts
 var dbPath = resolveDatabasePath();
-var db;
 try {
-  db = openDatabase(dbPath);
+  openHistory(dbPath).close();
 } catch (err) {
-  console.error(
-    `clippy-mcp: could not open database at ${dbPath}. Set CLIPPY_DB_PATH or launch Clippy once to create it. (${err instanceof Error ? err.message : String(err)})`
-  );
-  process.exit(1);
+  if (!(err instanceof HistoryUnavailable)) {
+    console.error(
+      `clippy-mcp: could not open database at ${dbPath}. Set CLIPPY_DB_PATH or launch Clippy once to create it. (${err instanceof Error ? err.message : String(err)})`
+    );
+    process.exit(1);
+  }
+  console.error(`clippy-mcp: ${err.message}`);
 }
-var context = { db, dbPath, supportDir: resolveSupportDir(dbPath) };
+var supportDir = resolveSupportDir(dbPath);
+function withContext(body) {
+  let opened;
+  try {
+    return body({
+      get db() {
+        return opened ??= openHistory(dbPath);
+      },
+      dbPath,
+      supportDir
+    });
+  } finally {
+    opened?.close();
+  }
+}
 function audit(name, args, outcome, result) {
   const shape2 = args && typeof args === "object" ? Object.keys(args).sort().join(",") : "";
   console.error(
     `${(/* @__PURE__ */ new Date()).toISOString()} clippy-mcp ${outcome} ${name}${shape2 ? ` args=[${shape2}]` : ""}`
   );
-  appendAudit(context.supportDir, {
+  appendAudit(supportDir, {
     action: name,
     detail: `outcome=${outcome}${shape2 ? ` args=[${shape2}]` : ""}`,
     clipIDs: clipIDsFor(name, args, result)
@@ -33730,7 +33907,9 @@ function registerTools(server) {
     }
     try {
       const args = tool.schema.parse(request.params.arguments ?? {});
-      const result = tool.writesDatabase === true ? inWriteTransaction(db, () => tool.handler(context, args)) : tool.handler(context, args);
+      const result = withContext(
+        (context) => tool.writesDatabase === true ? inWriteTransaction(context.db, () => tool.handler(context, args)) : tool.handler(context, args)
+      );
       const refused = result?.error === WITHHELD;
       audit(tool.name, args, refused ? "refused" : "ok", result);
       return {

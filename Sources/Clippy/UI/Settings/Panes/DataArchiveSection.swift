@@ -27,7 +27,12 @@ struct DataArchiveSection: View {
                 Button("Export as JSON\u{2026}") { if let result = SettingsFileExport.exportJSON() { jsonResult = result } }
             }
             .settingsRow("integrations.history")
-            SettingsRow(title: "Database", detail: Text("Everything is stored locally in a SQLite file you can inspect or back up.")) {
+            if HistoryEncryption.isActive {
+                SettingsStatusLine(kind: .warning, text: "Exported files are not encrypted, so other Macs and apps can read them.")
+            }
+            SettingsRow(title: "Database", detail: Text(HistoryEncryption.isActive
+                ? "Everything is stored locally in an encrypted SQLite file."
+                : "Everything is stored locally in a SQLite file you can inspect or back up.")) {
                 Button("Reveal in Finder") {
                     NSWorkspace.shared.activateFileViewerSelecting([ClipDatabase.shared.databaseURL])
                 }

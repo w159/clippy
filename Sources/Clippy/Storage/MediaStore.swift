@@ -45,8 +45,22 @@ final class MediaStore: Sendable {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
 
+    /// Where the file is stored. It may be sealed: read it with `data(for:)`, and hand other
+    /// apps `readableURL(for:)`.
     func url(for filename: String) -> URL {
         directory.appendingPathComponent(filename)
+    }
+
+    /// The stored content, opened if it is sealed.
+    func data(for filename: String) throws -> Data {
+        try ProtectedFile.read(url(for: filename))
+    }
+
+    /// A URL other apps can read; nil when the file is gone or cannot be opened.
+    func readableURL(for filename: String) -> URL? {
+        let stored = url(for: filename)
+        guard FileManager.default.fileExists(atPath: stored.path) else { return nil }
+        return try? ProtectedFile.readableURL(stored)
     }
 
     /// Directory name for sidecar data (capture flavors, sensitive flags) inside
@@ -71,7 +85,7 @@ final class MediaStore: Sendable {
         let mediaFilename = "\(hash).png"
         let mediaURL = url(for: mediaFilename)
         if !FileManager.default.fileExists(atPath: mediaURL.path) {
-            try pngData.write(to: mediaURL, options: .atomic)
+            try ProtectedFile.write(pngData, to: mediaURL)
         }
         // Alpha images get a PNG thumbnail (a JPEG has no alpha and rendered
         // transparent pixels black); opaque ones stay JPEG. Reuse whichever
@@ -84,7 +98,7 @@ final class MediaStore: Sendable {
         } else {
             let thumb = try Self.thumbnail(from: rep)
             thumbFilename = "\(hash)-thumb.\(thumb.isPNG ? "png" : "jpg")"
-            try thumb.data.write(to: url(for: thumbFilename), options: .atomic)
+            try ProtectedFile.write(thumb.data, to: url(for: thumbFilename))
         }
         return StoredImage(
             mediaFilename: mediaFilename,
@@ -103,7 +117,7 @@ final class MediaStore: Sendable {
     func storeFile(at sourceURL: URL) throws -> StoredFile {
         let data: Data
         do {
-            data = try Data(contentsOf: sourceURL, options: .mappedIfSafe)
+            data = try ProtectedFile.read(sourceURL)
         } catch {
             throw MediaStoreError.unreadableFile
         }
@@ -115,7 +129,7 @@ final class MediaStore: Sendable {
         let destURL = url(for: mediaFilename)
 
         if !FileManager.default.fileExists(atPath: destURL.path) {
-            try data.write(to: destURL, options: .atomic)
+            try ProtectedFile.write(data, to: destURL)
         }
         return StoredFile(mediaFilename: mediaFilename, byteSize: data.count)
     }
@@ -134,7 +148,7 @@ final class MediaStore: Sendable {
     func imageThumbnail(forFileAt fileURL: URL, hash: String) -> (
         thumbFilename: String, pixelWidth: Int, pixelHeight: Int
     )? {
-        guard let source = CGImageSourceCreateWithURL(fileURL as CFURL, nil) else { return nil }
+        guard let source = ProtectedFile.imageSource(fileURL) else { return nil }
         guard let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
             let pixelWidth = properties[kCGImagePropertyPixelWidth] as? Int,
             let pixelHeight = properties[kCGImagePropertyPixelHeight] as? Int
@@ -154,7 +168,7 @@ final class MediaStore: Sendable {
         else { return nil }
         let thumbFilename = "\(hash)-thumb.\(thumb.isPNG ? "png" : "jpg")"
         do {
-            try thumb.data.write(to: url(for: thumbFilename), options: .atomic)
+            try ProtectedFile.write(thumb.data, to: url(for: thumbFilename))
         } catch {
             return nil
         }

@@ -52,12 +52,12 @@ struct ClipDragItem: Transferable {
     static var transferRepresentation: some TransferRepresentation {
         FileRepresentation(exportedContentType: .png) { item in
             guard let url = item.imageURL else { throw CocoaError(.fileNoSuchFile) }
-            return SentTransferredFile(url, allowAccessingOriginalFile: false)
+            return SentTransferredFile(try ProtectedFile.readableURL(url), allowAccessingOriginalFile: false)
         }
         .exportingCondition { $0.imageURL != nil }
         FileRepresentation(exportedContentType: .data) { item in
             guard let url = item.fileURL else { throw CocoaError(.fileNoSuchFile) }
-            return SentTransferredFile(url, allowAccessingOriginalFile: false)
+            return SentTransferredFile(try ProtectedFile.readableURL(url), allowAccessingOriginalFile: false)
         }
         .exportingCondition { $0.fileURL != nil }
         ProxyRepresentation(exporting: { (item: ClipDragItem) in
