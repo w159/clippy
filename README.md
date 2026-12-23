@@ -9,7 +9,7 @@
   <p>
     <img src="https://img.shields.io/badge/macOS-26%2B-0ea5e9?style=for-the-badge&logo=apple&logoColor=white" alt="macOS 26+">
     <img src="https://img.shields.io/badge/Price-Free-22c55e?style=for-the-badge" alt="Free">
-    <img src="https://img.shields.io/badge/Privacy-Local%20only-a855f7?style=for-the-badge" alt="Local only">
+    <img src="https://img.shields.io/badge/Privacy-Local%20first-a855f7?style=for-the-badge" alt="Local first">
     <img src="https://img.shields.io/badge/Updates-Auto-15803d?style=for-the-badge" alt="Auto update">
   </p>
 
