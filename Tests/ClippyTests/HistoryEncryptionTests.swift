@@ -611,11 +611,13 @@ final class HistoryEncryptionTests: XCTestCase {
             XCTAssertEqual(try whole.contents(key: key), before)
 
             var stages: [String: Int] = [:]
-            for round in 0..<12 {
+            for round in 0..<16 {
                 let fixture = try start.copy(self)
                 try request(fixture)
                 let child = try ConversionChild(fixture, key: key)
-                Thread.sleep(forTimeInterval: duration * (Double(round) + .random(in: 0..<1)) / 12)
+                // Spread over the whole run, and closer together early on, while the database is converted.
+                let moment = (Double(round) + .random(in: 0..<1)) / 16
+                Thread.sleep(forTimeInterval: duration * moment * moment)
                 kill(child.process.processIdentifier, SIGKILL)
                 child.process.waitUntilExit()
                 let label = "\(name) round \(round)"

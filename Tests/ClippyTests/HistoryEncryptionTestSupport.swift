@@ -182,7 +182,7 @@ struct HistoryFixture {
 
     /// Leftovers of a conversion.
     func leftovers() throws -> [String] {
-        try files().map(\.lastPathComponent).filter { $0.contains(".converting") || $0.contains(".original") || $0.contains("-journal") }
+        try files().map(\.lastPathComponent).filter { $0.contains(".converting") || $0.contains(".original") || $0.contains("-journal") || $0.contains("-mj") }
     }
 
     /// A second folder with the same files.

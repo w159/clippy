@@ -237,7 +237,10 @@ struct HistoryConverter {
                            arguments: [temporary.path, form == .encrypted ? key.databasePassphrase : ""])
             var detached = false
             defer { if !detached { try? db.execute(sql: "DETACH DATABASE converted") } }
-            try db.execute(sql: "BEGIN IMMEDIATE")
+            // Not IMMEDIATE: that starts a write in both files, and SQLite then keeps a
+            // "super-journal" beside the original, which a crash would leave behind. The original
+            // is only read, and the exclusive lock is held already.
+            try db.execute(sql: "BEGIN")
             do {
                 _ = try Row.fetchOne(db, sql: "SELECT sqlcipher_export('converted')")
                 let version = try Int64.fetchOne(db, sql: "PRAGMA main.user_version") ?? 0
