@@ -122,7 +122,7 @@ final class ClipDatabase: Sendable {
                 .appendingPathComponent("Clippy", isDirectory: true)
             try FileManager.default.createDirectory(at: supportDir, withIntermediateDirectories: true)
             // Loads the key and finishes a conversion that was asked for or interrupted.
-            if databaseURL == nil { try HistoryEncryption.prepare(support: supportDir) }
+            if databaseURL == nil { try HistoryEncryption.prepare(support: supportDir, caches: HistoryEncryption.contentCaches) }
             self.databaseURL = databaseURL ?? supportDir.appendingPathComponent("clippy.sqlite")
             self.media = try MediaStore(
                 directory: mediaDirectory ?? supportDir.appendingPathComponent("media", isDirectory: true)

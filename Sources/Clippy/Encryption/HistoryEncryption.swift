@@ -62,6 +62,12 @@ enum HistoryEncryption {
             .appendingPathComponent("Clippy", isDirectory: true)
     }
 
+    /// Files Clippy can always make again that hold something of the clips: link titles,
+    /// embeddings and files handed over for a paste.
+    static var contentCaches: [URL] {
+        [LinkPreviewCache.defaultDirectory(), EmbeddingCache.defaultFileURL, PasteService.plainPasteDirectory]
+    }
+
     static func stateURL(in support: URL) -> URL { support.appendingPathComponent(stateFileName) }
 
     /// Nil when encryption was never used here.
@@ -141,7 +147,8 @@ enum HistoryEncryption {
 
     /// Runs before the database opens: loads the key and finishes any conversion that was
     /// asked for or interrupted. Throws only when an encrypted history cannot be opened.
-    static func prepare(support: URL = defaultSupportDirectory,
+    /// `caches` are removed on a conversion: they hold readable traces of clips.
+    static func prepare(support: URL = defaultSupportDirectory, caches: [URL] = [],
                         keyStore: HistoryKeyStore = KeychainHistoryKeyStore(),
                         converter: (HistoryKey) -> HistoryConverter? = { _ in nil }) throws {
         let databaseURL = support.appendingPathComponent(ClipDatabase.snapshotDatabaseName)
@@ -174,13 +181,16 @@ enum HistoryEncryption {
             return
         }
 
+        caches.forEach { try? FileManager.default.removeItem(at: $0) }
         let turningOn = current.phase == .turningOn
         let conversion = converter(key) ?? HistoryConverter(support: support, key: key)
         progressSlot.withLock { $0 = Progress(isEncrypting: turningOn, fraction: 0) }
         defer { progressSlot.withLock { $0 = nil } }
         do {
             let report = try conversion.run(to: turningOn ? .encrypted : .plain) { fraction in
-                progressSlot.withLock { $0?.fraction = fraction }
+                progressSlot.withLock { slot in
+                    slot = Progress(isEncrypting: turningOn, fraction: fraction)
+                }
             }
             guard report.failedFiles == 0 else {
                 // The database is done. These files still open in their old form, and the next

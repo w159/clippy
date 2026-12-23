@@ -152,6 +152,10 @@ jobs:
                   /usr/sbin/screencapture -x "$RUNNER_TEMP/screenshots/09-first-launch.png" || true
                   pkill -x Clippy || true
 
+            # Turns history encryption on and off in the built app, with the real Keychain.
+            - name: Encryption end to end
+              run: scripts/test-encryption-app.sh build/Clippy.app
+
             - name: Upload screenshots
               if: always()
               uses: actions/upload-artifact@v4
@@ -292,6 +296,10 @@ jobs:
                   pgrep -x Clippy
                   /usr/sbin/screencapture -x "$RUNNER_TEMP/screenshots/09-first-launch.png" || true
                   pkill -x Clippy || true
+
+            # Turns history encryption on and off in the built app, with the real Keychain.
+            - name: Encryption end to end
+              run: scripts/test-encryption-app.sh build/Clippy.app
 
             - name: Upload screenshots
               if: always()

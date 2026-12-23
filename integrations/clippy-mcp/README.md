@@ -111,6 +111,10 @@ The third is the one the app actually runs (`McpServerController` launches it), 
 
 The server resolves the database at `~/Library/Application Support/Clippy/clippy.sqlite`. Override with the `CLIPPY_DB_PATH` environment variable.
 
+### Encrypted history
+
+When encryption is on in Clippy (Settings > Privacy & Security), the server cannot open the file and never gets the key. It sends its queries to the running app over the Unix socket `bridge.sock` beside the database. So Clippy has to be running, and "Command line tool and MCP server" has to be on in the same place. Otherwise each tool call says so, and works again as soon as Clippy is there. The server opens the history for each call and closes it afterwards, so Clippy can convert the file while the server stays up.
+
 ### Claude Desktop
 
 Add to `~/Library/Application Support/Claude/claude_desktop_config.json`:

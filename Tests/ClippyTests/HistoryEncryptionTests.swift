@@ -147,6 +147,19 @@ final class HistoryEncryptionTests: XCTestCase {
         XCTAssertNil(fixture.phase)
     }
 
+    func testTurningOnRemovesReadableCaches() throws {
+        let fixture = try HistoryFixture(self)
+        try fixture.fill(clips: 5)
+        let elsewhere = try HistoryFixture(self)
+        let cache = elsewhere.support.appendingPathComponent("LinkPreviews", isDirectory: true)
+        try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
+        try Data(HistoryFixture.marker.utf8).write(to: cache.appendingPathComponent("link.json"))
+        try HistoryEncryption.requestTurnOn(recoveryCode: .random(), in: fixture.support, keyStore: store)
+        try HistoryEncryption.prepare(support: fixture.support, caches: [cache], keyStore: store)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: cache.path))
+        XCTAssertEqual(HistoryEncryption.contentCaches.count, 3)
+    }
+
     // MARK: - Keys that do not fit
 
     func testAWrongMissingOrRefusedKeyChangesNothingAndTheRecoveryCodeOpensIt() throws {

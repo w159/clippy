@@ -123,11 +123,11 @@ struct HistoryConverter {
         } else {
             let cipher = HistoryCipher(key: key)
             let data = try Data(contentsOf: url, options: .mappedIfSafe)
-            let output = form == .encrypted ? try cipher.seal(data) : try cipher.open(data)
+            let output = try form == .encrypted ? cipher.seal(data) : cipher.open(data)
             // Read back before the original goes: this is the only copy of the clip's bytes.
             try output.write(to: temporary)
             let written = try Data(contentsOf: temporary)
-            guard form == .encrypted ? try cipher.open(written) == data : written == output else {
+            guard try form == .encrypted ? cipher.open(written) == data : written == output else {
                 throw HistoryEncryptionError.verificationFailed("a stored file")
             }
         }
@@ -316,7 +316,7 @@ struct HistoryConverter {
     private static func freeSpace(at url: URL) -> Int64? {
         // Not the "important usage" figure: it counts space macOS might free later.
         (try? url.deletingLastPathComponent().resourceValues(forKeys: [.volumeAvailableCapacityKey]))?
-            .volumeAvailableCapacity.map(Int64.init)
+            .volumeAvailableCapacity.map { Int64($0) }
     }
 
     /// Names of other running programs that have `path` open.

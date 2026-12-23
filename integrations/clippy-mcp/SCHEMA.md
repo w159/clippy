@@ -8,6 +8,7 @@ Derived by reading the Swift sources (read-only) and confirming against a copy o
 - Computed in `ClipDatabase.init` from `applicationSupportDirectory` + `"Clippy"` + `"clippy.sqlite"` (`ClipDatabase.swift:25-29`).
 - Opened with GRDB's `DatabasePool` (`ClipDatabase.swift:125`). The pool uses WAL journaling, so a `clippy.sqlite-wal` and `clippy.sqlite-shm` sit beside the database while the app runs.
 - Override for the MCP server via env `CLIPPY_DB_PATH`.
+- May be encrypted with SQLCipher (opt-in). The file then does not start with `SQLite format 3`, and files in `media/` start with the bytes `89 43 4C 50 59 45 1A 01`. The schema is the same. Helpers read it through the running app (`Sources/ClippyCLICore/HistoryBridge.swift`).
 
 ## Media location
 

@@ -25,7 +25,7 @@ struct KeychainHistoryKeyStore: HistoryKeyStore {
     }
 
     func read() throws -> HistoryKey? {
-        var query = query
+        var query = self.query
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var item: CFTypeRef?

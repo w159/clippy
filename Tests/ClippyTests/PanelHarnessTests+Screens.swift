@@ -43,6 +43,26 @@ extension PanelHarnessTests {
         }
     }
 
+    // MARK: - Settings: encryption
+
+    /// The Encryption section off and on, and the sheet that turns it on.
+    func testEncryptionScreenshots() throws {
+        addTeardownBlock { HistoryEncryption.activate(nil) }
+        let code = try XCTUnwrap(RecoveryCode(typed: "7K2M-9QXA-4T0R-HW8E-B3ND-6VYJ"))
+        for (appearance, suffix) in Self.appearances {
+            for (state, key) in [("off", nil), ("on", HistoryKey.random())] as [(String, HistoryKey?)] {
+                HistoryEncryption.activate(key)
+                capture("11-encryption-\(state)-\(suffix)",
+                        Form { SecurityEncryptionSection(notice: .constant(nil)) }.formStyle(.grouped).clippyDesignSystem(),
+                        size: NSSize(width: 515, height: 330), appearance: appearance)
+            }
+            HistoryEncryption.activate(nil)
+            capture("11-encryption-sheet-\(suffix)",
+                    HistoryEncryptionSheet(purpose: .turnOn, code: code) { _ in }.clippyDesignSystem(),
+                    size: NSSize(width: 440, height: 230), appearance: appearance)
+        }
+    }
+
     // MARK: - Panel panes
 
     func testPanelPaneScreenshots() throws {
