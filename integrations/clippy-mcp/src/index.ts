@@ -10,8 +10,8 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
-import type { DatabaseSync } from "node:sqlite";
-import { inWriteTransaction, openDatabase, resolveDatabasePath, resolveSupportDir } from "./db.js";
+import { inWriteTransaction, resolveDatabasePath, resolveSupportDir } from "./db.js";
+import { HistoryUnavailable, openHistory, type HistoryDatabase } from "./history.js";
 import { tools, toolByName } from "./tools/index.js";
 import { isAuthorized, resolveToken } from "./auth.js";
 import type { ToolContext } from "./types.js";
@@ -19,20 +19,24 @@ import { appendAudit, clipIDsFor } from "./audit.js";
 import { WITHHELD } from "./sensitive.js";
 
 // ---------------------------------------------------------------------------
-// Bootstrap: open the DB once, fail loud if it is missing.
+// Bootstrap: open the DB once to check it, fail loud if it is missing.
 // ---------------------------------------------------------------------------
 
 const dbPath = resolveDatabasePath();
-let db: DatabaseSync;
 try {
-  db = openDatabase(dbPath);
+  openHistory(dbPath).close();
 } catch (err) {
-  console.error(
-    `clippy-mcp: could not open database at ${dbPath}. ` +
-      `Set CLIPPY_DB_PATH or launch Clippy once to create it. ` +
-      `(${err instanceof Error ? err.message : String(err)})`,
-  );
-  process.exit(1);
+  // An encrypted history is only readable while Clippy runs. A client may well start this
+  // server first, so stay up: each call says what to do until Clippy is there.
+  if (!(err instanceof HistoryUnavailable)) {
+    console.error(
+      `clippy-mcp: could not open database at ${dbPath}. ` +
+        `Set CLIPPY_DB_PATH or launch Clippy once to create it. ` +
+        `(${err instanceof Error ? err.message : String(err)})`,
+    );
+    process.exit(1);
+  }
+  console.error(`clippy-mcp: ${err.message}`);
 }
 
 // ---------------------------------------------------------------------------
@@ -40,7 +44,23 @@ try {
 // Called once in stdio mode and once per session in HTTP mode.
 // ---------------------------------------------------------------------------
 
-const context: ToolContext = { db, dbPath, supportDir: resolveSupportDir(dbPath) };
+const supportDir = resolveSupportDir(dbPath);
+
+/** Runs `body` with a context whose database opens on first use and closes afterwards. */
+function withContext<T>(body: (context: ToolContext) => T): T {
+  let opened: HistoryDatabase | undefined;
+  try {
+    return body({
+      get db() {
+        return (opened ??= openHistory(dbPath));
+      },
+      dbPath,
+      supportDir,
+    });
+  } finally {
+    opened?.close();
+  }
+}
 
 /**
  * One line per call on stderr, which Clippy captures and shows in its MCP
@@ -62,7 +82,7 @@ function audit(
   );
   // SEC-08: the same fact goes to the hash-chained audit stream the app verifies
   // and exports. Tool name, outcome, argument names and clip ids only.
-  appendAudit(context.supportDir, {
+  appendAudit(supportDir, {
     action: name,
     detail: `outcome=${outcome}${shape ? ` args=[${shape}]` : ""}`,
     clipIDs: clipIDsFor(name, args, result),
@@ -99,9 +119,11 @@ function registerTools(server: Server): void {
     }
     try {
       const args = tool.schema.parse(request.params.arguments ?? {});
-      const result = tool.writesDatabase === true
-        ? inWriteTransaction(db, () => tool.handler(context, args))
-        : tool.handler(context, args);
+      const result = withContext((context) =>
+        tool.writesDatabase === true
+          ? inWriteTransaction(context.db, () => tool.handler(context, args))
+          : tool.handler(context, args),
+      );
       const refused = (result as { error?: unknown } | null)?.error === WITHHELD;
       audit(tool.name, args, refused ? "refused" : "ok", result);
       return {

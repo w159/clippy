@@ -37,6 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var activityMonitor: Any?
     lazy var panelController = PanelController(store: store)
     let editorController = EditorWindowController()
+    private let conversionWindow = HistoryConversionWindow()
 
     // Strong reference required: a DispatchSourceMemoryPressure is suspended
     // and released if the owner goes away, silently disabling the safeguard.
@@ -56,7 +57,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Opening the pool and applying migrations can wait on disk or SQLite;
-        // do it before wiring DB consumers, but never on the UI thread.
+        // do it before wiring DB consumers, but never on the UI thread. This is also where a
+        // history that is being encrypted or decrypted gets converted.
+        conversionWindow.start()
         Task.detached(priority: .userInitiated) { [weak self] in
             let result: Result<ClipDatabase, Error>
             do {
@@ -68,6 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             await MainActor.run {
                 guard let self else { return }
+                self.conversionWindow.finish()
                 switch result {
                 case .success:
                     self.continueLaunch()
@@ -107,7 +111,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Crash between media write and row insert leaves orphan files;
         // sweep them off the main thread at launch.
         DispatchQueue.global(qos: .utility).async {
-            let referenced = (try? ClipDatabase.shared.referencedMediaFilenames()) ?? []
+            // Without the list every file would look like an orphan.
+            guard let referenced = try? ClipDatabase.loadShared().referencedMediaFilenames() else { return }
             ClipDatabase.shared.media.sweepOrphans(referencedFilenames: referenced)
         }
 

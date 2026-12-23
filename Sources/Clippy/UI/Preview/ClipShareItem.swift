@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// What the Share button hands to the system share sheet for a clip: its text, or the file behind an
 /// image or file clip. Sensitive clips are never shared (callers check before asking).
@@ -82,7 +83,9 @@ final class ShareAnchor {
         let payload: Any
         switch item {
         case .text(let text): payload = text as NSString
-        case .file(let url): payload = url as NSURL
+        case .file(let url):
+            guard let readable = try? ProtectedFile.readableURL(url) else { return }
+            payload = readable as NSURL
         }
         NSSharingServicePicker(items: [payload]).show(relativeTo: .zero, of: view, preferredEdge: .minY)
     }
@@ -103,6 +106,18 @@ private struct ShareAnchorView: NSViewRepresentable {
     }
 }
 
+/// An encrypted file on its way to a share service. The readable copy is only made once a
+/// service asks for the file, not each time the menu is built.
+private struct SealedShareFile: Transferable {
+    let url: URL
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(exportedContentType: .data) { item in
+            SentTransferredFile(try ProtectedFile.readableURL(item.url), allowAccessingOriginalFile: false)
+        }
+    }
+}
+
 /// "Share" in a context menu: a submenu of the system share services.
 struct ClipShareMenuItem: View {
     let item: ClipShareItem
@@ -112,7 +127,13 @@ struct ClipShareMenuItem: View {
         case .text(let text):
             ShareLink(item: text) { Label("Share", systemImage: "square.and.arrow.up") }
         case .file(let url):
-            ShareLink(item: url) { Label("Share", systemImage: "square.and.arrow.up") }
+            if HistoryEncryption.isActive, ProtectedFile.isSealed(url) {
+                ShareLink(item: SealedShareFile(url: url), preview: SharePreview(url.lastPathComponent)) {
+                    Label("Share", systemImage: "square.and.arrow.up")
+                }
+            } else {
+                ShareLink(item: url) { Label("Share", systemImage: "square.and.arrow.up") }
+            }
         }
     }
 }

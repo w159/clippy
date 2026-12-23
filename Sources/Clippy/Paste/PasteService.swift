@@ -264,7 +264,7 @@ final class PasteService {
         switch clip.contentKind {
         case .image:
             guard let filename = clip.mediaFilename,
-                  let data = try? Data(contentsOf: media.url(for: filename)), !data.isEmpty
+                  let data = try? media.data(for: filename), !data.isEmpty
             else { return .failure(.mediaMissing) }
             let flavors = flavorStore.restore(key: clip.contentKey)?.items.first?.flavors ?? []
             // Every representation goes into one item before the pasteboard is touched, and the
@@ -356,6 +356,11 @@ final class PasteService {
         return items
     }
 
+    /// Where files are written for a paste while the history is not encrypted.
+    nonisolated static var plainPasteDirectory: URL {
+        URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("Clippy", isDirectory: true)
+    }
+
     /// Resolves the best available URL for a file clip.
     /// Prefers the original path when the file still exists; falls back to writing
     /// the stored bytes to a temp file named after the original display name.
@@ -371,18 +376,14 @@ final class PasteService {
         // Fall back to the stored copy: write bytes to a per-session temp file.
         guard let mediaFilename = clip.mediaFilename else { return nil }
         // The injected store, not the global database's: a service built on another database reads its own media.
-        let storedURL = media.url(for: mediaFilename)
-        guard FileManager.default.fileExists(atPath: storedURL.path),
-              let data = try? Data(contentsOf: storedURL, options: .mappedIfSafe)
-        else { return nil }
+        guard let data = try? media.data(for: mediaFilename) else { return nil }
 
         // Use the clip's display name (original filename) as the temp filename
         // so the receiving app sees a meaningful name rather than the hash.
         let displayName = clip.filePath.map { URL(fileURLWithPath: $0).lastPathComponent }
                        ?? clip.contentText
         let safeName = displayName.isEmpty ? mediaFilename : displayName
-        let tempDir = URL(fileURLWithPath: NSTemporaryDirectory())
-            .appendingPathComponent("Clippy", isDirectory: true)
+        let tempDir = HistoryEncryption.isActive ? ProtectedFile.readableDirectory : Self.plainPasteDirectory
         try? FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
         let tempURL = tempDir.appendingPathComponent(safeName)
         do {

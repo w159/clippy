@@ -62,6 +62,7 @@ Press **Ctrl+Shift+Cmd+V** anywhere and Clippy appears at your cursor. Type to s
 
 Clippy is local-first. Your clipboard data lives in a single database file on your Mac at `~/Library/Application Support/Clippy/clippy.sqlite` and is never sent anywhere unless you explicitly turn on iCloud sync or use an AI feature with your own provider key.
 
+- **Encryption on disk, if you want it.** Settings > Privacy & Security > Encryption encrypts your clips, images, drafts and backups with a key kept in your Keychain, and gives you a recovery code. Exported archives and the iCloud copy stay readable so your other Macs can open them. Snippets, scripts and AI actions are not encrypted.
 - Passwords and other content marked concealed by the source app (the `org.nspasteboard.ConcealedType` marker) are never stored.
 - Transient and auto-generated clipboard writes are never stored.
 - Any app you add to the ignore list is never captured.
@@ -180,7 +181,7 @@ AI features are off by default. Enable them in Settings > AI and supply a provid
 
 Clippy ships an MCP server so external AI agents can read and write your clips. The app bundles it and can install it for supported clients from Settings > AI.
 
-- [`integrations/clippy-mcp`](integrations/clippy-mcp) talks directly to Clippy's SQLite database (no running app required) and exposes tools for search, recent, get, add, delete, and category management. See its [README](integrations/clippy-mcp/README.md) and [SCHEMA.md](integrations/clippy-mcp/SCHEMA.md). It uses Node's built-in `node:sqlite` (Node 22.13+), so there are no native dependencies.
+- [`integrations/clippy-mcp`](integrations/clippy-mcp) talks directly to Clippy's SQLite database (no running app required, unless the history is encrypted) and exposes tools for search, recent, get, add, delete, and category management. See its [README](integrations/clippy-mcp/README.md) and [SCHEMA.md](integrations/clippy-mcp/SCHEMA.md). It uses Node's built-in `node:sqlite` (Node 22.13+), so there are no native dependencies.
 - [`integrations/clippy-plugin`](integrations/clippy-plugin) is a Claude Code plugin that registers the server and adds `/clippy-search`, `/clippy-add`, and `/clippy-recent` slash commands.
 
 Override the database path with the `CLIPPY_DB_PATH` environment variable.

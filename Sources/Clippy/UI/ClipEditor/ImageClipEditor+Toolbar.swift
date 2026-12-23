@@ -126,9 +126,7 @@ extension ImageClipEditor {
 
     /// Size in bytes of the stored image file, if readable.
     var fileByteSize: Int64? {
-        guard let url = store.imageURL(for: clip),
-              let size = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? NSNumber else { return nil }
-        return size.int64Value
+        store.imageURL(for: clip).flatMap(ProtectedFile.contentSize)
     }
 
     var effectiveScale: CGFloat {

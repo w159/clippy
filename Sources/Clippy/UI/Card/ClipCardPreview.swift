@@ -65,7 +65,7 @@ extension ClipCardView {
         // Downsample at decode time via ImageIO so the decompressed bitmap is
         // small from the start; NSImage(contentsOf:) would decompress at full
         // resolution and hold the entire uncompressed image in the cache.
-        guard let src = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        guard let src = ProtectedFile.imageSource(url) else { return nil }
         let opts: [CFString: Any] = [
             kCGImageSourceThumbnailMaxPixelSize: thumbnailMaxPixelSize,
             kCGImageSourceCreateThumbnailFromImageAlways: true,

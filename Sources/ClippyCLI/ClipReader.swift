@@ -1,7 +1,6 @@
 import ClippyCLICore
 import CryptoKit
 import Foundation
-import GRDB
 
 /// One clip row as the CLI needs it. Content of sensitive clips is never loaded into output.
 struct CLIClip {
@@ -28,9 +27,10 @@ struct CLIClip {
     }
 }
 
-/// Read-only access to the Clippy database with sensitive clips filtered out.
+/// Read-only access to the clip history with sensitive clips filtered out. A plain database
+/// is read directly; an encrypted one is read through the running app (`HistoryBridge`).
 struct ClipReader {
-    private let queue: DatabaseQueue
+    private let source: SQLRowSource
     let flags: SensitiveFlags
 
     /// Default location of the app database.
@@ -43,82 +43,89 @@ struct ClipReader {
     init(databasePath: String?) throws {
         let path = databasePath ?? Self.defaultSupportDirectory.appendingPathComponent("clippy.sqlite").path
         guard FileManager.default.fileExists(atPath: path) else { throw CLIError.runtime("database not found: \(path)") }
-        var config = Configuration()
-        config.readonly = true
-        queue = try DatabaseQueue(path: path, configuration: config)
-        flags = SensitiveFlags.load(supportDirectory: URL(fileURLWithPath: path).deletingLastPathComponent())
+        let support = URL(fileURLWithPath: path).deletingLastPathComponent()
+        guard HistoryFormat.isEncryptedDatabase(atPath: path) else {
+            source = try PlainHistory(path: path)
+            flags = SensitiveFlags.load(supportDirectory: support)
+            return
+        }
+        do {
+            let bridge = try HistoryBridgeClient(supportDirectory: support)
+            flags = try bridge.sensitiveFlags()
+            source = bridge
+        } catch HistoryBridgeError.unavailable {
+            throw CLIError.runtime("""
+                the clip history is encrypted. Open Clippy, and check that Settings > Privacy & Security lets \
+                the command line tool and MCP server read it
+                """)
+        }
     }
 
     private static let columns = "id, contentText, contentKind, createdAt, sourceAppName, userTitle, mediaFilename, filePath, byteSize"
 
-    private static func row(_ row: Row) -> CLIClip {
-        CLIClip(id: row["id"], text: row["contentText"], kind: row["contentKind"] ?? "text", createdAt: row["createdAt"],
-                sourceApp: row["sourceAppName"], title: row["userTitle"], mediaFilename: row["mediaFilename"],
-                filePath: row["filePath"], byteSize: row["byteSize"])
+    private static func clip(_ row: SQLRow) -> CLIClip {
+        CLIClip(id: row["id"]?.int64 ?? 0, text: row["contentText"]?.string ?? "",
+                kind: row["contentKind"]?.string ?? "text",
+                createdAt: row["createdAt"]?.string.flatMap(HistoryFormat.date(from:)) ?? .distantPast,
+                sourceApp: row["sourceAppName"]?.string, title: row["userTitle"]?.string,
+                mediaFilename: row["mediaFilename"]?.string, filePath: row["filePath"]?.string,
+                byteSize: row["byteSize"]?.int64.map(Int.init))
     }
 
-    /// Newest-first listing; sensitive clips are skipped (paged until `limit` visible rows).
-    func list(limit: Int, kind: String?) throws -> [CLIClip] {
+    /// Pages through `sql` until `limit` clips the caller may see are collected.
+    private func visibleClips(_ sql: String, _ arguments: [SQLValue], limit: Int) throws -> [CLIClip] {
         var results: [CLIClip] = []
-        var offset = 0
+        var offset: Int64 = 0
         while results.count < limit {
-            let page: [CLIClip] = try queue.read { database in
-                let filter = kind == nil ? "" : "WHERE contentKind = ?"
-                var args: StatementArguments = kind.map { [$0] } ?? []
-                args += [100, offset]
-                return try Row.fetchAll(database, sql: """
-                    SELECT \(Self.columns) FROM clips \(filter) ORDER BY createdAt DESC, id DESC LIMIT ? OFFSET ?
-                    """, arguments: args).map(Self.row)
-            }
+            let page = try source.rows("\(sql) LIMIT 100 OFFSET ?", arguments + [.integer(offset)]).map(Self.clip)
             if page.isEmpty { break }
-            offset += page.count
+            offset += Int64(page.count)
             results += page.filter { !flags.isSensitive(contentKey: $0.contentKey) }
         }
         return Array(results.prefix(limit))
+    }
+
+    /// Newest-first listing; sensitive clips are skipped.
+    func list(limit: Int, kind: String?) throws -> [CLIClip] {
+        let filter = kind == nil ? "" : "WHERE contentKind = ?"
+        return try visibleClips("SELECT \(Self.columns) FROM clips \(filter) ORDER BY createdAt DESC, id DESC",
+                                kind.map { [.text($0)] } ?? [], limit: limit)
     }
 
     /// FTS5 search over clip text and titles; words are ANDed, quoted phrases kept.
     func search(_ query: String, limit: Int) throws -> [CLIClip] {
         let match = Self.ftsQuery(query)
         guard !match.isEmpty else { return [] }
-        var results: [CLIClip] = []
-        var offset = 0
-        while results.count < limit {
-            let page: [CLIClip] = try queue.read { database in
-                try Row.fetchAll(database, sql: """
-                    SELECT \(Self.columns.split(separator: ",").map { "clips." + $0.trimmingCharacters(in: .whitespaces) }.joined(separator: ", "))
-                    FROM clips JOIN clips_fts ON clips_fts.rowid = clips.id
-                    WHERE clips_fts MATCH ? ORDER BY rank LIMIT 100 OFFSET ?
-                    """, arguments: [match, offset]).map(Self.row)
-            }
-            if page.isEmpty { break }
-            offset += page.count
-            results += page.filter { !flags.isSensitive(contentKey: $0.contentKey) }
-        }
-        return Array(results.prefix(limit))
+        let columns = Self.columns.split(separator: ",")
+            .map { "clips." + $0.trimmingCharacters(in: .whitespaces) }.joined(separator: ", ")
+        return try visibleClips("""
+            SELECT \(columns) FROM clips JOIN clips_fts ON clips_fts.rowid = clips.id
+            WHERE clips_fts MATCH ? ORDER BY rank
+            """, [.text(match)], limit: limit)
     }
 
     /// Fetches one clip, or nil when missing. Caller decides how to treat sensitivity.
     func clip(id: Int64) throws -> CLIClip? {
-        try queue.read { database in
-            try Row.fetchOne(database, sql: "SELECT \(Self.columns) FROM clips WHERE id = ?", arguments: [id]).map(Self.row)
-        }
+        try source.rows("SELECT \(Self.columns) FROM clips WHERE id = ?", [.integer(id)]).first.map(Self.clip)
     }
 
     /// Counts by kind plus how many are withheld as sensitive.
     func stats() throws -> (total: Int, byKind: [String: Int], sensitive: Int) {
-        try queue.read { database in
-            var total = 0
-            var sensitive = 0
-            var byKind: [String: Int] = [:]
-            let cursor = try Row.fetchCursor(database, sql: "SELECT \(Self.columns) FROM clips")
-            while let row = try cursor.next() {
-                let clip = Self.row(row)
+        var total = 0
+        var sensitive = 0
+        var byKind: [String: Int] = [:]
+        var lastID: Int64 = 0
+        // In pages by id, so a large history never sits in memory whole.
+        while true {
+            let page = try source.rows(
+                "SELECT \(Self.columns) FROM clips WHERE id > ? ORDER BY id LIMIT 500", [.integer(lastID)]).map(Self.clip)
+            guard let last = page.last else { return (total, byKind, sensitive) }
+            lastID = last.id
+            for clip in page {
                 total += 1
                 byKind[clip.kind, default: 0] += 1
                 if flags.isSensitive(contentKey: clip.contentKey) { sensitive += 1 }
             }
-            return (total, byKind, sensitive)
         }
     }
 

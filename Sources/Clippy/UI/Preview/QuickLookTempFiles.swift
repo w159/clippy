@@ -2,12 +2,14 @@ import Foundation
 
 /// Owns the temp copies handed to Quick Look: created 0600 inside a private 0700 directory, removed on close.
 final class QuickLookTempFiles {
+    static let directoryPrefix = "ClippyQuickLook-"
+
     private let directory: URL
     private let fileManager = FileManager.default
     private(set) var created: [URL] = []
 
     /// Creates a janitor; the default directory is a per-process folder under the system temp dir.
-    init(directory: URL = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("ClippyQuickLook-\(ProcessInfo.processInfo.processIdentifier)", isDirectory: true)) {
+    init(directory: URL = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("\(QuickLookTempFiles.directoryPrefix)\(ProcessInfo.processInfo.processIdentifier)", isDirectory: true)) {
         self.directory = directory
     }
 
@@ -15,7 +17,7 @@ final class QuickLookTempFiles {
     func materialize(copyOf source: URL) throws -> URL {
         try prepareDirectory()
         let target = directory.appendingPathComponent(UUID().uuidString + "-" + Self.safeName(source.lastPathComponent))
-        try fileManager.copyItem(at: source, to: target)
+        try ProtectedFile.copyReadable(source, to: target)
         try fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: target.path)
         created.append(target)
         return target

@@ -127,7 +127,7 @@ struct PreviewImageView: View {
                 state = .failed
                 return
             }
-            let data = await Task.detached(priority: .userInitiated) { try? Data(contentsOf: url) }.value
+            let data = await Task.detached(priority: .userInitiated) { try? ProtectedFile.read(url) }.value
             guard !Task.isCancelled else { return }
             if let image = data.flatMap({ NSImage(data: $0) }) {
                 state = .loaded(image)

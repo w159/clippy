@@ -43,7 +43,7 @@ final class SensitiveFlagStore: @unchecked Sendable {
     init(directory: URL) {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         fileURL = directory.appendingPathComponent(Self.fileName)
-        if let data = try? Data(contentsOf: fileURL),
+        if let data = try? ProtectedFile.read(fileURL),
            let decoded = try? JSONDecoder.iso.decode([String: Entry].self, from: data) {
             entries = decoded
         } else {
@@ -94,7 +94,7 @@ final class SensitiveFlagStore: @unchecked Sendable {
             body(&entries)
             guard entries != before else { return }
             do {
-                try JSONEncoder.iso.encode(entries).write(to: fileURL, options: .atomic)
+                try ProtectedFile.write(JSONEncoder.iso.encode(entries), to: fileURL)
             } catch {
                 ClippyLog.error("Sensitive flag store write failed: \(error)", category: ClippyLog.storage)
             }

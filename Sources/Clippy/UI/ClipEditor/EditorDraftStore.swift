@@ -46,7 +46,7 @@ final class EditorDraftStore: @unchecked Sendable {
 
     /// All stored drafts, oldest first. A missing or corrupt file yields none.
     func all() -> [EditorDraft] {
-        guard let data = try? Data(contentsOf: fileURL),
+        guard let data = try? ProtectedFile.read(fileURL),
               let drafts = try? JSONDecoder.draftDecoder.decode([EditorDraft].self, from: data)
         else { return [] }
         return drafts.sorted { $0.savedAt < $1.savedAt }
@@ -88,7 +88,7 @@ final class EditorDraftStore: @unchecked Sendable {
             try fileManager.createDirectory(
                 at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             let data = try JSONEncoder.draftEncoder.encode(drafts)
-            try data.write(to: fileURL, options: .atomic)
+            try ProtectedFile.write(data, to: fileURL)
             try fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: fileURL.path)
             return true
         } catch {

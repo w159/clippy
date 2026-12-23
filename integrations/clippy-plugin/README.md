@@ -100,6 +100,9 @@ The server reads and writes Clippy's SQLite database directly at
 `ai-actions.json` files beside it. Set `CLIPPY_DB_PATH` to point elsewhere
 (useful for testing); the other two are resolved relative to it.
 
+If the history is encrypted (Settings > Privacy & Security), the server asks the
+running app instead, so Clippy has to be open.
+
 The running app notices these writes within about two seconds. GRDB's
 `ValueObservation` cannot see commits from another process, so Clippy polls
 SQLite's `data_version` and the two JSON files' modification dates, then tells

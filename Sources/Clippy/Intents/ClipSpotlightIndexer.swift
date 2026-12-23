@@ -32,7 +32,8 @@ enum ClipSpotlightIndexer {
 
     /// Donates recent clips when enabled; no-op otherwise.
     static func donateRecent(database: ClipDatabase = .shared, settings: AutomationSettings = AutomationSettings()) {
-        guard settings.spotlightIndexingEnabled, CSSearchableIndex.isIndexingAvailable() else { return }
+        // Spotlight keeps its own readable copy, which would defeat an encrypted history.
+        guard settings.spotlightIndexingEnabled, !HistoryEncryption.isActive, CSSearchableIndex.isIndexingAvailable() else { return }
         guard let clips = try? database.recentClips(limit: maxBatch) else { return }
         let items = indexable(clips).map(item(for:))
         CSSearchableIndex.default().indexSearchableItems(items) { error in

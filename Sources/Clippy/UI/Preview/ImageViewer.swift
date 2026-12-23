@@ -51,7 +51,18 @@ enum ImageViewer {
     /// document, so it opens directly, as it would from Finder.
     static func open(_ clip: Clip) {
         guard let source = ClipCardView.previewURL(for: clip) else { return }
-        guard clip.contentKind == .image, let clipID = clip.id else { return launch(source) }
+        guard clip.contentKind == .image, let clipID = clip.id else {
+            guard ProtectedFile.isSealed(source) else { return launch(source) }
+            do {
+                // Read-only, so the image app offers to save elsewhere: edits to this copy would be lost.
+                let copy = try exportCopy(of: source, clipID: clip.id, title: clip.displayTitle)
+                try FileManager.default.setAttributes([.posixPermissions: 0o400], ofItemAtPath: copy.path)
+                launch(copy)
+            } catch {
+                ClippyLog.error("open image: cannot export copy: \(error)", category: ClippyLog.storage)
+            }
+            return
+        }
         if let export = exports[clipID], isEdited(export) {
             // Edits not read back yet: show those, do not overwrite them with the old image.
             importEdits()
@@ -120,7 +131,7 @@ enum ImageViewer {
         let stem = QuickLookTempFiles.safeName(String(title.prefix(40)))
         let target = directory.appendingPathComponent("\(stem)-\(clipID ?? 0).\(ext)")
         try? fm.removeItem(at: target)
-        try fm.copyItem(at: source, to: target)
+        try ProtectedFile.copyReadable(source, to: target)
         try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: target.path)
         return target
     }

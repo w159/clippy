@@ -1,9 +1,10 @@
-import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
+import type { HistoryDatabase } from "./history.js";
 
-/** Everything a tool handler needs, assembled once at startup. */
+/** Everything a tool handler needs, assembled for each call. */
 export interface ToolContext {
-  db: DatabaseSync;
+  /** Opened the first time a handler uses it, closed when the call ends. */
+  readonly db: HistoryDatabase;
   /** Absolute path to clippy.sqlite. */
   dbPath: string;
   /** Application Support/Clippy - holds media/, scripts.json, ai-actions.json. */

@@ -107,7 +107,7 @@ enum SettingsPaneID: String, CaseIterable, Identifiable {
                     "clippy.semantic.enabled", "clippy.semantic.autoFile.enabled", "clippy.semantic.autoFile.foundationRefinement"]
         case .security:
             return [Capture.sensitiveAutoClearSeconds, Capture.autoClearDeletesHistory,
-                    AppLockPreferences.enabledKey, AppLockPreferences.idleMinutesKey]
+                    AppLockPreferences.enabledKey, AppLockPreferences.idleMinutesKey, HistoryBridgePreference.key]
         case .integrations:
             return [Keys.onePasswordEnabled, Keys.onePasswordVault, Keys.onePasswordAutoClearClipboard,
                     Keys.onePasswordAutoClearDelaySecs, Keys.mcpEnabled, Keys.mcpPort,

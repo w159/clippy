@@ -109,6 +109,7 @@ enum SettingsSearchCatalog {
 
     private static let others: [SettingsSearchEntry] = [
         row("security", .security, "Privacy & Security", ["app lock", "audit log", "sensitive", "sandbox"]),
+        row("security.encryption", .security, "Encrypt saved history", ["encryption", "sqlcipher", "recovery code", "at rest", "keychain", "disk"]),
         row("paste", .paste, "Paste", ["pasting", "plain text", "paste stack", "per app"]),
         row("history", .history, "History", ["retention", "storage", "limit", "categories", "smart collections"]),
         row("data", .data, "Backup & Data", ["backup", "database", "export", "import", "icloud", "maintenance"]),
