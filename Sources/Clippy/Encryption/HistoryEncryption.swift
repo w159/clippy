@@ -173,9 +173,12 @@ enum HistoryEncryption {
         activate(key)
         ProtectedFile.removeReadableCopies()
 
-        // An encrypted database with no settings file beside it (restored by hand, say).
-        var current = state ?? State(phase: .on, fingerprint: key.fingerprint)
-        if current.phase == .off { current.phase = .on }
+        var current = state ?? State(phase: .off, fingerprint: key.fingerprint)
+        // A database copied into place by hand can disagree with the setting. Encryption then stays
+        // or becomes on, and a conversion brings everything into that one form.
+        let wasOn = current.phase == .on
+        if encrypted, current.phase == .off { current.phase = .turningOn }
+        if wasOn, !encrypted, ClipDatabase.fileHasContent(databaseURL) { current.phase = .turningOn }
         guard current.phase == .turningOn || current.phase == .turningOff else {
             if current != state { try save(current, in: support) }
             return
@@ -211,7 +214,12 @@ enum HistoryEncryption {
             ClippyLog.error("History conversion stopped: \(error)", category: ClippyLog.storage)
             // The database is converted first and swapped in whole, so its form says where things stand.
             let nowEncrypted = HistoryFormat.isEncryptedDatabase(atPath: databaseURL.path)
-            if turningOn, !nowEncrypted {
+            if turningOn, !nowEncrypted, wasOn {
+                // Files are sealed already, so the key has to stay in use.
+                current.phase = .on
+                current.lastProblem = "The database is not encrypted yet. \(error.localizedDescription)"
+                try save(current, in: support)
+            } else if turningOn, !nowEncrypted {
                 state = current
                 giveUpTurningOn(&state, because: error, in: support)
             } else if !turningOn, nowEncrypted {

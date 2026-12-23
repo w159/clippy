@@ -160,6 +160,46 @@ final class HistoryEncryptionTests: XCTestCase {
         XCTAssertEqual(HistoryEncryption.contentCaches.count, 3)
     }
 
+    /// Files put back by hand, from Time Machine for example, can be in the other form than the setting says.
+    func testAHistoryPutBackByHandEndsUpInOneForm() throws {
+        let plain = try HistoryFixture(self)
+        try plain.fill(clips: 30)
+        let before = try plain.contents(key: nil)
+        let database = try Data(contentsOf: plain.databaseURL)
+
+        // A plain database under an encrypted setting.
+        try plain.turnOn(store)
+        try database.write(to: plain.databaseURL)
+        try HistoryEncryption.prepare(support: plain.support, keyStore: store)
+        XCTAssertEqual(plain.phase, .on)
+        XCTAssertEqual(try plain.readableFiles(), [])
+        XCTAssertEqual(try plain.contents(key: store.key), before)
+
+        // The same while another program keeps it from being converted: nothing gets out of reach.
+        try database.write(to: plain.databaseURL)
+        try HistoryEncryption.prepare(support: plain.support, keyStore: store) { key in
+            var converter = HistoryConverter(support: plain.support, key: key)
+            converter.availableSpace = { _ in 0 }
+            return converter
+        }
+        XCTAssertEqual(plain.phase, .on)
+        XCTAssertTrue(HistoryEncryption.isActive)
+        XCTAssertNotNil(try HistoryEncryption.loadState(in: plain.support)?.lastProblem)
+        XCTAssertEqual(try plain.contents(key: store.key), before)
+        try HistoryEncryption.prepare(support: plain.support, keyStore: store)
+        XCTAssertEqual(try plain.readableFiles(), [])
+
+        // An encrypted database with no settings file, or with encryption off.
+        let state = HistoryEncryption.stateURL(in: plain.support)
+        try FileManager.default.removeItem(at: state)
+        try HistoryEncryption.prepare(support: plain.support, keyStore: store)
+        XCTAssertEqual(plain.phase, .on)
+        try HistoryEncryption.save(.init(phase: .off, fingerprint: XCTUnwrap(store.key).fingerprint), in: plain.support)
+        try HistoryEncryption.prepare(support: plain.support, keyStore: store)
+        XCTAssertEqual(plain.phase, .on)
+        XCTAssertEqual(try plain.contents(key: store.key), before)
+    }
+
     // MARK: - Keys that do not fit
 
     func testAWrongMissingOrRefusedKeyChangesNothingAndTheRecoveryCodeOpensIt() throws {

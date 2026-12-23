@@ -107,7 +107,9 @@ enum HistoryEncryptionError: Error, Equatable, LocalizedError {
         case .unreadableFile: return "An encrypted file could not be read. It is damaged or was encrypted with another key."
         case .inUse(let names):
             let who = names.isEmpty ? "Another program" : names.formatted(.list(type: .and))
-            return "\(who) has the clip history open. Quit it, then try again."
+            let hint = names.contains("node")
+                ? " \"node\" is probably Clippy's MCP server: quit the app that uses it, such as Claude." : ""
+            return "\(who) has the clip history open. Quit it, then try again.\(hint)"
         case .notEnoughSpace(let needed):
             return "There is not enough free disk space. Clippy needs \(needed.formatted(.byteCount(style: .file))) while it converts the history."
         case .verificationFailed(let detail):
