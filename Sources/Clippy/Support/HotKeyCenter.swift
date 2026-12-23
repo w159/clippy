@@ -56,6 +56,16 @@ final class HotKeyCenter {
         return nil
     }
 
+    /// Explains that the chord in use for `action` is taken away from other apps, or nil when it is not
+    /// shared. Names the default when Reset would solve it. `spoken` spells out the keys for VoiceOver.
+    func sharedUseMessage(for action: HotKeyAction, spoken: Bool = false) -> String? {
+        guard let chord = chords[action], let use = HotKeyConflicts.sharedUse(of: chord) else { return nil }
+        func name(_ chord: HotKeyChord) -> String { spoken ? chord.spokenString : chord.displayString }
+        let message = "\(name(chord)) is also \(use). Other apps don\u{2019}t get it while Clippy is running."
+        guard let fallback = action.defaultChord, fallback != chord else { return message }
+        return message + " Reset changes it to \(name(fallback))."
+    }
+
     /// Saves and registers `chord` (nil turns the binding off). Returns false
     /// when the chord is invalid or registration fails; the failure is also in `errors`.
     @discardableResult
