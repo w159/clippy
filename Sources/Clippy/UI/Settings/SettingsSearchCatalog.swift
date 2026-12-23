@@ -18,7 +18,7 @@ enum SettingsSearchCatalog {
 
     private static let general: [SettingsSearchEntry] = [
         row("general.launchAtLogin", .general, "Launch Clippy at login", ["startup", "login item", "boot"]),
-        row("general.hotkey", .general, "Shortcuts", ["hotkey", "keyboard", "paste plain", "paste stack", "open panel", "record"]),
+        row("general.hotkey", .general, "Shortcuts", ["hotkey", "keyboard", "paste plain", "paste stack", "open panel", "record", "conflict", "clash"]),
         row("general.statusItem", .general, "Menu bar icon click", ["status item", "menu", "left click"]),
         row("general.plainText", .paste, "Paste as plain text by default", ["formatting", "rich text"]),
         row("general.moveToTop", .paste, "Move pasted item to top of history", ["reorder"]),

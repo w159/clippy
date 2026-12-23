@@ -155,7 +155,7 @@ struct OnboardingStepContent: View {
 
     private var hotkey: some View {
         VStack(spacing: 16) {
-            hero("command", "Choose your shortcut", "Press this from any app to open Clippy. Conflicts with system shortcuts are flagged.")
+            hero("command", "Choose your shortcut", "Press this from any app to open Clippy. Shortcuts that macOS or common apps use are flagged.")
             card {
                 HotKeyRecorderView(action: .showPanel)
                 HotKeyRecorderView(action: .pastePlain)

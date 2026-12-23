@@ -158,6 +158,8 @@ extension AppDelegate {
             NotificationCenter.default.post(name: .clippyPasteStackToggle, object: nil)
         }
         center.registerAll()
+        ClippyLog.info("Show Clippy shortcut is \(center.chords[.showPanel]?.spokenString ?? "off")" +
+            (center.errors[.showPanel] == nil ? "" : " (not registered)"), category: ClippyLog.lifecycle)
     }
 
     /// Pastes the clip at `offset` (0 = newest) into the frontmost app.
