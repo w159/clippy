@@ -31,16 +31,16 @@ extension PanelHarnessTests {
 
     // MARK: - Sample clips
 
-    /// Two to three weeks ahead, so the date is always one Clippy offers to add to a calendar.
+    /// Two to three weeks ahead, so the date is always one Clippy offers to add to a calendar. Short lines, so the
+    /// inspector shows the clip, its actions and its details without scrolling.
     private static var readmeEventText: String {
         let calendar = Calendar(identifier: .gregorian)
         let day = calendar.nextDate(after: Date().addingTimeInterval(14 * 86_400), matching: DateComponents(weekday: 5),
                                     matchingPolicy: .nextTime) ?? Date()
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "EEEE, MMMM d, yyyy"
-        return "Site visit on \(formatter.string(from: day)) at 10:00 AM\n"
-            + "2400 Harbor Lane, Springfield, IL 62701\nFront desk: (217) 555-0142"
+        formatter.dateFormat = "MMM d, yyyy"
+        return "Site visit: \(formatter.string(from: day)), 10:00 AM\n24 Harbor Lane, Salem, OR 97301\nFront desk: (503) 555-0142"
     }
 
     private struct Sample {
@@ -150,6 +150,7 @@ extension PanelHarnessTests {
         window.appearance = NSAppearance(named: appearance)
         window.contentView = NSHostingView(rootView: SettingsView(model: model).environment(\.appearsActive, true))
         present(window)
+        window.makeFirstResponder(nil)  // no focus ring around the search field
     }
 
     /// Saves the window with its shadow, as a person's own window screenshot has it, from the 2x display.

@@ -367,13 +367,9 @@ jobs:
     # ci/readme-pictures/retina-display.m adds a 2x one first. To update the README: dispatch this, copy the PNGs
     # from the artifact (or decode them from the log) into img/, look at each one, and commit them.
     readme-pictures:
-        name: README pictures (${{ matrix.runner }})
+        name: README pictures
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.readme_pictures }}
-        strategy:
-            fail-fast: false
-            matrix:
-                runner: [xcode-27, macos-26]
-        runs-on: ${{ matrix.runner }}
+        runs-on: macos-26
         timeout-minutes: 45
         steps:
             - uses: actions/checkout@v6.0.3
@@ -410,7 +406,7 @@ jobs:
               if: always()
               uses: actions/upload-artifact@v4
               with:
-                  name: readme-pictures-${{ matrix.runner }}
+                  name: readme-pictures
                   path: ${{ runner.temp }}/readme-pictures
                   if-no-files-found: warn
 
