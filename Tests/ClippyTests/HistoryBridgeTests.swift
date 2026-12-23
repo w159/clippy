@@ -121,7 +121,8 @@ final class HistoryBridgeTests: XCTestCase {
     }
 
     func testManyHelpersAtOnce() throws {
-        let clients = try (0..<8).map { _ in try client() }
+        // Each index, and so each client, is used by one iteration only.
+        nonisolated(unsafe) let clients = try (0..<8).map { _ in try client() }
         DispatchQueue.concurrentPerform(iterations: clients.count) { index in
             for _ in 0..<20 {
                 let rows = try? clients[index].rows("SELECT id FROM clips ORDER BY id LIMIT ?", [.integer(Int64(index + 1))])
