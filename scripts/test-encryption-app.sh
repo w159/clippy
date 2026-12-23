@@ -3,7 +3,8 @@
 # End-to-end check of history encryption with the built app: the bundled SQLCipher, the real
 # Keychain, the conversion at launch and the command line tool talking to the running app.
 #
-# For CI only. It uses the account's real Clippy history and Keychain item.
+# For CI only. It uses the account's real Clippy history and changes its default Keychain
+# while it runs.
 #
 # USAGE: scripts/test-encryption-app.sh build/Clippy.app
 set -euo pipefail
@@ -52,7 +53,25 @@ json.dump(state, open(sys.argv[1], "w"))
 PY
 }
 
-trap 'stop_app KILL || true; security delete-generic-password -s "$SERVICE" >/dev/null 2>&1 || true' EXIT
+# A Keychain of our own, because macOS asks the user before an app reads an item that another
+# program made, unless the item lists the app - and changing that list takes the Keychain password.
+KEYCHAIN="$(mktemp -d)/clippy-e2e.keychain-db"
+KEYCHAIN_PASSWORD="e2e"
+OLD_DEFAULT="$(security default-keychain -d user | tr -d ' "')"
+OLD_LIST=()
+while IFS= read -r line; do OLD_LIST+=("$line"); done < <(security list-keychains -d user | tr -d '"' | sed 's/^ *//')
+cleanup() {
+    stop_app KILL || true
+    security default-keychain -d user -s "$OLD_DEFAULT" || true
+    security list-keychains -d user -s "${OLD_LIST[@]}" || true
+    security delete-keychain "$KEYCHAIN" || true
+}
+trap cleanup EXIT
+security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+security set-keychain-settings "$KEYCHAIN"  # never locks by itself
+security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+security list-keychains -d user -s "$KEYCHAIN" "${OLD_LIST[@]}"
+security default-keychain -d user -s "$KEYCHAIN"
 
 stop_app
 start_app
@@ -62,14 +81,17 @@ stop_app
 say "plain history holds the first clip"
 
 # What Settings does when you turn encryption on: a key in the Keychain and a request beside the database.
-/usr/bin/python3 - "$STATE" "$SERVICE" <<'PY'
+/usr/bin/python3 - "$STATE" "$SERVICE" "$KEYCHAIN" <<'PY'
 import hashlib, hmac, json, os, subprocess, sys
 key = os.urandom(32)
-subprocess.run(["security", "add-generic-password", "-U", "-A", "-a", "history-key", "-s", sys.argv[2], "-X", key.hex()], check=True)
+subprocess.run(["security", "add-generic-password", "-U", "-A", "-a", "history-key", "-s", sys.argv[2], "-X", key.hex(), sys.argv[3]], check=True)
 prk = hmac.new(bytes(32), key, hashlib.sha256).digest()
 okm = hmac.new(prk, b"clippy.history.fingerprint.v1" + b"\x01", hashlib.sha256).digest()
 json.dump({"version": 1, "phase": "turningOn", "fingerprint": okm[:16].hex()}, open(sys.argv[1], "w"))
 PY
+cdhash="$(codesign -dvvv "$APP" 2>&1 | sed -n 's/^CDHash=//p')"
+security set-generic-password-partition-list -S "apple-tool:,apple:,cdhash:$cdhash" -s "$SERVICE" \
+    -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
 
 start_app
 wait_for "the database to be encrypted" is_encrypted
