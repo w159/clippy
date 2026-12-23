@@ -29,6 +29,8 @@
 !Sources/**
 !Tests/
 !Tests/**
+!Vendor/
+!Vendor/**
 !docs/
 !docs/**
 !.agents/
