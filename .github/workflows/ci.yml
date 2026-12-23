@@ -389,6 +389,8 @@ jobs:
                       sleep 1
                   done
                   cat "$RUNNER_TEMP/retina-display.log"
+                  grep -q '^ready ' "$RUNNER_TEMP/retina-display.log" || sample retina-display 1 -mayDie || true
+                  system_profiler SPDisplaysDataType
                   grep -q '^ready ' "$RUNNER_TEMP/retina-display.log"
 
             - name: Take the pictures
@@ -396,6 +398,7 @@ jobs:
                   CLIPPY_UI_HARNESS: "1"
                   CLIPPY_README_PICTURES: "1"
                   CLIPPY_SCREENSHOT_DIR: ${{ runner.temp }}/readme-pictures
+              if: ${{ !cancelled() }}
               run: swift test --filter 'PanelHarnessTests/testReadmePictures'
 
             - name: Print the pictures to the log

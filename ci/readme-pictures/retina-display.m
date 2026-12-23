@@ -53,6 +53,7 @@ static CGDisplayModeRef copyRetinaMode(CGDirectDisplayID display) {
 
 int main(void) {
     @autoreleasepool {
+        setvbuf(stdout, NULL, _IOLBF, 0);  // the log shows how far a run got
         [NSApplication sharedApplication];  // connects to the window server
         Class descriptorClass = NSClassFromString(@"CGVirtualDisplayDescriptor");
         Class displayClass = NSClassFromString(@"CGVirtualDisplay");
@@ -64,7 +65,7 @@ int main(void) {
         }
 
         CGVirtualDisplayDescriptor *descriptor = [[descriptorClass alloc] init];
-        descriptor.queue = dispatch_get_main_queue();
+        descriptor.queue = dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0);
         descriptor.name = @"README pictures";
         descriptor.maxPixelsWide = 4 * kPointsWide;
         descriptor.maxPixelsHigh = 4 * kPointsHigh;
@@ -74,6 +75,7 @@ int main(void) {
         descriptor.serialNum = 1;
 
         CGVirtualDisplay *display = [[displayClass alloc] initWithDescriptor:descriptor];
+        printf("created display %u\n", display.displayID);
         CGVirtualDisplaySettings *settings = [[settingsClass alloc] init];
         settings.hiDPI = 1;
         // Both sizes, because the headers do not say whether a mode's size counts points or pixels.
@@ -85,6 +87,8 @@ int main(void) {
             fprintf(stderr, "macOS refused the virtual display\n");
             return 1;
         }
+
+        printf("applied the display's modes\n");
 
         // The window server lists the new display and its modes a moment later.
         CGDisplayModeRef mode = NULL;
@@ -103,7 +107,6 @@ int main(void) {
         }
         printf("ready %zux%zu %zux%zu\n", CGDisplayModeGetWidth(mode), CGDisplayModeGetHeight(mode),
                CGDisplayModeGetPixelWidth(mode), CGDisplayModeGetPixelHeight(mode));
-        fflush(stdout);
         CGDisplayModeRelease(mode);
         [NSRunLoop.mainRunLoop run];
     }
