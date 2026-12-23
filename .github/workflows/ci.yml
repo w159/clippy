@@ -366,6 +366,7 @@ jobs:
     # with invented sample clips (PanelHarnessTests+Readme.swift). Hosted runners have a 1x display, so
     # ci/readme-pictures/retina-display.m adds a 2x one first. To update the README: dispatch this, copy the PNGs
     # from the artifact (or decode them from the log) into img/, look at each one, and commit them.
+    # Intel, because GitHub kept dropping this job for lack of Apple silicon runners. It takes about 20 minutes there.
     readme-pictures:
         name: README pictures
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.readme_pictures }}

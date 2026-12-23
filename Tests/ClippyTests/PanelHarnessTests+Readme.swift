@@ -150,7 +150,6 @@ extension PanelHarnessTests {
         window.appearance = NSAppearance(named: appearance)
         window.contentView = NSHostingView(rootView: SettingsView(model: model).environment(\.appearsActive, true))
         present(window)
-        window.makeFirstResponder(nil)  // no focus ring around the search field
     }
 
     /// Saves the window with its shadow, as a person's own window screenshot has it, from the 2x display.
