@@ -16,7 +16,8 @@ final class RowRenderCacheTests: XCTestCase {
     }
 
     private func row(_ clip: Clip, selected: Bool = false, query: String = "", density: ClipDensity = .comfortable,
-                     showAppIcons: Bool = true) -> ClipRowView {
+                     showAppIcons: Bool = true,
+                     heights: RowHeightMetrics = RowHeightMetrics(bodyLine: 16, captionLine: 13)) -> ClipRowView {
         // Selection reaches the row through its flags, not through the model (the list passes isSelected: false).
         let model = ClipCardModel.make(
             clip: clip, isSelected: false, isPinned: false, isSensitive: false,
@@ -25,7 +26,7 @@ final class RowRenderCacheTests: XCTestCase {
             paste: {}, pastePlain: {}, togglePin: {}, delete: {}, beginRename: {},
             edit: nil, extractText: nil, findSimilar: nil)
         return ClipRowView(clip: clip, model: model, rowState: RowSelectionFlags(isSelected: selected, isCursor: selected),
-                           density: density, query: query, showAppIcons: showAppIcons, actions: actions)
+                           density: density, query: query, showAppIcons: showAppIcons, heights: heights, actions: actions)
     }
 
     // MARK: - Kind memo
@@ -143,6 +144,7 @@ final class RowRenderCacheTests: XCTestCase {
         XCTAssertFalse(reference == row(base, showAppIcons: false), "showAppIcons")
         XCTAssertFalse(reference == row(base, query: "hello"), "query")
         XCTAssertFalse(reference == row(base, density: .compact), "density")
+        XCTAssertFalse(reference == row(base, heights: RowHeightMetrics(bodyLine: 20, captionLine: 13)), "font size")
     }
 
     /// Selection is read by the row from its own flags, so it must not take part in `==`: otherwise `.equatable()`
@@ -155,7 +157,9 @@ final class RowRenderCacheTests: XCTestCase {
                                        isOCRRunning: false, query: "")
         let actions = ClipRowActions(paste: {}, pastePlain: {}, togglePin: {}, delete: {}, beginRename: {},
                                      edit: nil, extractText: nil, findSimilar: nil)
-        let selectedModelRow = ClipRowView(clip: base, model: model, density: .comfortable, query: "", actions: actions)
+        let selectedModelRow = ClipRowView(clip: base, model: model, density: .comfortable, query: "",
+                                           showAppIcons: true, heights: RowHeightMetrics(bodyLine: 16, captionLine: 13),
+                                           actions: actions)
         XCTAssertTrue(row(base) == selectedModelRow)
     }
 

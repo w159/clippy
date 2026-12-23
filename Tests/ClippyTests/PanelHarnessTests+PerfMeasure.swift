@@ -139,17 +139,29 @@ func perfFinishSampler(_ sampler: PerfSampler?, outputPath: String, phase: Strin
         return
     }
     let mainIndent = indent(lines[mainStart])
+    print("SAMPLE[\(phase)] \(lines[mainStart])")
+    // One line per place where the time divides: a frame that holds (nearly) all of its caller's samples is skipped
+    // unless it is Clippy's own, so the whole tree fits. Printed in full, a deep SwiftUI layout pass used up the
+    // line limit before the second half of an arrow press was reached. `<depth> <samples> <symbol> [module]`.
+    let floor = max(8, sampleCount(lines[mainStart]) / 100)
+    var path: [(depth: Int, count: Int)] = []
     var printed = 0
-    var cursor = mainStart
-    while cursor < lines.count, printed < 400 {
-        let line = lines[cursor]
-        if cursor > mainStart,
-           isTerminator(line) || (line.contains("Thread_") && indent(line) == mainIndent) { break }
-        if cursor == mainStart || sampleCount(line) >= 8 {
-            print("SAMPLE[\(phase)] \(line)")
-            printed += 1
-        }
-        cursor += 1
+    for line in lines[(mainStart + 1)...] where printed < 700 {
+        if isTerminator(line) || (line.contains("Thread_") && indent(line) == mainIndent) { break }
+        guard let digit = line.firstIndex(where: { $0.isNumber }) else { continue }
+        let depth = line.distance(from: line.startIndex, to: digit)
+        let count = sampleCount(line)
+        while let last = path.last, last.depth >= depth { path.removeLast() }
+        let caller = path.last?.count ?? 0
+        path.append((depth, count))
+        guard count >= floor else { continue }
+        let isClippy = line.contains("(in ClippyPackageTests)")
+        guard isClippy || Double(count) < Double(caller) * 0.97 else { continue }
+        let frame = line[digit...].drop { $0.isNumber }.trimmingCharacters(in: .whitespaces)
+        let symbol = frame.components(separatedBy: "  (in ")
+        let module = symbol.count > 1 ? symbol[1].prefix { $0 != ")" } : ""
+        print("SAMPLE[\(phase)] \(path.count) \(count) \(symbol[0].prefix(170)) [\(module)]")
+        printed += 1
     }
 
     // Inclusive samples per Clippy frame on the main thread (app code only, harness frames left out), so a view that

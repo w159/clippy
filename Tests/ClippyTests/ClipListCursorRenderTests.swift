@@ -272,13 +272,34 @@ final class ClipListCursorRenderTests: XCTestCase {
         let anyBody = anyPerRowBodyIDs()
         XCTAssertTrue(anyBody.isSubset(of: [oldID, newID]), "rows with any per-row body run: \(anyBody.sorted()), expected a subset of \([oldID, newID])")
         XCTAssertLessThanOrEqual(ClipListRenderProbe.previewBodyCount, 1, "the preview host renders once per move (0 when the column is hidden)")
+        // 3.0 re-ran both rows and rebuilt the inspector's glass buttons on every press.
+        XCTAssertEqual(ClipListRenderProbe.rowBodyCounts.values.reduce(0, +), 0,
+                       "selection is drawn by the row's small views, so a cursor move re-runs no row body")
+        XCTAssertEqual(ClipListRenderProbe.inspectorBarCount, 0,
+                       "moving between two text clips leaves the inspector's buttons alone")
     }
 
-    /// Ids of every row whose row, gate or decoration body ran since the last `reset()`.
-    private func anyPerRowBodyIDs() -> Set<Int64> {
-        Set(ClipListRenderProbe.rowBodyCounts.keys)
-            .union(ClipListRenderProbe.gateBodyCounts.keys)
-            .union(ClipListRenderProbe.decorationBodyCounts.keys)
+    /// The selection must still be drawn now that the row body does not read it: the row the cursor lands on
+    /// changes on screen, and changes back when the cursor leaves.
+    func testCursorMoveRedrawsTheSelectionOfBothRows() throws {
+        try openPanel()
+        pressAndSettle(.downArrow)
+        let before = try listPixels()
+        pressAndSettle(.downArrow)
+        XCTAssertNotEqual(before, try listPixels(), "moving the cursor must redraw the list")
+        pressAndSettle(.upArrow)
+        XCTAssertEqual(before, try listPixels(), "moving back must draw the same selection again")
+    }
+
+    /// The drawn pixels of the clip list (`list.column`), read from the panel's own view.
+    private func listPixels() throws -> Data {
+        let view = try XCTUnwrap(window.contentView)
+        let list = try XCTUnwrap(LayoutProbe.shared.frames["list.column"], "no list frame recorded")
+        // Probe frames count from the top, as a flipped view does.
+        let rect = view.isFlipped ? list : NSRect(x: list.minX, y: view.bounds.height - list.maxY, width: list.width, height: list.height)
+        let rep = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: rect))
+        view.cacheDisplay(in: rect, to: rep)
+        return try XCTUnwrap(rep.tiffRepresentation)
     }
 
     func testShiftDownArrowRendersAtMostThreeRows() throws {

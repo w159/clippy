@@ -79,6 +79,12 @@ final class PreviewDetailCache {
     }
 }
 
+/// Whether the inspector is scrolled away from its top. A plain class: writing it is not a state change.
+@MainActor
+final class InspectorScrollState {
+    var isScrolled = false
+}
+
 /// Optional right-hand preview column (LAY-11). Show it with
 /// `PreviewColumnPreferences.isVisible(panelWidth:enabled:)`; the width is user-resizable and persisted.
 struct ClipPreviewColumn: View {
@@ -98,6 +104,8 @@ struct ClipPreviewColumn: View {
     @State private var detailCache = PreviewDetailCache()
     /// What the Share button shares; one box for the column's lifetime (see `ClipShareBox`).
     @State private var shareBox = ClipShareBox()
+    /// Whether the user scrolled the column; a new clip scrolls back to the top only then.
+    @State private var scrollState = InspectorScrollState()
 
     /// Anchor at the top of the preview scroll content; a new clip scrolls back to it.
     static let topAnchorID = "clippy.preview.top"
@@ -167,7 +175,16 @@ struct ClipPreviewColumn: View {
                     .padding(space.three)
                 }
                 .scrollIndicators(.automatic)
-                .onChange(of: clip.id) { _, _ in proxy.scrollTo(Self.topAnchorID, anchor: .top) }
+                .onScrollGeometryChange(for: Bool.self) { geometry in
+                    geometry.contentOffset.y + geometry.contentInsets.top > 0.5
+                } action: { _, scrolled in
+                    scrollState.isScrolled = scrolled
+                }
+                // Only when there is something to scroll back: a `scrollTo` lays the column out a second time, and
+                // on almost every arrow press it is at the top already.
+                .onChange(of: clip.id) { _, _ in
+                    if scrollState.isScrolled { proxy.scrollTo(Self.topAnchorID, anchor: .top) }
+                }
             }
             actionBar(sensitive: sensitive, item: item, clip: clip)
                 .padding(.horizontal, space.three)
@@ -255,35 +272,15 @@ struct ClipPreviewColumn: View {
         }
     }
 
-    /// Paste (accent-filled), Quick Look and Share. Sensitive clips get Paste only.
+    /// The button bar. The share item changes with every clip, so it goes into the box instead of the bar's inputs.
     private func actionBar(sensitive: Bool, item: ClipPreviewItem, clip: Clip) -> some View {
         let shared = sensitive ? nil : ClipShareItem.make(clip: clip, item: item)
         shareBox.item = shared
-        return HStack(spacing: tokens.metrics.space.two) {
-            if let onPaste {
-                Button(action: onPaste) {
-                    // The system label color fails contrast on light accents such as gold.
-                    Label("Paste", systemImage: "arrow.down.doc").symbolRenderingMode(.monochrome)
-                        .foregroundStyle(tokens.onAccent).frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.glassProminent)
-                .tint(tokens.accent)
-                .accessibilityLabel("Paste selected clip")
-            }
-            if let onQuickLook, !sensitive {
-                // Icon buttons beside the one labeled primary action, as in Finder's and Photos' inspectors:
-                // a labeled Quick Look and Share squeezed Paste down to "P..." in a narrow column.
-                Button(action: onQuickLook) {
-                    Image(systemName: "eye").frame(width: 20)
-                }
-                .buttonStyle(.glass).tint(nil)
-                .help(clip.isImageLike ? "Open Image" : "Quick Look")
-                .accessibilityLabel(clip.isImageLike ? "Open selected image" : "Quick Look selected clip")
-            }
-            if shared != nil {
-                ClipShareButton(box: shareBox)
-            }
-        }
+        return InspectorActionBar(
+            isSensitive: sensitive, isImageLike: clip.isImageLike, canShare: shared != nil, shareBox: shareBox,
+            onPaste: onPaste, onQuickLook: onQuickLook
+        )
+        .equatable()
     }
 
     private var resizeHandle: some View {

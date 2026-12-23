@@ -18,7 +18,8 @@ struct ClipRowActions {
 }
 
 /// A11Y-01: one combined element per card or row, named actions instead of
-/// separate buttons, and a label that never contains masked content.
+/// separate buttons, and a label that never contains masked content. The selected state is added by
+/// `ClipSelectionAccessibilityModifier`, so selecting a row does not rebuild its actions.
 struct ClipAccessibilityModifier: ViewModifier {
     let model: ClipCardModel
     let actions: ClipRowActions
@@ -27,8 +28,6 @@ struct ClipAccessibilityModifier: ViewModifier {
         content
             .accessibilityElement(children: .combine)
             .accessibilityLabel(model.accessibilityLabel)
-            .accessibilityValue(model.accessibilityValue)
-            .accessibilityAddTraits(model.isSelected ? [.isButton, .isSelected] : .isButton)
             // The visual click only selects, so the hint is true only because the
             // default action below pastes. Keep the two together.
             .accessibilityHint("Activate to paste. Use actions for more.")
@@ -47,9 +46,26 @@ struct ClipAccessibilityModifier: ViewModifier {
     }
 }
 
+/// The part of the contract that follows selection: the value ("selected, pinned") and the traits. With a
+/// `rowState` it reads the row's live flag here, so only this modifier re-runs on a cursor move; without one it
+/// uses the model's own flag (cards, which redraw on selection anyway).
+struct ClipSelectionAccessibilityModifier: ViewModifier {
+    let model: ClipCardModel
+    let rowState: RowSelectionFlags?
+
+    func body(content: Content) -> some View {
+        let current = rowState.map { model.selected($0.isSelected) } ?? model
+        content
+            .accessibilityValue(current.accessibilityValue)
+            .accessibilityAddTraits(current.isSelected ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
 extension View {
     /// Applies the shared clip accessibility contract.
-    func clipAccessibility(model: ClipCardModel, actions: ClipRowActions) -> some View {
+    func clipAccessibility(model: ClipCardModel, actions: ClipRowActions,
+                           rowState: RowSelectionFlags? = nil) -> some View {
         modifier(ClipAccessibilityModifier(model: model, actions: actions))
+            .modifier(ClipSelectionAccessibilityModifier(model: model, rowState: rowState))
     }
 }

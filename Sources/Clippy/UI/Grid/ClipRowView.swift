@@ -44,8 +44,8 @@ struct ClipRowSignature: Equatable {
 struct ClipRowView: View, @MainActor Equatable {
     let clip: Clip
     let model: ClipCardModel
-    /// Live selection flags of this row. Read in `body` only; deliberately not part of `==`, so a cursor move
-    /// re-renders just the two rows whose flag flipped.
+    /// Live selection flags of this row, handed to the small views that draw them (`RowSelectionViews`). This
+    /// `body` never reads them, so a cursor move re-runs no row; deliberately not part of `==`.
     let rowState: RowSelectionFlags
     let density: ClipDensity
     let query: String
@@ -66,12 +66,13 @@ struct ClipRowView: View, @MainActor Equatable {
     let settings = AppSettings.shared
     /// `settings.showAppIcons` as read once by the list (each read hits UserDefaults).
     let showAppIcons: Bool
+    /// Font line heights, measured once per list build; decides whether the row's height is known up front.
+    let heights: RowHeightMetrics
     @State private var isHovering = false
     @State private var revealHeld = false
     @State private var thumbnail: NSImage?
 
     private var comfortable: Bool { density == .comfortable }
-    private var isSelected: Bool { rowState.isSelected }
     /// Hover only: the selected row keeps its full text. The keyboard has shortcuts and Cmd+K for the same actions.
     private var showsActions: Bool { isHovering }
     private var kind: ClipKind { clip.kind }
@@ -89,6 +90,7 @@ struct ClipRowView: View, @MainActor Equatable {
         clip: Clip, model: ClipCardModel, rowState: RowSelectionFlags = RowSelectionFlags(),
         density: ClipDensity, query: String, parsedQuery: ParsedQuery? = nil,
         showAppIcons: Bool = AppSettings.shared.showAppIcons,
+        heights: RowHeightMetrics = RowHeightMetrics(settings: .shared),
         actions: ClipRowActions,
         pinnedCategory: Category? = nil, isRenaming: Bool = false, setRenaming: @escaping (Bool) -> Void = { _ in },
         onRename: @escaping (String?) -> Void = { _ in }
@@ -97,6 +99,7 @@ struct ClipRowView: View, @MainActor Equatable {
         self.model = model
         self.rowState = rowState
         self.showAppIcons = showAppIcons
+        self.heights = heights
         self.density = density
         self.query = query
         self.parsedQuery = parsedQuery
@@ -122,7 +125,7 @@ struct ClipRowView: View, @MainActor Equatable {
     /// the row reads `rowState` itself (`model.isSelected` is normalized away).
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.signature == rhs.signature && lhs.model.selected(false) == rhs.model.selected(false)
-            && lhs.showAppIcons == rhs.showAppIcons && lhs.density == rhs.density
+            && lhs.showAppIcons == rhs.showAppIcons && lhs.density == rhs.density && lhs.heights == rhs.heights
             && lhs.query == rhs.query && lhs.isPinnedCategoryIcon == rhs.isPinnedCategoryIcon
             && lhs.isRenaming == rhs.isRenaming
             && (lhs.actions.edit == nil) == (rhs.actions.edit == nil)
@@ -135,24 +138,26 @@ struct ClipRowView: View, @MainActor Equatable {
         #if DEBUG
         let _ = ClipListRenderProbe.noteRow(clip.id)
         #endif
-        HStack(spacing: 8) {
-            leadingGlyph
-            VStack(alignment: .leading, spacing: 1) {
-                if isRenaming { renameField } else { contentLine }
-                if comfortable { metaLine }
+        RowHeightLayout(
+            fixedHeight: heights.fixedHeight(
+                density: density, titleBadge: model.isSensitive, metaBadge: model.matchedInOCR, isRenaming: isRenaming),
+            minHeight: comfortable ? GridMetrics.comfortableRowHeight : GridMetrics.compactRowHeight
+        ) {
+            HStack(spacing: 8) {
+                leadingGlyph
+                VStack(alignment: .leading, spacing: RowHeightMetrics.lineGap) {
+                    if isRenaming { renameField } else { contentLine }
+                    if comfortable { metaLine }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .layoutProbe("row.text")
+                trailingSlot
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .layoutProbe("row.text")
-            trailingSlot
+            .padding(.horizontal, 8)
+            .padding(.vertical, comfortable ? RowHeightMetrics.comfortablePadding : RowHeightMetrics.compactPadding)
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, comfortable ? 3 : 2)
-        .frame(minHeight: comfortable ? GridMetrics.comfortableRowHeight : GridMetrics.compactRowHeight)
-        .background(rowBackground, in: RoundedRectangle(cornerRadius: Self.rowRadius, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: Self.rowRadius, style: .continuous)
-                .strokeBorder(tokens.accent.opacity(0.7), lineWidth: isSelected ? 1.5 : 0)
-        )
+        .background { RowSelectionFill(rowState: rowState, isHovering: isHovering) }
+        .overlay { RowSelectionStroke(rowState: rowState) }
         .layoutProbe(comfortable ? "row.comfortable" : "row.compact")
         .contentShape(Rectangle())
         .onHover { hovering in
@@ -163,18 +168,13 @@ struct ClipRowView: View, @MainActor Equatable {
         .onDisappear { revealHeld = false }
         .onAppear { if model.isImageLike { OCRWarmupPolicy.shared.noteImageVisible() } }
         .animation(ClippyMotion.animation(.quick, reduce: reduceMotion), value: showsActions)
-        .clipAccessibility(model: model.selected(isSelected), actions: actions)
+        .clipAccessibility(model: model, actions: actions, rowState: rowState)
     }
 
     // MARK: - Pieces
 
     /// Rows sit directly on the list, as in any Mac list: only hover and selection draw a fill.
     static let rowRadius: CGFloat = 8
-
-    private var rowBackground: Color {
-        if isSelected { return tokens.accent.opacity(0.18) }
-        return isHovering ? tokens.textPrimary.opacity(0.06) : .clear
-    }
 
     private var glyphSide: CGFloat { comfortable ? 28 : 20 }
 
@@ -186,8 +186,7 @@ struct ClipRowView: View, @MainActor Equatable {
     /// Comfortable rows: a 28pt rounded tile. App icon with a kind badge in its corner,
     /// or the kind symbol on a tile tinted with the kind color.
     private var kindTile: some View {
-        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
-        return ZStack(alignment: .bottomTrailing) {
+        ZStack(alignment: .bottomTrailing) {
             if !model.isSensitive, let icon = appIcon {
                 Image(nsImage: icon).resizable().interpolation(.high).frame(width: 28, height: 28)
                 Image(systemName: visual.symbol)
@@ -197,31 +196,14 @@ struct ClipRowView: View, @MainActor Equatable {
                     .background(hue, in: Circle())
                     .offset(x: 2, y: 2)
             } else {
-                shape.fill(tileFill)
-                    .frame(width: 28, height: 28)
-                    .overlay {
-                        Image(systemName: visual.symbol)
-                            .font(.callout.weight(.semibold))
-                            .symbolRenderingMode(.hierarchical)
-                            .foregroundStyle(tileSymbol)
-                    }
+                RowKindTile(rowState: rowState, symbol: visual.symbol, hue: hue, onHue: onHue,
+                            isSensitive: model.isSensitive)
             }
         }
         .frame(width: 28, height: 28)
         .layoutProbe("row.tile")
         .accessibilityHidden(true)
         .help(visual.label)
-    }
-
-    /// Tinted by kind; filled with the kind color when the row is selected. Sensitive stays neutral.
-    private var tileFill: Color {
-        if model.isSensitive { return tokens.surfaceInset }
-        return isSelected ? hue : hue.opacity(0.16)
-    }
-
-    private var tileSymbol: Color {
-        if model.isSensitive { return tokens.textSecondary }
-        return isSelected ? onHue : hue
     }
 
     @ViewBuilder
@@ -349,19 +331,16 @@ struct ClipRowView: View, @MainActor Equatable {
             if showsActions {
                 hoverActions.layoutProbe("row.actions")
             } else {
-                ViewThatFits(in: .horizontal) {
-                    metadata(showApp: true)
-                    metadata(showApp: false)
-                }
+                metadata
             }
         }
         .fixedSize(horizontal: true, vertical: false)
         .layoutPriority(3)
     }
 
-    private func metadata(showApp: Bool) -> some View {
+    private var metadata: some View {
         HStack(spacing: 6) {
-            if showApp, !comfortable, let name = clip.sourceAppName {
+            if !comfortable, let name = clip.sourceAppName {
                 Text(name).font(PanelTypography.metadata(settings)).foregroundStyle(tokens.textSecondary).lineLimit(1).frame(maxWidth: 90)
             }
             if model.matchedInOCR, !comfortable { ClippyBadge("OCR") }

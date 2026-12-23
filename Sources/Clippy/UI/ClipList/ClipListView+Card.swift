@@ -11,6 +11,7 @@ struct RowEnvironment {
     let suggestionsEnabled: Bool
     let aiEnabled: Bool
     let showAppIcons: Bool
+    let rowHeights: RowHeightMetrics
 
     @MainActor
     init(settings: AppSettings, density: ClipDensity) {
@@ -18,6 +19,7 @@ struct RowEnvironment {
         suggestionsEnabled = settings.suggestionsEnabled
         aiEnabled = settings.aiEnabled
         showAppIcons = settings.showAppIcons
+        rowHeights = RowHeightMetrics(settings: settings)
     }
 }
 
@@ -174,6 +176,7 @@ extension ClipListView {
                     query: highlightQuery,
                     parsedQuery: parsedQuery,
                     showAppIcons: env.showAppIcons,
+                    heights: env.rowHeights,
                     actions: ClipRowActions(
                         paste: { onPaste(clip, settings.pastePlainTextByDefault) },
                         pastePlain: { onPaste(clip, true) },

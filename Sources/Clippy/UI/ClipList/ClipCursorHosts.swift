@@ -63,6 +63,7 @@ enum ClipListRenderProbe {
         gateEqualsCalls = 0
         gateEqualsFalse = 0
         gateInits = 0
+        inspectorBarCount = 0
         ClipQueryParseCounter.reset()
     }
 
@@ -77,6 +78,10 @@ enum ClipListRenderProbe {
     static func noteVisibleClipsCall() { visibleClipsCallCount += 1 }
     /// `ClipQueryParser.parse` calls from any thread (the search runs off the main actor).
     static var parseCount: Int { ClipQueryParseCounter.count }
+
+    /// `InspectorActionBar` body runs.
+    static var inspectorBarCount = 0
+    static func noteInspectorBar() { inspectorBarCount += 1 }
 
     static func noteParent() { parentBodyCount += 1 }
     static func notePreview() { previewBodyCount += 1 }
