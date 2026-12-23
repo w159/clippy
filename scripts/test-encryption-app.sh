@@ -28,6 +28,8 @@ wait_for() { # description, command...
     for _ in $(seq 1 60); do if "$@"; then return 0; fi; sleep 0.5; done
     fail "timed out waiting: $what"
 }
+# Files under Clippy's folder that hold clip text anyone could read. Sockets cannot be searched.
+readable_files() { find "$SUPPORT" -type f -exec grep -lF "$MARKER" {} + || true; }
 start_app() { open "$APP"; wait_for "Clippy to run" pgrep -qx Clippy; }
 stop_app() {
     pkill "-${1:-TERM}" -x Clippy || true
@@ -78,6 +80,7 @@ start_app
 copy_until_listed "$MARKER one"
 is_plain || fail "the history should start out plain"
 stop_app
+[[ -n "$(readable_files)" ]] || fail "the search for readable clip text finds nothing in a plain history"
 say "plain history holds the first clip"
 
 # What Settings does when you turn encryption on: a key in the Keychain and a request beside the database.
@@ -97,7 +100,8 @@ start_app
 wait_for "the database to be encrypted" is_encrypted
 wait_for "the command line tool to see the first clip through Clippy" lists "$MARKER one"
 copy_until_listed "$MARKER two"
-if grep -rlF "$MARKER" "$SUPPORT"; then fail "clip text is readable on disk"; fi
+leaks="$(readable_files)"
+[[ -z "$leaks" ]] || fail "clip text is readable on disk: $leaks"
 grep -q '"on"' "$STATE" || fail "the state is not 'on'"
 say "encrypted; both clips listed through Clippy; no clip text readable on disk"
 
