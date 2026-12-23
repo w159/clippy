@@ -369,7 +369,7 @@ jobs:
     readme-pictures:
         name: README pictures
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.readme_pictures }}
-        runs-on: macos-26
+        runs-on: macos-26-intel
         timeout-minutes: 45
         steps:
             - uses: actions/checkout@v6.0.3
