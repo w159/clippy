@@ -403,6 +403,115 @@ final class HistoryEncryptionTests: XCTestCase {
         XCTAssertEqual(try fixture.contents(key: store.key), before)
     }
 
+    /// Turning off with one file that cannot be converted: the history is plain and usable, and that
+    /// file is neither lost nor overwritten, whatever happens to the key in between.
+    func testAFileLeftOverFromTurningOffIsNeverLost() throws {
+        let fixture = try HistoryFixture(self)
+        try fixture.fill(clips: 20)
+        let before = try fixture.contents(key: nil)
+        try fixture.turnOn(store)
+        let sidecar = fixture.mediaURL.appendingPathComponent(MediaStore.sidecarDirectoryName, isDirectory: true)
+        let flags = sidecar.appendingPathComponent(SensitiveFlagStore.fileName)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: flags.path)
+        try fixture.turnOff(store)
+        XCTAssertEqual(fixture.phase, .turningOff)
+        XCTAssertFalse(HistoryEncryption.isActive, "new files are plain again")
+        XCTAssertFalse(try fixture.openDatabase().isEncrypted)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: flags.path)
+        XCTAssertNoThrow(try ProtectedFile.read(flags), "still readable with the key")
+
+        // Turned on again and cancelled: the file must not be forgotten.
+        try HistoryEncryption.requestTurnOn(recoveryCode: .random(), in: fixture.support, keyStore: store)
+        HistoryEncryption.cancelRequest(in: fixture.support)
+        XCTAssertEqual(fixture.phase, .turningOff)
+
+        // Without the key Clippy still starts, and does not write over what it cannot read.
+        let sealed = try Data(contentsOf: flags)
+        store.refusal = .keychain(errSecAuthFailed)
+        try HistoryEncryption.prepare(support: fixture.support, keyStore: store)
+        SensitiveFlagStore(directory: sidecar).setOverride(key: "t-other", isSensitive: true)
+        XCTAssertEqual(try Data(contentsOf: flags), sealed)
+        store.refusal = nil
+        let key = store.key
+        store.key = nil
+        XCTAssertThrowsError(try HistoryEncryption.requestTurnOn(recoveryCode: .random(), in: fixture.support, keyStore: store),
+                             "a new key would put the file out of reach")
+        store.key = key
+
+        try HistoryEncryption.prepare(support: fixture.support, keyStore: store)
+        XCTAssertEqual(fixture.phase, .off)
+        XCTAssertFalse(try fixture.files().contains(where: ProtectedFile.isSealed))
+        XCTAssertEqual(try fixture.contents(key: nil), before)
+    }
+
+    /// A turn-off that fails after the readable copy was written must not leave that copy behind.
+    func testAFailedTurnOffLeavesNothingReadable() throws {
+        let fixture = try HistoryFixture(self)
+        try fixture.fill(clips: 20)
+        let before = try fixture.contents(key: nil)
+        try fixture.turnOn(store)
+        for step in [HistoryConverter.Step.databaseExported, .databaseVerified] {
+            try HistoryEncryption.requestTurnOff(in: fixture.support)
+            try HistoryEncryption.prepare(support: fixture.support, keyStore: store) { key in
+                var converter = HistoryConverter(support: fixture.support, key: key)
+                converter.onStep = { if $0 == step { throw CocoaError(.fileWriteOutOfSpace) } }
+                return converter
+            }
+            XCTAssertEqual(fixture.phase, .on)
+            XCTAssertNotNil(try HistoryEncryption.loadState(in: fixture.support)?.lastProblem)
+            XCTAssertEqual(try fixture.readableFiles(), [])
+            XCTAssertEqual(try fixture.leftovers(), [])
+        }
+        // One left by a process that was killed is found at the next start.
+        try Data("SQLite format 3 \(HistoryFixture.marker)".utf8)
+            .write(to: fixture.databaseURL.appendingPathExtension("converting"))
+        try HistoryEncryption.prepare(support: fixture.support, keyStore: store)
+        XCTAssertEqual(fixture.phase, .on)
+        XCTAssertEqual(try fixture.readableFiles(), [])
+        XCTAssertEqual(try fixture.contents(key: store.key), before)
+    }
+
+    /// A live file can be damaged or edited while the backup of it is still good.
+    func testAGoodBackupFileIsNotReplacedByAChangedLiveFile() throws {
+        let fixture = try HistoryFixture(self)
+        try fixture.fill(clips: 5, images: 1)
+        let live = try XCTUnwrap(try fixture.files().first {
+            $0.pathExtension == "png" && !$0.path.contains("Backups") && !$0.path.contains("-thumb")
+        })
+        try Data("changed".utf8).write(to: live)
+        let before = try fixture.contents(key: nil)
+        try fixture.turnOn(store)
+        XCTAssertEqual(try fixture.contents(key: store.key), before)
+        try fixture.turnOff(store)
+        XCTAssertEqual(try fixture.contents(key: nil), before)
+    }
+
+    func testBackupsKeepTheirDatesAndForeignOnesAreLeftAlone() throws {
+        let fixture = try HistoryFixture(self)
+        try fixture.fill(clips: 5)
+        let backup = try XCTUnwrap(HistoryConverter.backupFolders(in: fixture.support).first)
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        try FileManager.default.setAttributes([.creationDate: date], ofItemAtPath: backup.appendingPathComponent("clippy.sqlite").path)
+
+        // A backup from another Mac, encrypted with its key.
+        let other = try HistoryFixture(self)
+        try other.fill(clips: 5)
+        try other.turnOn(MemoryKeyStore())
+        let foreign = backup.deletingLastPathComponent().appendingPathComponent("clippy-foreign", isDirectory: true)
+        try FileManager.default.copyItem(at: XCTUnwrap(HistoryConverter.backupFolders(in: other.support).first), to: foreign)
+        let foreignHash = HistoryFixture.hash(try Data(contentsOf: foreign.appendingPathComponent("clippy.sqlite")))
+
+        try fixture.turnOn(store)
+        XCTAssertEqual(fixture.phase, .on)
+        try fixture.turnOff(store)
+        XCTAssertEqual(fixture.phase, .off, "a backup with another key must not keep encryption from being turned off")
+        XCTAssertEqual(HistoryFixture.hash(try Data(contentsOf: foreign.appendingPathComponent("clippy.sqlite"))), foreignHash)
+        let database = try fixture.openDatabase()
+        let snapshot = try XCTUnwrap(database.listBackups().first { $0.id == backup.lastPathComponent })
+        XCTAssertEqual(snapshot.createdAt.timeIntervalSince1970, date.timeIntervalSince1970, accuracy: 1)
+        try database.dbQueue.close()
+    }
+
     // MARK: - Interruptions
 
     private struct Stopped: Error {}

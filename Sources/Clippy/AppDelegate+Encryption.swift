@@ -15,10 +15,7 @@ extension AppDelegate {
             alert.messageText = "Clippy cannot open your encrypted history."
             alert.informativeText = "\(message)\n\nEnter your recovery code, or try the Keychain again. Nothing is deleted."
             alert.alertStyle = .critical
-            let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
-            field.placeholderString = "XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
-            field.font = .monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
-            field.setAccessibilityLabel("Recovery code")
+            let field = RecoveryCodeField.make()
             alert.accessoryView = field
             alert.addButton(withTitle: "Unlock")
             alert.addButton(withTitle: "Try Again")
@@ -45,6 +42,40 @@ extension AppDelegate {
             }
             message = ClipDatabase.loadError?.localizedDescription ?? message
         }
+    }
+}
+
+/// Asks for the recovery code of a backup that this Mac has no key for.
+@MainActor
+enum BackupRecoveryCodePrompt {
+    /// Nil when the user cancelled. `problem` is what went wrong with the last try.
+    static func ask(_ problem: String?) -> RecoveryCode? {
+        var problem = problem
+        while true {
+            let alert = NSAlert()
+            alert.messageText = "This backup was encrypted with another key."
+            alert.informativeText = [problem, "Enter the recovery code that was in use when the backup was made."]
+                .compactMap { $0 }.joined(separator: "\n\n")
+            let field = RecoveryCodeField.make()
+            alert.accessoryView = field
+            alert.addButton(withTitle: "Restore")
+            alert.addButton(withTitle: "Cancel")
+            alert.window.initialFirstResponder = field
+            guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+            if let code = RecoveryCode(typed: field.stringValue) { return code }
+            problem = HistoryEncryptionError.wrongRecoveryCode.localizedDescription
+        }
+    }
+}
+
+@MainActor
+private enum RecoveryCodeField {
+    static func make() -> NSTextField {
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
+        field.placeholderString = "XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
+        field.font = .monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+        field.setAccessibilityLabel("Recovery code")
+        return field
     }
 }
 

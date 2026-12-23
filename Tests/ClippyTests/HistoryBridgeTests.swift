@@ -105,6 +105,14 @@ final class HistoryBridgeTests: XCTestCase {
         XCTAssertThrowsError(try stalled.request(["op": "hello"]))
     }
 
+    func testAVeryLargeClipComesThrough() throws {
+        let text = String(repeating: "0123456789abcdef", count: 5 * 1024 * 1024)
+        var clip = makeTextClip(text)
+        try database.saveCapturedClip(&clip, cap: 10_000)
+        let row = try client().rows("SELECT contentText FROM clips WHERE id = ?", [.integer(XCTUnwrap(clip.id))]).first
+        XCTAssertEqual(row?["contentText"]?.string?.utf8.count, text.utf8.count)
+    }
+
     func testSwitchingItOffClosesEveryConnection() throws {
         let client = try client()
         server.stop()
@@ -283,6 +291,46 @@ final class EncryptedHistoryCopiesTests: XCTestCase {
         }
         try check(database, "a refused restore changes nothing")
         try database.dbQueue.close()
+    }
+
+    /// A copy of a backup on another Mac, where the Keychain has another key or none.
+    func testABackupFromAnotherMacOpensWithItsRecoveryCode() throws {
+        let origin = try HistoryFixture(self)
+        try origin.fill(clips: 30, images: 2)
+        let code = try origin.turnOn(store)
+        let folder = try XCTUnwrap(HistoryConverter.backupFolders(in: origin.support).first)
+        // One converted when encryption was turned on, and one made while it was on.
+        let database = try origin.openDatabase()
+        let made = try database.createBackup().url
+        try database.dbQueue.close()
+        HistoryEncryption.activate(nil)
+
+        let away = try HistoryFixture(self)
+        try away.fill(clips: 1, images: 0)
+        for encrypted in [false, true] {
+            let awayStore = MemoryKeyStore()
+            if encrypted { try away.turnOn(awayStore) }
+            let other = try away.openDatabase()
+            for url in [folder, made] {
+                let snapshot = BackupSnapshot(url: url, createdAt: Date(), databaseBytes: 0)
+                try other.dbQueue.write { try $0.execute(sql: "DELETE FROM clips") }
+                XCTAssertThrowsError(try other.restoreBackup(snapshot, keyStore: awayStore)) {
+                    XCTAssertEqual($0 as? HistoryEncryptionError, encrypted ? .wrongKey : .keyMissing)
+                }
+                XCTAssertThrowsError(try other.restoreBackup(snapshot, recoveryCode: .random(), keyStore: awayStore)) {
+                    XCTAssertEqual($0 as? HistoryEncryptionError, .wrongRecoveryCode)
+                }
+                XCTAssertEqual(try other.allClips().count, 0, "a refused restore changes nothing")
+                try other.restoreBackup(snapshot, recoveryCode: code, keyStore: awayStore)
+                XCTAssertEqual(try other.allClips().count, 33)
+                let image = try XCTUnwrap(try other.allClips().first { $0.contentKind == .image }?.mediaFilename)
+                XCTAssertNotNil(NSImage(data: try other.media.data(for: image)))
+            }
+            let copies = (try? FileManager.default.contentsOfDirectory(atPath: ProtectedFile.readableDirectory.path)) ?? []
+            XCTAssertFalse(copies.contains { $0.hasPrefix("restore-") }, "the converted copy is removed again")
+            if encrypted { XCTAssertEqual(try away.readableFiles(), []) }
+            try other.dbQueue.close()
+        }
     }
 
     /// The same work on the same 10,000 clips, plain and encrypted. The printed numbers are the result.

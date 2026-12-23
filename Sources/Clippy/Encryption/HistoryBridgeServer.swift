@@ -117,7 +117,7 @@ final class HistoryBridgeServer: @unchecked Sendable {
         defer { session.close() }
         while true {
             connection.setTimeout(seconds: session.isInTransaction ? Self.transactionIdleSeconds : Self.idleSeconds)
-            guard let line = connection.readLine() else { return }
+            guard let line = connection.readLine(limit: HistoryBridge.maxRequestBytes) else { return }
             let reply = session.answer(line)
             guard let data = HistoryBridge.encode(reply), connection.write(data) else { return }
         }

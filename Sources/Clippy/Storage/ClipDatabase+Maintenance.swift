@@ -157,6 +157,9 @@ extension ClipDatabase {
             try destination.close()
             // APFS clones these, so the copy is near-instant and shares blocks.
             try fm.copyItem(at: mediaDirectory, to: folder.appendingPathComponent("media", isDirectory: true))
+            if key != nil {
+                HistoryEncryption.writeKeyFile(toBackup: folder, in: backupsDirectory.deletingLastPathComponent())
+            }
         } catch {
             try? fm.removeItem(at: folder)
             throw error
@@ -179,12 +182,18 @@ extension ClipDatabase {
     /// Replace the live database with a snapshot. The snapshot is integrity
     /// checked first (an unhealthy one is refused), and the current state is
     /// itself snapshotted so a restore is always reversible. Observers refresh.
-    func restoreBackup(_ snapshot: BackupSnapshot, keyStore: HistoryKeyStore = KeychainHistoryKeyStore()) throws {
+    /// `recoveryCode` opens a backup that was encrypted with a key this Mac does not have.
+    func restoreBackup(_ snapshot: BackupSnapshot, recoveryCode: RecoveryCode? = nil,
+                       keyStore: HistoryKeyStore = KeychainHistoryKeyStore()) throws {
         let fm = FileManager.default
         guard fm.fileExists(atPath: snapshot.databaseURL.path) else { throw BackupError.snapshotMissing }
         // Not read-only: a snapshot from an older build may still be in WAL mode,
         // and a read-only connection cannot create the sidecar files WAL needs.
-        let (source, scratch) = try openSnapshot(snapshot, keyStore: keyStore)
+        let liveKey = isEncrypted ? HistoryEncryption.key : nil
+        guard !isEncrypted || liveKey != nil else { throw HistoryEncryptionError.keyMissing }
+        let key = HistoryFormat.isEncryptedDatabase(atPath: snapshot.databaseURL.path)
+            ? try HistoryEncryption.backupKey(for: snapshot.url, code: recoveryCode, keyStore: keyStore) : nil
+        let (source, scratch) = try openSnapshot(snapshot, key: key, liveKey: liveKey)
         defer {
             try? source.close()
             if let scratch { try? fm.removeItem(at: scratch) }
@@ -203,7 +212,7 @@ extension ClipDatabase {
             for name in (try? fm.contentsOfDirectory(atPath: snapshot.mediaURL.path)) ?? [] {
                 let target = media.url(for: name)
                 if !fm.fileExists(atPath: target.path) {
-                    try restoreMedia(snapshot.mediaURL.appendingPathComponent(name), to: target, keyStore: keyStore)
+                    try restoreMedia(snapshot.mediaURL.appendingPathComponent(name), to: target, key: key, liveKey: liveKey)
                 }
             }
         }
@@ -211,15 +220,13 @@ extension ClipDatabase {
         try notifyExternalChanges()
     }
 
-    /// The snapshot, in the same form (plain or encrypted) as the live database: SQLite can only
-    /// copy between two of a kind. A snapshot of the other kind is converted on a throwaway
-    /// copy, never in place; the caller removes that copy's folder when it is done.
-    private func openSnapshot(_ snapshot: BackupSnapshot, keyStore: HistoryKeyStore) throws -> (source: DatabaseQueue, scratch: URL?) {
-        let sealed = HistoryFormat.isEncryptedDatabase(atPath: snapshot.databaseURL.path)
-        let key = try sealed || isEncrypted ? snapshotKey(keyStore) : nil
-        guard sealed != isEncrypted, let key else {
-            return (try DatabaseQueue(path: snapshot.databaseURL.path,
-                                      configuration: Self.makeConfiguration(key: sealed ? key : nil)), nil)
+    /// The snapshot, encrypted like the live database or plain like it: SQLite can only copy
+    /// between two of a kind. Any other snapshot is converted on a throwaway copy, never in
+    /// place; the caller removes that copy's folder when it is done.
+    private func openSnapshot(_ snapshot: BackupSnapshot, key: HistoryKey?, liveKey: HistoryKey?) throws
+        -> (source: DatabaseQueue, scratch: URL?) {
+        guard key != liveKey else {
+            return (try DatabaseQueue(path: snapshot.databaseURL.path, configuration: Self.makeConfiguration(key: key)), nil)
         }
         // Among the readable copies, which Clippy also removes at its next start if this is cut short.
         let folder = ProtectedFile.readableDirectory.appendingPathComponent("restore-\(UUID().uuidString)")
@@ -228,36 +235,35 @@ extension ClipDatabase {
         do {
             let copy = folder.appendingPathComponent(Self.snapshotDatabaseName)
             try FileManager.default.copyItem(at: snapshot.databaseURL, to: copy)
-            try HistoryConverter(support: folder, key: key).convertDatabase(at: copy, to: isEncrypted ? .encrypted : .plain)
-            return (try DatabaseQueue(path: copy.path,
-                                      configuration: Self.makeConfiguration(key: isEncrypted ? key : nil)), folder)
+            if let key { try HistoryConverter(support: folder, key: key).convertDatabase(at: copy, to: .plain) }
+            if let liveKey { try HistoryConverter(support: folder, key: liveKey).convertDatabase(at: copy, to: .encrypted) }
+            return (try DatabaseQueue(path: copy.path, configuration: Self.makeConfiguration(key: liveKey)), folder)
         } catch {
             try? FileManager.default.removeItem(at: folder)
             throw error
         }
     }
 
-    /// The key in use, or the one kept from when the history was encrypted.
-    private func snapshotKey(_ keyStore: HistoryKeyStore) throws -> HistoryKey {
-        if let key = HistoryEncryption.key { return key }
-        guard let key = try keyStore.read() else { throw HistoryEncryptionError.keyMissing }
-        return key
-    }
-
     /// Copies one media file (or the sidecar folder) out of a snapshot in the live history's form.
-    private func restoreMedia(_ source: URL, to target: URL, keyStore: HistoryKeyStore) throws {
+    private func restoreMedia(_ source: URL, to target: URL, key: HistoryKey?, liveKey: HistoryKey?) throws {
         let fm = FileManager.default
         if (try? source.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
             try fm.createDirectory(at: target, withIntermediateDirectories: true)
             for name in try fm.contentsOfDirectory(atPath: source.path) {
-                try restoreMedia(source.appendingPathComponent(name), to: target.appendingPathComponent(name), keyStore: keyStore)
+                try restoreMedia(source.appendingPathComponent(name), to: target.appendingPathComponent(name),
+                                 key: key, liveKey: liveKey)
             }
             return
         }
-        guard ProtectedFile.isSealed(source) != isEncrypted else { return try fm.copyItem(at: source, to: target) }
-        let cipher = HistoryCipher(key: try snapshotKey(keyStore))
-        let data = try cipher.open(Data(contentsOf: source))
-        try (isEncrypted ? cipher.seal(data) : data).write(to: target, options: .atomic)
+        let sealed = ProtectedFile.isSealed(source)
+        if sealed ? key != nil && key == liveKey : liveKey == nil { return try fm.copyItem(at: source, to: target) }
+        var data = try Data(contentsOf: source)
+        if sealed {
+            guard let key else { throw HistoryEncryptionError.keyMissing }
+            data = try HistoryCipher(key: key).open(data)
+        }
+        if let liveKey { data = try HistoryCipher(key: liveKey).seal(data) }
+        try data.write(to: target, options: .atomic)
     }
 
     private static func snapshotStamp(_ date: Date) -> String {

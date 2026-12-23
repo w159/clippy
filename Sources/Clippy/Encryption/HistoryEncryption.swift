@@ -21,6 +21,8 @@ enum HistoryEncryption {
         var phase: Phase
         var fingerprint: String
         var recovery: WrappedHistoryKey?
+        /// True when encryption was turned off but some files could not be converted back yet.
+        var leftovers: Bool?
         /// Why the last conversion did not happen or did not finish, for Settings to show.
         var lastProblem: String?
     }
@@ -32,16 +34,22 @@ enum HistoryEncryption {
     private struct Active: Sendable {
         let key: HistoryKey
         let cipher: HistoryCipher
+        let isSealing: Bool
     }
     private static let active = OSAllocatedUnfairLock<Active?>(initialState: nil)
 
-    /// Seals and opens files; nil while the history is not encrypted.
-    static var cipher: HistoryCipher? { active.withLock { $0?.cipher } }
-    static var key: HistoryKey? { active.withLock { $0?.key } }
-    static var isActive: Bool { active.withLock { $0 != nil } }
+    /// True while the history is encrypted.
+    static var isActive: Bool { active.withLock { $0?.isSealing ?? false } }
+    /// The key of an encrypted history; nil otherwise.
+    static var key: HistoryKey? { active.withLock { $0.flatMap { $0.isSealing ? $0.key : nil } } }
+    /// Seals what is written; nil while the history is not encrypted.
+    static var sealer: HistoryCipher? { active.withLock { $0.flatMap { $0.isSealing ? $0.cipher : nil } } }
+    /// Opens sealed files, also those left over after encryption was turned off.
+    static var opener: HistoryCipher? { active.withLock { $0?.cipher } }
 
-    static func activate(_ key: HistoryKey?) {
-        let value = key.map { Active(key: $0, cipher: HistoryCipher(key: $0)) }
+    /// `sealing` is false when the key only serves to read files left over from a turn-off.
+    static func activate(_ key: HistoryKey?, sealing: Bool = true) {
+        let value = key.map { Active(key: $0, cipher: HistoryCipher(key: $0), isSealing: sealing) }
         active.withLock { $0 = value }
     }
 
@@ -66,6 +74,14 @@ enum HistoryEncryption {
     /// embeddings and files handed over for a paste.
     static var contentCaches: [URL] {
         [LinkPreviewCache.defaultDirectory(), EmbeddingCache.defaultFileURL, PasteService.plainPasteDirectory]
+    }
+
+    /// Readable copies made for other apps that are normally gone when Clippy quits.
+    static var strayCopies: [URL] {
+        let temporary = FileManager.default.temporaryDirectory
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: temporary.path)) ?? []
+        return [ImageViewer.directory] + names.filter { $0.hasPrefix(QuickLookTempFiles.directoryPrefix) }
+            .map { temporary.appendingPathComponent($0, isDirectory: true) }
     }
 
     static func stateURL(in support: URL) -> URL { support.appendingPathComponent(stateFileName) }
@@ -94,14 +110,20 @@ enum HistoryEncryption {
     /// the Keychain, so backups encrypted with it earlier stay readable.
     static func requestTurnOn(recoveryCode: RecoveryCode, in support: URL = defaultSupportDirectory,
                               keyStore: HistoryKeyStore = KeychainHistoryKeyStore()) throws {
+        let old = try loadState(in: support)
         let key: HistoryKey
         if let existing = try keyStore.read() {
+            if old?.leftovers == true, old?.fingerprint != existing.fingerprint { throw HistoryEncryptionError.wrongKey }
             key = existing
+        } else if old?.leftovers == true {
+            // Files are still sealed with that key; a new one would put them out of reach.
+            throw HistoryEncryptionError.keyMissing
         } else {
             key = .random()
             try keyStore.save(key)
         }
-        try save(State(phase: .turningOn, fingerprint: key.fingerprint, recovery: recoveryCode.wrap(key)), in: support)
+        try save(State(phase: .turningOn, fingerprint: key.fingerprint, recovery: recoveryCode.wrap(key),
+                       leftovers: old?.leftovers), in: support)
     }
 
     /// Asks for the conversion back to plain files at the next launch.
@@ -117,7 +139,7 @@ enum HistoryEncryption {
     static func cancelRequest(in support: URL = defaultSupportDirectory) {
         guard var state = try? loadState(in: support) else { return }
         switch state.phase {
-        case .turningOn: state.phase = .off
+        case .turningOn: state.phase = state.leftovers == true ? .turningOff : .off
         case .turningOff: state.phase = .turningOn
         case .off, .on: return
         }
@@ -130,6 +152,48 @@ enum HistoryEncryption {
         var state = try loadState(in: support) ?? State(phase: .on, fingerprint: key.fingerprint)
         state.recovery = try code.wrap(key)
         try save(state, in: support)
+        updateBackupKeyFiles(in: support)
+    }
+
+    // MARK: - Backups
+
+    /// Puts what a recovery code needs beside an encrypted backup, so that a copy of the backup
+    /// can be opened with the code when this Mac or its Keychain is gone. Holds no secret.
+    static func writeKeyFile(toBackup folder: URL, in support: URL) {
+        guard let state = try? loadState(in: support) else { return }
+        do {
+            try save(State(phase: .on, fingerprint: state.fingerprint, recovery: state.recovery), in: folder)
+        } catch {
+            ClippyLog.error("Could not write the key file of a backup: \(error)", category: ClippyLog.storage)
+        }
+    }
+
+    /// Brings the key files of all backups in line with their databases.
+    private static func updateBackupKeyFiles(in support: URL) {
+        guard let state = try? loadState(in: support) else { return }
+        for folder in HistoryConverter.backupFolders(in: support) {
+            let database = folder.appendingPathComponent(ClipDatabase.snapshotDatabaseName)
+            if !HistoryFormat.isEncryptedDatabase(atPath: database.path) {
+                try? FileManager.default.removeItem(at: stateURL(in: folder))
+            } else if ((try? loadState(in: folder))?.fingerprint ?? state.fingerprint) == state.fingerprint {
+                writeKeyFile(toBackup: folder, in: support)
+            }
+        }
+    }
+
+    /// The key that opens `folder`'s backup: the one in use, the one in the Keychain, or the one
+    /// its own key file gives for `code`.
+    static func backupKey(for folder: URL, code: RecoveryCode?, keyStore: HistoryKeyStore) throws -> HistoryKey {
+        let file = try? loadState(in: folder)
+        if let code {
+            guard let file, let wrapped = file.recovery else { throw HistoryEncryptionError.noRecoveryCode }
+            return try code.unwrap(wrapped)
+        }
+        let known = [key, try? keyStore.read()].compactMap { $0 }
+        guard let first = known.first else { throw HistoryEncryptionError.keyMissing }
+        guard let file else { return first }
+        guard let match = known.first(where: { $0.fingerprint == file.fingerprint }) else { throw HistoryEncryptionError.wrongKey }
+        return match
     }
 
     /// Puts the key back in the Keychain from a recovery code.
@@ -147,12 +211,13 @@ enum HistoryEncryption {
 
     /// Runs before the database opens: loads the key and finishes any conversion that was
     /// asked for or interrupted. Throws only when an encrypted history cannot be opened.
-    /// `caches` are removed on a conversion: they hold readable traces of clips.
-    static func prepare(support: URL = defaultSupportDirectory, caches: [URL] = [],
+    /// `caches` hold readable traces of clips and are removed on a conversion. `strays` are
+    /// readable copies a crash may have left behind, removed at every start while encrypted.
+    static func prepare(support: URL = defaultSupportDirectory, caches: [URL] = [], strays: [URL] = [],
                         keyStore: HistoryKeyStore = KeychainHistoryKeyStore(),
                         converter: (HistoryKey) -> HistoryConverter? = { _ in nil }) throws {
         let databaseURL = support.appendingPathComponent(ClipDatabase.snapshotDatabaseName)
-        var state = try loadState(in: support)
+        let state = try loadState(in: support)
         let encrypted = HistoryFormat.isEncryptedDatabase(atPath: databaseURL.path)
         guard encrypted || (state.map { $0.phase != .off } ?? false) else {
             activate(nil)
@@ -165,13 +230,22 @@ enum HistoryEncryption {
             if let state, state.fingerprint != stored.fingerprint { throw HistoryEncryptionError.wrongKey }
             key = stored
         } catch {
-            // Nothing is encrypted yet, so nothing is out of reach: carry on without encryption.
-            guard !encrypted, state?.phase == .turningOn else { throw error }
-            giveUpTurningOn(&state, because: error, in: support)
+            guard !encrypted, var current = state else { throw error }
+            if current.phase == .turningOn {
+                // Nothing is encrypted yet, so nothing is out of reach: carry on without encryption.
+                giveUpTurningOn(current, key: nil, because: error, in: support)
+                return
+            }
+            // Only a few files are still encrypted. They wait for the key; the history itself opens.
+            guard current.phase == .turningOff, current.leftovers == true else { throw error }
+            activate(nil)
+            current.lastProblem = "Some files are still encrypted. \(error.localizedDescription)"
+            try? save(current, in: support)
             return
         }
         activate(key)
         ProtectedFile.removeReadableCopies()
+        strays.forEach { try? FileManager.default.removeItem(at: $0) }
 
         var current = state ?? State(phase: .off, fingerprint: key.fingerprint)
         // A database copied into place by hand can disagree with the setting. Encryption then stays
@@ -179,6 +253,8 @@ enum HistoryEncryption {
         let wasOn = current.phase == .on
         if encrypted, current.phase == .off { current.phase = .turningOn }
         if wasOn, !encrypted, ClipDatabase.fileHasContent(databaseURL) { current.phase = .turningOn }
+        // A readable copy of the database that a failed or interrupted conversion left behind.
+        if wasOn, HistoryConverter.hasUnfinishedDatabase(in: support) { current.phase = .turningOn }
         guard current.phase == .turningOn || current.phase == .turningOff else {
             if current != state { try save(current, in: support) }
             return
@@ -200,13 +276,20 @@ enum HistoryEncryption {
                 // launch tries them again.
                 let files = report.failedFiles == 1 ? "1 file" : "\(report.failedFiles) files"
                 current.lastProblem = "\(files) could not be converted. Clippy tries again when it next starts."
+                if !turningOn {
+                    current.leftovers = true
+                    activate(key, sealing: false)
+                }
                 try save(current, in: support)
+                updateBackupKeyFiles(in: support)
                 ClippyLog.error("History conversion left \(report.failedFiles) files unconverted", category: ClippyLog.storage)
                 return
             }
             current.phase = turningOn ? .on : .off
             current.lastProblem = nil
+            current.leftovers = nil
             try save(current, in: support)
+            updateBackupKeyFiles(in: support)
             if !turningOn { activate(nil) }
             ClippyLog.info("History \(turningOn ? "encrypted" : "decrypted"): \(report.convertedFiles) files",
                            category: ClippyLog.storage)
@@ -220,24 +303,30 @@ enum HistoryEncryption {
                 current.lastProblem = "The database is not encrypted yet. \(error.localizedDescription)"
                 try save(current, in: support)
             } else if turningOn, !nowEncrypted {
-                state = current
-                giveUpTurningOn(&state, because: error, in: support)
+                giveUpTurningOn(current, key: key, because: error, in: support)
             } else if !turningOn, nowEncrypted {
                 current.phase = .on
                 current.lastProblem = "Encryption was not turned off. \(error.localizedDescription)"
                 try save(current, in: support)
             } else {
                 current.lastProblem = error.localizedDescription
+                if !turningOn {
+                    current.leftovers = true
+                    activate(key, sealing: false)
+                }
                 try save(current, in: support)
             }
         }
     }
 
-    private static func giveUpTurningOn(_ state: inout State?, because error: Error, in support: URL) {
-        activate(nil)
-        state?.phase = .off
-        state?.lastProblem = "Encryption was not turned on. \(error.localizedDescription)"
-        guard let state else { return }
+    /// Goes on without encryption. Files left over from an earlier turn-off stay readable with
+    /// `key`, and the next launch tries them again.
+    private static func giveUpTurningOn(_ state: State, key: HistoryKey?, because error: Error, in support: URL) {
+        var state = state
+        let hasLeftovers = state.leftovers == true
+        activate(hasLeftovers ? key : nil, sealing: false)
+        state.phase = hasLeftovers ? .turningOff : .off
+        state.lastProblem = "Encryption was not turned on. \(error.localizedDescription)"
         do { try save(state, in: support) } catch {
             ClippyLog.error("Could not save the encryption state: \(error)", category: ClippyLog.storage)
         }

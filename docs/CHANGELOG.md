@@ -6,6 +6,7 @@
 
 - Settings > Privacy & Security > Encryption encrypts your saved history: clips, images, stored files, drafts, the assistant conversation and backups. It is off by default. The key is kept in your Keychain, and you get a recovery code in case it is ever lost.
 - Clippy restarts to turn it on or off and converts the history before it opens it. The original stays until the converted copy matches it value for value, so a crash, a power cut or a full disk leaves your history as it was. If another program has the history open, Clippy names it and changes nothing.
+- Each encrypted backup can be opened on another Mac with the recovery code that was in use when it was made. A backup in the other form, plain or encrypted, is converted when you restore it.
 - The command line tool and the MCP server keep working through the running app, and you can switch that off. While encryption is on they need Clippy to be open.
 - Spotlight does not show clips while encryption is on. Exported archives and the iCloud copy are not encrypted, and neither are snippets, scripts and AI actions.
 - The database library is now SQLCipher, through a copy of GRDB in `Vendor/`. A history that is not encrypted stays an ordinary SQLite file.

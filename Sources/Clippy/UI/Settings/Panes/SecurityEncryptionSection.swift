@@ -15,7 +15,7 @@ struct SecurityEncryptionSection: View {
 
     private static let footer = "Encrypts clips, images, drafts and backups on this Mac, so copied files are unreadable and "
         + "other programs cannot open them. It does not protect an unlocked Mac, exported archives, iCloud sync, "
-        + "or copies made before you turned it on. Spotlight does not show clips while this is on."
+        + "snippets, scripts, or copies made before you turned it on. Spotlight does not show clips while this is on."
 
     var body: some View {
         PaneSection("Encryption", footer: Self.footer) {

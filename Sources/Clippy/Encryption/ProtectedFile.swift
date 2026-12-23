@@ -5,21 +5,27 @@ import ImageIO
 /// are sealed; reads work on sealed and plain files alike, so callers need not know which it is.
 enum ProtectedFile {
     /// True when the file on disk is sealed. Reads the first bytes only.
-    static func isSealed(_ url: URL) -> Bool {
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
+    static func isSealed(_ url: URL) -> Bool { (try? checkSealed(url)) ?? false }
+
+    /// `isSealed` for callers that must not take an unreadable file for a plain one.
+    static func checkSealed(_ url: URL) throws -> Bool {
+        let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
-        return (try? handle.read(upToCount: HistoryCipher.magic.count)) == HistoryCipher.magic
+        return try handle.read(upToCount: HistoryCipher.magic.count) == HistoryCipher.magic
     }
 
     static func read(_ url: URL) throws -> Data {
         let data = try Data(contentsOf: url, options: .mappedIfSafe)
         guard HistoryCipher.isSealed(data) else { return data }
-        guard let cipher = HistoryEncryption.cipher else { throw HistoryEncryptionError.keyMissing }
+        guard let cipher = HistoryEncryption.opener else { throw HistoryEncryptionError.keyMissing }
         return try cipher.open(data)
     }
 
     static func write(_ data: Data, to url: URL) throws {
-        let stored = try HistoryEncryption.cipher?.seal(data) ?? data
+        // Never replaces a sealed file whose content is out of reach: whoever writes here read
+        // nothing from it and would throw away what it holds.
+        if isSealed(url) { _ = try read(url) }
+        let stored = try HistoryEncryption.sealer?.seal(data) ?? data
         try stored.write(to: url, options: .atomic)
     }
 

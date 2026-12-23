@@ -77,7 +77,7 @@ enum URLSchemeHandler {
 
     private static func add(_ text: String) -> ([Int64], String) {
         do {
-            let identifier = try ClipDatabase.shared.insertTextClip(text, sourceAppName: "URL Scheme")
+            let identifier = try ClipDatabase.loadShared().insertTextClip(text, sourceAppName: "URL Scheme")
             return ([identifier], "bytes=\(text.utf8.count)")
         } catch {
             return ([], "failed")

@@ -50,9 +50,11 @@ struct HistoryConverter {
         var report = Report()
         try convertDatabase(at: databaseURL, to: form)
 
-        let backups = ((try? fileManager.contentsOfDirectory(
-            at: ClipDatabase.backupsDirectory(forDatabaseAt: databaseURL), includingPropertiesForKeys: nil)) ?? [])
-            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+        // A backup made with another key (on another Mac, say) is left as it is.
+        let backups = Self.backupFolders(in: support).filter { folder in
+            guard let file = try? HistoryEncryption.loadState(in: folder) else { return true }
+            return file.fingerprint == key.fingerprint
+        }
         for backup in backups {
             let snapshot = backup.appendingPathComponent(ClipDatabase.snapshotDatabaseName)
             guard fileManager.fileExists(atPath: snapshot.path) else { continue }
@@ -85,6 +87,22 @@ struct HistoryConverter {
         return report
     }
 
+    static func backupFolders(in support: URL) -> [URL] {
+        let folder = ClipDatabase.backupsDirectory(forDatabaseAt: support.appendingPathComponent(ClipDatabase.snapshotDatabaseName))
+        let entries = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        return entries.sorted { $0.lastPathComponent < $1.lastPathComponent }
+    }
+
+    /// True when a conversion stopped with a second copy of some database still on disk.
+    static func hasUnfinishedDatabase(in support: URL) -> Bool {
+        ([support] + backupFolders(in: support)).contains { folder in
+            let database = folder.appendingPathComponent(ClipDatabase.snapshotDatabaseName)
+            return ["converting", "original"].contains {
+                FileManager.default.fileExists(atPath: database.appendingPathExtension($0).path)
+            }
+        }
+    }
+
     // MARK: - Files
 
     private static let temporarySuffix = ".converting"
@@ -113,16 +131,20 @@ struct HistoryConverter {
 
     /// Returns false when the file already had the wanted form.
     private func convertFile(at url: URL, to form: Form, sameContent: URL?) throws -> Bool {
-        guard ProtectedFile.isSealed(url) != (form == .encrypted) else { return false }
+        guard try ProtectedFile.checkSealed(url) != (form == .encrypted) else { return false }
         let modified = (try? fileManager.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
         let temporary = url.appendingPathExtension("converting")
         try? fileManager.removeItem(at: temporary)
-        if let sameContent {
-            // An APFS clone: backups keep sharing their blocks with the live files.
+        // Gone already when all went well.
+        defer { try? fileManager.removeItem(at: temporary) }
+        let cipher = HistoryCipher(key: key)
+        let data = try Data(contentsOf: url, options: .mappedIfSafe)
+        if let sameContent, let other = try? cipher.open(Data(contentsOf: sameContent, options: .mappedIfSafe)),
+           try cipher.open(data) == other {
+            // An APFS clone: backups keep sharing their blocks with the live files. Compared first,
+            // because a live file can be damaged or changed while the backup is still good.
             try fileManager.copyItem(at: sameContent, to: temporary)
         } else {
-            let cipher = HistoryCipher(key: key)
-            let data = try Data(contentsOf: url, options: .mappedIfSafe)
             let output = try form == .encrypted ? cipher.seal(data) : cipher.open(data)
             // Read back before the original goes: this is the only copy of the clip's bytes.
             try output.write(to: temporary)
@@ -167,12 +189,18 @@ struct HistoryConverter {
         do {
             try takeExclusiveAccess(source, path: url.path)
             try export(source, to: temporary, form: form)
+            // A backup's date is the creation date of its file.
+            let dates = try fileManager.attributesOfItem(atPath: url.path)
+                .filter { $0.key == .creationDate || $0.key == .modificationDate }
+            try fileManager.setAttributes(dates, ofItemAtPath: temporary.path)
             try DurableFile.sync(temporary)
             try onStep(.databaseVerified)
             // `source` still holds the exclusive lock here, so the file cannot change under the swap.
             try swap(temporary, into: url)
         } catch {
             try? source.close()
+            // When turning off it is readable, and nothing would come back for it.
+            removeDatabase(at: temporary)
             throw error
         }
         try source.close()

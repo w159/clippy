@@ -119,7 +119,7 @@ struct HistoryFixture {
         var found: [String: String] = [:]
         for url in try files() {
             let name = String(url.path.dropFirst(support.path.count + 1))
-            if name.hasSuffix("-wal") || name.hasSuffix("-shm") || name == HistoryEncryption.stateFileName { continue }
+            if name.hasSuffix("-wal") || name.hasSuffix("-shm") || url.lastPathComponent == HistoryEncryption.stateFileName { continue }
             if url.lastPathComponent == "clippy.sqlite" {
                 for (table, digest) in try Self.tables(of: url, key: key) { found["\(name)#\(table)"] = digest }
             } else {

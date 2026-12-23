@@ -17,8 +17,8 @@ import Foundation
 public enum HistoryBridge {
     public static let version = 1
     public static let socketName = "bridge.sock"
-    /// Longest accepted message in either direction.
-    public static let maxMessageBytes = 64 * 1024 * 1024
+    /// Longest request the app accepts. Replies have no limit: they hold what was asked for.
+    public static let maxRequestBytes = 64 * 1024 * 1024
 
     public static func socketURL(supportDirectory: URL) -> URL {
         supportDirectory.appendingPathComponent(socketName)
@@ -84,8 +84,8 @@ public final class HistoryBridgeConnection {
         setsockopt(descriptor, SOL_SOCKET, SO_SNDTIMEO, &limit, size)
     }
 
-    /// The next message, or nil when the peer closed, timed out or sent too much.
-    public func readLine() -> Data? {
+    /// The next message, or nil when the peer closed, timed out or sent more than `limit` bytes.
+    public func readLine(limit: Int = .max) -> Data? {
         var chunk = [UInt8](repeating: 0, count: 65_536)
         var searched = 0
         while true {
@@ -95,7 +95,7 @@ public final class HistoryBridgeConnection {
                 return line
             }
             searched = pending.count
-            guard pending.count < HistoryBridge.maxMessageBytes else { return nil }
+            guard pending.count < limit else { return nil }
             let count = Darwin.read(descriptor, &chunk, chunk.count)
             if count < 0, errno == EINTR { continue }
             guard count > 0 else { return nil }

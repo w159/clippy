@@ -98,14 +98,26 @@ struct DataBackupSection: View {
         do { try ClipDatabase.shared.deleteBackup(snapshot); reload() } catch { notice = .failure("Could not delete the backup.") }
     }
 
+    private static func restore(_ snapshot: BackupSnapshot, code: RecoveryCode?) async -> Error? {
+        await Task.detached { () -> Error? in
+            do { try ClipDatabase.shared.restoreBackup(snapshot, recoveryCode: code); return nil } catch { return error }
+        }.value
+    }
+
     private func confirmRestore() {
         guard let snapshotID = restore.confirm(), let snapshot = snapshots.first(where: { $0.id == snapshotID }) else { restore.finish(error: "Backup not found."); return }
         Task {
-            let error = await Task.detached { () -> String? in
-                do { try ClipDatabase.shared.restoreBackup(snapshot); return nil } catch { return error.localizedDescription }
-            }.value
-            restore.finish(error: error)
-            notice = error.map { .failure("Restore failed: \($0)") } ?? .success("Backup restored.")
+            var error = await Self.restore(snapshot, code: nil)
+            // Made on another Mac, or before its key was lost: the code that went with it opens it.
+            var problem: String?
+            while let failure = error as? HistoryEncryptionError, [.keyMissing, .wrongKey, .wrongRecoveryCode].contains(failure),
+                  let code = BackupRecoveryCodePrompt.ask(problem) {
+                error = await Self.restore(snapshot, code: code)
+                problem = error?.localizedDescription
+            }
+            let message = error?.localizedDescription
+            restore.finish(error: message)
+            notice = message.map { .failure("Restore failed: \($0)") } ?? .success("Backup restored.")
             restore.acknowledge()
             reload()
         }

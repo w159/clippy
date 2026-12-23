@@ -104,7 +104,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Crash between media write and row insert leaves orphan files;
         // sweep them off the main thread at launch.
         DispatchQueue.global(qos: .utility).async {
-            let referenced = (try? ClipDatabase.shared.referencedMediaFilenames()) ?? []
+            // Without the list every file would look like an orphan.
+            guard let referenced = try? ClipDatabase.loadShared().referencedMediaFilenames() else { return }
             ClipDatabase.shared.media.sweepOrphans(referencedFilenames: referenced)
         }
 
