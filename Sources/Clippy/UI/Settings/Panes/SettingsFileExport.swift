@@ -84,7 +84,9 @@ enum SettingsFileExport {
                 )
             }
             let document = ExportDocument(
-                note: "Image clips reference PNG files under the Clippy media folder; copy them separately if you need a portable backup.",
+                note: HistoryEncryption.isActive
+                    ? "Image clips reference files that are encrypted on this Mac. Export an archive to get readable copies."
+                    : "Image clips reference PNG files under the Clippy media folder; copy them separately if you need a portable backup.",
                 clips: clips
             )
             let encoder = JSONEncoder()
