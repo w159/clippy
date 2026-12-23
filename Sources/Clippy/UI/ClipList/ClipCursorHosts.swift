@@ -135,7 +135,8 @@ struct CursorScrollObserver: View {
     }
 }
 
-/// Preview column that follows the cursor clip.
+/// Preview column that follows the cursor clip (at the pace of `ClipCursorModel.inspect`). Its buttons act on the
+/// clip under the cursor.
 struct ClipPreviewHost: View {
     let cursor: ClipCursorModel
     let store: ClipStore
@@ -147,7 +148,7 @@ struct ClipPreviewHost: View {
         #endif
         // completedQuery (the query whose results are shown), not the live query: a keystroke must not rebuild the column.
         ClipPreviewColumn(
-            clip: cursor.cursorClip, query: store.highlightQuery,
+            clip: cursor.inspectedClip, query: store.highlightQuery,
             onQuickLook: { if let clip = cursor.cursorClip { QuickLookController.shared.toggle(for: clip) } },
             onPaste: { if let clip = cursor.cursorClip { onPaste(clip) } },
             onCopy: { store.copyOwnText($0) })

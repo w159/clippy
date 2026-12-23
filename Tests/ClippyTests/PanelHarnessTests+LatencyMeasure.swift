@@ -110,8 +110,39 @@ extension PanelHarnessTests {
         print("PERFMEASURE arrow.rowsloaded \(loaded) rows")
         print("PERFMEASURE arrow.rowsafter \(store.clips.count) rows")
         latencyReport("arrow", samples)
+        // The whole cost of a held key per press: a cost that lands on only some presses shows here, not in p50.
+        print("PERFMEASURE arrow.mean \(String(format: "%.1f", samples.reduce(0, +) / Double(samples.count))) ms")
         let slow = samples.filter { $0 > 16.7 }.count
         print("PERFMEASURE arrow.over16ms \(slow) presses")
+    }
+
+    /// Separate presses, 150 ms apart: each one shows its clip in the inspector, so this is the cost of one press
+    /// with everything it changes on screen.
+    func testLatencyArrowSeparatePresses() throws {
+        try openLatencyPanel()
+        for _ in 0..<20 { _ = latencySample(in: window) { latencyKey(.downArrow) } }
+        var samples: [Double] = []
+        for _ in 0..<60 {
+            pump(seconds: 0.15)
+            samples.append(latencySample(in: window) { latencyKey(.downArrow) })
+        }
+        latencyReport("arrow.separate", samples)
+        print("PERFMEASURE arrow.separate.mean \(String(format: "%.1f", samples.reduce(0, +) / Double(samples.count))) ms")
+    }
+
+    /// The same walk with the inspector switched off: what the list alone costs.
+    func testLatencyArrowWithoutInspector() throws {
+        let wasOn = PreviewColumnSetting.shared.isEnabled
+        PreviewColumnPreferences.setEnabled(false)
+        PreviewColumnSetting.shared.refresh()
+        defer {
+            PreviewColumnPreferences.setEnabled(wasOn)
+            PreviewColumnSetting.shared.refresh()
+        }
+        try openLatencyPanel()
+        var samples: [Double] = []
+        for _ in 0..<200 { samples.append(latencySample(in: window) { latencyKey(.downArrow) }) }
+        latencyReport("arrow.listonly", samples)
     }
 
     /// Types a query one key at a time (one sample per keystroke), then times how long the results take to arrive.

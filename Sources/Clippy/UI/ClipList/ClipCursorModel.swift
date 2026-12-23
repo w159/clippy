@@ -23,14 +23,16 @@ final class RowSelectionFlags {
 /// cursor move does not re-run the parent `body` or the list builder.
 ///
 /// Observed (read only by the small host views in `ClipCursorHosts`, never by `ClipListView.body` or the
-/// list builder): `cursorID`, `cursorClip`, `multiCount`, `quickPasteVisible`, and the per-row flags.
+/// list builder): `cursorID`, `cursorClip`, `inspectedClip`, `multiCount`, `quickPasteVisible`, and the per-row flags.
 /// Everything else is `@ObservationIgnored`: key handlers read it at event time.
 @MainActor @Observable
 final class ClipCursorModel {
     /// Id of the clip under the cursor; nil when the list is empty.
     private(set) var cursorID: Int64?
-    /// The clip under the cursor (the preview column and the auto-file tray follow it).
+    /// The clip under the cursor.
     private(set) var cursorClip: Clip?
+    /// The clip the inspector shows: the cursor clip, except while an arrow key is held down (see `inspect`).
+    private(set) var inspectedClip: Clip?
     /// Size of the published multi-selection (0 when none); the batch bar and footer follow it.
     private(set) var multiCount = 0
     /// True while Cmd+Option is held: shows the quick-paste digit badges (FEAT-03).
@@ -89,8 +91,41 @@ final class ClipCursorModel {
         let id = clip?.id
         if cursorID != id { cursorID = id }
         if cursorClip != clip { cursorClip = clip }
+        inspect(clip)
         if updateAnchor, let id, anchoredClipID != id { anchoredClipID = id }
         applyFlags(selected: newPublished.isEmpty ? (id.map { [$0] } ?? []) : newPublished, cursor: id)
+    }
+
+    // MARK: - Inspector pacing
+
+    /// Shortest time between two clips in the inspector. macOS repeats a held key every 90 ms by default and every
+    /// 30 ms at its fastest, so separate presses and the default repeat show every clip at once, and only a faster
+    /// repeat skips some.
+    static let inspectorInterval: Duration = .milliseconds(80)
+
+    @ObservationIgnored private var lastInspection: ContinuousClock.Instant?
+    @ObservationIgnored private var pendingInspection: Task<Void, Never>?
+
+    /// Shows `clip` in the inspector: now, or, when the last change is less than `inspectorInterval` old, when that
+    /// time is up, and then for whatever clip the cursor is on. Laying out the inspector is a large part of an arrow
+    /// press, and a clip the cursor has already left is not worth that. `now` is a test seam.
+    func inspect(_ clip: Clip?, now: ContinuousClock.Instant = .now) {
+        let due = lastInspection.map { $0 + Self.inspectorInterval } ?? now
+        // The clip already on show (edited, or the cursor came back to it) and an empty list never wait.
+        guard now < due, let clip, clip.id != inspectedClip?.id else {
+            pendingInspection?.cancel()
+            pendingInspection = nil
+            if inspectedClip?.id != clip?.id { lastInspection = now }
+            if inspectedClip != clip { inspectedClip = clip }
+            return
+        }
+        guard pendingInspection == nil else { return }
+        pendingInspection = Task { [weak self] in
+            try? await Task.sleep(until: due, clock: .continuous)
+            guard !Task.isCancelled, let self else { return }
+            pendingInspection = nil
+            inspect(cursorClip)
+        }
     }
 
     /// Replaces the multi-selection, leaving the cursor row and the anchor where they are.
@@ -105,6 +140,7 @@ final class ClipCursorModel {
         if multiCount != 0 { multiCount = 0 }
         if cursorID != nil { cursorID = nil }
         if cursorClip != nil { cursorClip = nil }
+        inspect(nil)
         anchoredClipID = nil
         applyFlags(selected: [], cursor: nil)
         setAutoFile(clipID: nil, items: [])

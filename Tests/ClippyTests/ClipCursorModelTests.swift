@@ -181,6 +181,43 @@ final class ClipCursorModelTests: XCTestCase {
         XCTAssertNil(model.cursorID)
     }
 
+    // MARK: - Inspector pacing
+
+    func testTheInspectorFollowsSeparatePressesAtOnce() {
+        let clips = makeClips(5)
+        let model = ClipCursorModel()
+        let start = ContinuousClock.now
+        model.inspect(clips[0], now: start)
+        XCTAssertEqual(model.inspectedClip?.id, 1)
+        // 90 ms is the default key repeat: every clip is shown.
+        for step in 1..<5 {
+            model.inspect(clips[step], now: start + .milliseconds(90 * step))
+            XCTAssertEqual(model.inspectedClip?.id, clips[step].id)
+        }
+    }
+
+    func testTheInspectorSkipsClipsPassedInAFastRepeatAndEndsOnTheCursorClip() async throws {
+        let clips = makeClips(5)
+        let model = ClipCursorModel()
+        for index in 0..<5 { model.commit(index: index, clips: clips, published: []) }
+        XCTAssertEqual(model.cursorClip?.id, 5, "the cursor itself never waits")
+        XCTAssertEqual(model.inspectedClip?.id, 1, "clips passed within the interval are skipped")
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertEqual(model.inspectedClip?.id, 5, "the clip the cursor stopped on is shown without another key")
+    }
+
+    func testAnEditAndAnEmptyListReachTheInspectorAtOnce() {
+        var clips = makeClips(3)
+        let model = ClipCursorModel()
+        model.commit(index: 0, clips: clips, published: [])
+        clips[0].userTitle = "Edited"
+        model.commit(index: 0, clips: clips, published: [])
+        XCTAssertEqual(model.inspectedClip?.userTitle, "Edited")
+        model.commit(index: 1, clips: clips, published: [])
+        model.reset()
+        XCTAssertNil(model.inspectedClip)
+    }
+
     // MARK: - Follow-up: cursor clip refresh, flag pruning, auto-file state
 
     func testCursorClipRefreshesWhenTheSameIDChangesContentAndTheRowShifts() {
