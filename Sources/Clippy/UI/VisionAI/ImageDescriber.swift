@@ -45,7 +45,9 @@ enum ImageDescriber {
     }
 
     /// `availability` defaults to a live probe.
-    static func describe(imageURL: URL, availability: DescribeAvailability = .current()) async throws -> ImageDescription {
+    static func describe(imageURL storedURL: URL, availability: DescribeAvailability = .current()) async throws -> ImageDescription {
+        // Vision and the on-device model both take a file URL.
+        guard let imageURL = try? ProtectedFile.readableURL(storedURL) else { throw DescribeError.unreadableImage }
         #if canImport(FoundationModels) && compiler(>=6.4)
             if #available(macOS 27.0, *), availability.canUseGenerative,
                 let text = try? await generate(imageURL: imageURL)

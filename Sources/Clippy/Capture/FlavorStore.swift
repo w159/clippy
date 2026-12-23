@@ -110,24 +110,24 @@ final class FlavorStore: @unchecked Sendable {
             for flavor in item.flavors {
                 let name = "flavor-" + SHA256.hash(data: flavor.data).map { String(format: "%02x", $0) }.joined() + ".bin"
                 let url = directory.appendingPathComponent(name)
-                if !fileManager.fileExists(atPath: url.path) { try flavor.data.write(to: url, options: .atomic) }
+                if !fileManager.fileExists(atPath: url.path) { try ProtectedFile.write(flavor.data, to: url) }
                 entry.flavors.append(.init(type: flavor.type, file: name))
             }
             manifest.items.append(entry)
         }
-        try JSONEncoder().encode(manifest).write(to: manifestURL(key), options: .atomic)
+        try ProtectedFile.write(JSONEncoder().encode(manifest), to: manifestURL(key))
     }
 
     /// The stored snapshot for `key`, or nil when none exists or any blob is
     /// missing (a partial restore would paste a subtly wrong clip).
     func restore(key: String) -> PasteboardSnapshot? {
-        guard let data = try? Data(contentsOf: manifestURL(key)),
+        guard let data = try? ProtectedFile.read(manifestURL(key)),
               let manifest = try? JSONDecoder().decode(Manifest.self, from: data) else { return nil }
         var items: [PasteboardSnapshot.Item] = []
         for entry in manifest.items {
             var flavors: [PasteboardSnapshot.Flavor] = []
             for flavor in entry.flavors {
-                guard let blob = try? Data(contentsOf: directory.appendingPathComponent(flavor.file)) else { return nil }
+                guard let blob = try? ProtectedFile.read(directory.appendingPathComponent(flavor.file)) else { return nil }
                 flavors.append(.init(type: flavor.type, data: blob))
             }
             items.append(.init(string: entry.string, flavors: flavors))
@@ -149,7 +149,7 @@ final class FlavorStore: @unchecked Sendable {
         for name in names where name.hasPrefix("flavors-") && name.hasSuffix(".json") {
             let key = String(name.dropFirst("flavors-".count).dropLast(".json".count))
             if keep.contains(key) {
-                if let data = try? Data(contentsOf: directory.appendingPathComponent(name)),
+                if let data = try? ProtectedFile.read(directory.appendingPathComponent(name)),
                    let manifest = try? JSONDecoder().decode(Manifest.self, from: data) {
                     manifest.items.forEach { $0.flavors.forEach { referenced.insert($0.file) } }
                 }

@@ -161,6 +161,7 @@ extension AppDelegate {
     /// (re-attempts the open and continues launch if it succeeds), and Quit.
     /// Replaces the fatalError crash path reported in the UI/UX audit.
     func presentDatabaseRecoveryAlert() {
+        if presentHistoryKeyAlert() { return }
         let message = ClipDatabase.loadError.map { "\($0)" } ?? "Unknown database error."
         let alert = NSAlert()
         alert.messageText = "Clippy could not open its clipboard database."

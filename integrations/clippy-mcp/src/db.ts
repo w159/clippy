@@ -67,8 +67,13 @@ export function openDatabase(dbPath: string): DatabaseSync {
   return db;
 }
 
+/** What the checks below need of a database: node's own, or one read through Clippy. */
+interface Queryable {
+  prepare(sql: string): { all(...params: any[]): unknown[] };
+}
+
 /** Refuse to run against a database that lacks the schema MCP handlers require. */
-export function requireAppSchema(db: DatabaseSync): void {
+export function requireAppSchema(db: Queryable): void {
   const requiredColumns: Record<string, string[]> = {
     clips: ["contentText", "typeIdentifier", "sourceAppName", "createdAt", "contentKind", "userTitle", "ocrText"],
     category: ["name", "colorHex", "iconKind", "iconValue", "sortOrder", "isStarter", "createdAt"],
@@ -101,7 +106,7 @@ export function requireAppSchema(db: DatabaseSync): void {
 }
 
 /** Run a mutating tool atomically, taking the SQLite write lock before any reads. */
-export function inWriteTransaction<T>(db: DatabaseSync, body: () => T): T {
+export function inWriteTransaction<T>(db: { exec(sql: string): void }, body: () => T): T {
   db.exec("BEGIN IMMEDIATE");
   try {
     const result = body();

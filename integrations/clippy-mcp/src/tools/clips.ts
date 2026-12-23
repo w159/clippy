@@ -1,7 +1,6 @@
-import path from "node:path";
 import { z } from "zod";
-import type { DatabaseSync } from "node:sqlite";
-import { buildPrefixPattern, grdbNow, grdbToIso, resolveMediaDir } from "../db.js";
+import { buildPrefixPattern, grdbNow, grdbToIso } from "../db.js";
+import type { HistoryDatabase } from "../history.js";
 import { clipID, limitSchema, type ClipRow, type ToolDef } from "../types.js";
 import { WITHHELD, isSensitive, loadSensitiveFlags, type SensitiveFlags } from "../sensitive.js";
 
@@ -11,7 +10,7 @@ import { WITHHELD, isSensitive, loadSensitiveFlags, type SensitiveFlags } from "
  * reaches a search or list result and the page fill is not short-changed.
  */
 function collectVisible(
-  db: DatabaseSync,
+  db: HistoryDatabase,
   flags: SensitiveFlags,
   sql: string,
   params: unknown[],
@@ -44,7 +43,7 @@ function titleFor(row: Pick<ClipRow, "userTitle" | "sourceAppName">): string {
   return row.userTitle ?? row.sourceAppName ?? "Unknown app";
 }
 
-export function categoriesForClip(db: DatabaseSync, id: number) {
+export function categoriesForClip(db: HistoryDatabase, id: number) {
   return db
     .prepare(
       `SELECT c.id AS id, c.name AS name
@@ -63,7 +62,7 @@ export function categoriesForClip(db: DatabaseSync, id: number) {
  * all of it into a transcript. Full content comes from `clippy_get_clip`, one
  * deliberate id at a time.
  */
-function summarize(db: DatabaseSync, row: ClipRow) {
+function summarize(db: HistoryDatabase, row: ClipRow) {
   return {
     id: row.id,
     title: titleFor(row),
@@ -108,7 +107,7 @@ export const clipTools: ToolDef[] = [
         .describe("Only clips copied from this app, matched exactly (e.g. 'Microsoft Word')."),
       limit: limitSchema.describe("Maximum results. Defaults to 25."),
     }),
-    handler: ({ db, supportDir }, args) => {
+    handler: ({ db }, args) => {
       const { query, kind, categoryID, sourceApp, limit } = args as {
         query: string;
         kind?: string;
@@ -135,7 +134,7 @@ export const clipTools: ToolDef[] = [
       }
       const rows = collectVisible(
         db,
-        loadSensitiveFlags(supportDir),
+        loadSensitiveFlags(db),
         `SELECT clips.* FROM clips
            JOIN clips_fts ON clips_fts.rowid = clips.id
           WHERE ${where.join(" AND ")}
@@ -157,11 +156,11 @@ export const clipTools: ToolDef[] = [
       kind: z.enum(["text", "image", "file"]).optional().describe("Only clips of this kind."),
       limit: limitSchema.describe("Maximum results. Defaults to 25."),
     }),
-    handler: ({ db, supportDir }, args) => {
+    handler: ({ db }, args) => {
       const { kind, limit } = args as { kind?: string; limit?: number };
       const rows = collectVisible(
         db,
-        loadSensitiveFlags(supportDir),
+        loadSensitiveFlags(db),
         `SELECT * FROM clips
           ${kind ? "WHERE contentKind = ?" : ""}
           ORDER BY createdAt DESC, id DESC`,
@@ -182,19 +181,18 @@ export const clipTools: ToolDef[] = [
     schema: z.object({
       id: clipID.describe("Clip id, from a search or list result."),
     }),
-    handler: ({ db, dbPath, supportDir }, args) => {
+    handler: ({ db }, args) => {
       const { id } = args as { id: number };
       const row = db.prepare(`SELECT * FROM clips WHERE id = ?`).get(id) as ClipRow | undefined;
       if (!row) return { error: "not_found", id };
       // Flagged clips (card numbers, SSNs, keys) are never handed to an MCP client.
-      if (isSensitive(loadSensitiveFlags(supportDir), row)) {
+      if (isSensitive(loadSensitiveFlags(db), row)) {
         return {
           error: WITHHELD,
           id,
           hint: "This clip is flagged sensitive in Clippy and is not available over MCP.",
         };
       }
-      const mediaDir = resolveMediaDir(dbPath);
       return {
         id: row.id,
         title: titleFor(row),
@@ -208,8 +206,8 @@ export const clipTools: ToolDef[] = [
         categories: categoriesForClip(db, row.id),
         media: row.mediaFilename
           ? {
-              mediaPath: path.join(mediaDir, row.mediaFilename),
-              thumbPath: row.thumbFilename ? path.join(mediaDir, row.thumbFilename) : null,
+              mediaPath: db.mediaPath(row.mediaFilename),
+              thumbPath: row.thumbFilename ? db.mediaPath(row.thumbFilename) : null,
               pixelWidth: row.pixelWidth,
               pixelHeight: row.pixelHeight,
               byteSize: row.byteSize,
@@ -284,7 +282,7 @@ export const clipTools: ToolDef[] = [
         .optional()
         .describe("Replacement title. Empty string clears it."),
     }),
-    handler: ({ db, supportDir }, args) => {
+    handler: ({ db }, args) => {
       const { id, text, title } = args as { id: number; text?: string; title?: string };
       if (text === undefined && title === undefined) {
         return { error: "nothing_to_update", id, hint: "Pass text, title, or both." };
@@ -292,7 +290,7 @@ export const clipTools: ToolDef[] = [
       const existing = db.prepare(`SELECT * FROM clips WHERE id = ?`).get(id) as ClipRow | undefined;
       if (!existing) return { error: "not_found", id };
       // Editing would echo the clip back as a preview, so flagged clips are off limits.
-      if (isSensitive(loadSensitiveFlags(supportDir), existing)) {
+      if (isSensitive(loadSensitiveFlags(db), existing)) {
         return { error: WITHHELD, id };
       }
 

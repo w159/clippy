@@ -92,7 +92,7 @@ struct ImageClipEditor: View {
         _title = State(initialValue: clip.userTitle ?? "")
         _baseTitle = State(initialValue: clip.userTitle ?? "")
         _model = State(initialValue: ImageEditModel(
-            image: store.imageURL(for: clip).flatMap { NSImage(contentsOf: $0) }))
+            image: store.imageURL(for: clip).flatMap { try? ProtectedFile.read($0) }.flatMap(NSImage.init(data:))))
     }
 
     var body: some View {

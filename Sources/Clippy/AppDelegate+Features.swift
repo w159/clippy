@@ -7,6 +7,7 @@ private enum FeatureObservers {
     static var tokens: [NSObjectProtocol] = []
     static var distributed: [NSObjectProtocol] = []
     static var snippetSyncGeneration = 0
+    static var historyBridge: HistoryBridgeServer?
 }
 
 extension AppDelegate {
@@ -15,7 +16,28 @@ extension AppDelegate {
         PasteStackController.launch(database: database, pasteService: pasteService)
         wireURLSchemeActions()
         wireSnippetExpander()
-        DispatchQueue.global(qos: .utility).async { ClipSpotlightIndexer.donateRecent() }
+        DispatchQueue.global(qos: .utility).async {
+            if HistoryEncryption.isActive { ClipSpotlightIndexer.removeAll() }
+            ClipSpotlightIndexer.donateRecent()
+        }
+        syncHistoryBridge()
+    }
+
+    /// Opens or closes the channel the command line tool and MCP server use for an encrypted history.
+    func syncHistoryBridge() {
+        guard database.isEncrypted, HistoryBridgePreference.isEnabled(), let key = HistoryEncryption.key else {
+            FeatureObservers.historyBridge?.stop()
+            FeatureObservers.historyBridge = nil
+            return
+        }
+        guard FeatureObservers.historyBridge == nil else { return }
+        let server = HistoryBridgeServer(database: database, key: key)
+        do {
+            try server.start()
+            FeatureObservers.historyBridge = server
+        } catch {
+            ClippyLog.error("History bridge did not start: \(error)", category: ClippyLog.storage)
+        }
     }
 
     /// Stops the feature services on quit.
@@ -24,6 +46,9 @@ extension AppDelegate {
         SnippetExpander.shared.stop()
         QuickLookController.shared.close()
         ImageViewer.cleanUp()
+        FeatureObservers.historyBridge?.stop()
+        FeatureObservers.historyBridge = nil
+        ProtectedFile.removeReadableCopies()
         FeatureObservers.tokens.forEach(NotificationCenter.default.removeObserver)
         FeatureObservers.distributed.forEach(DistributedNotificationCenter.default().removeObserver)
         FeatureObservers.tokens = []

@@ -38,7 +38,7 @@ final class LinkPreviewCache: @unchecked Sendable {
     /// Cached entry for the URL, nil when missing or expired (expired files are removed).
     func entry(for url: URL) -> LinkPreviewMetadata? {
         let file = fileURL(for: url)
-        guard let data = try? Data(contentsOf: file),
+        guard let data = try? ProtectedFile.read(file),
               let meta = try? JSONDecoder().decode(LinkPreviewMetadata.self, from: data) else { return nil }
         if now().timeIntervalSince(meta.fetchedAt) > maxAge {
             try? fileManager.removeItem(at: file)
@@ -53,7 +53,7 @@ final class LinkPreviewCache: @unchecked Sendable {
                                          attributes: [.posixPermissions: 0o700])
         guard let data = try? JSONEncoder().encode(meta) else { return }
         let file = fileURL(for: url)
-        try? data.write(to: file, options: .atomic)
+        try? ProtectedFile.write(data, to: file)
         try? fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
         evict()
     }
@@ -61,7 +61,7 @@ final class LinkPreviewCache: @unchecked Sendable {
     /// Removes oldest entries (by `fetchedAt`) until the total size is within the cap.
     func evict() {
         var items: [(url: URL, date: Date, size: Int)] = files().compactMap { file in
-            guard let data = try? Data(contentsOf: file),
+            guard let data = try? ProtectedFile.read(file),
                   let meta = try? JSONDecoder().decode(LinkPreviewMetadata.self, from: data) else {
                 try? fileManager.removeItem(at: file)
                 return nil

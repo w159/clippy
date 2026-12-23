@@ -159,7 +159,7 @@ final class EmbeddingCache {
             let size = attributes[.size] as? NSNumber, size.intValue <= maxFileBytes,
             size.intValue >= Self.headerSize
         else { return nil }
-        return try? Data(contentsOf: url)
+        return try? ProtectedFile.read(url)
     }
 
     /// Caller holds `lock`.
@@ -196,7 +196,7 @@ final class EmbeddingCache {
             try FileManager.default.createDirectory(
                 at: directory, withIntermediateDirectories: true,
                 attributes: [.posixPermissions: 0o700])
-            try data.write(to: fileURL, options: .atomic)
+            try ProtectedFile.write(data, to: fileURL)
             try? FileManager.default.setAttributes(
                 [.posixPermissions: 0o600], ofItemAtPath: fileURL.path)
         } catch {

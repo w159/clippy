@@ -238,8 +238,9 @@ enum ClippyArchive {
                           copied.insert(media).inserted else { continue }
                     let source = database.media.url(for: media)
                     guard fileManager.fileExists(atPath: source.path) else { result.missingMedia.append(media); continue }
-                    try fileManager.copyItem(at: source,
-                                    to: staging.appendingPathComponent(mediaFolder).appendingPathComponent(media))
+                    // An archive is for other Macs and other apps, so its files are always readable.
+                    try ProtectedFile.copyReadable(
+                        source, to: staging.appendingPathComponent(mediaFolder).appendingPathComponent(media))
                     result.mediaFiles += 1
                 }
             }
@@ -433,7 +434,7 @@ enum ClippyArchive {
     private static func stage(_ clip: ArchivedClip, mediaURL: URL?, database: ClipDatabase) -> Staged {
         switch clip.kind {
         case "image":
-            guard let url = mediaURL, let raw = FileManager.default.contents(atPath: url.path) else {
+            guard let url = mediaURL, let raw = try? ProtectedFile.read(url) else {
                 return .skippedImage
             }
             // A PNG keeps its exact bytes: re-encoding through NSImage/TIFF changes the

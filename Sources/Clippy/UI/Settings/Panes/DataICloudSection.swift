@@ -41,6 +41,9 @@ struct DataICloudSection: View {
                     }
                 }
             }
+            if HistoryEncryption.isActive, settings.iCloudSyncEnabled {
+                SettingsStatusLine(kind: .warning, text: "The iCloud copy is not encrypted, because your other Macs have to read it.")
+            }
             SettingsNote("Writes your categories and pinned clips to an iCloud Drive file (iCloud Drive > Clippy) that your other Macs " +
                 "read on sync. Non-destructive: it merges, never clears. No CloudKit, no special entitlement.")
         }

@@ -51,7 +51,9 @@ enum ImageViewer {
     /// document, so it opens directly, as it would from Finder.
     static func open(_ clip: Clip) {
         guard let source = ClipCardView.previewURL(for: clip) else { return }
-        guard clip.contentKind == .image, let clipID = clip.id else { return launch(source) }
+        guard clip.contentKind == .image, let clipID = clip.id else {
+            return launch((try? ProtectedFile.readableURL(source)) ?? source)
+        }
         if let export = exports[clipID], isEdited(export) {
             // Edits not read back yet: show those, do not overwrite them with the old image.
             importEdits()
@@ -120,7 +122,7 @@ enum ImageViewer {
         let stem = QuickLookTempFiles.safeName(String(title.prefix(40)))
         let target = directory.appendingPathComponent("\(stem)-\(clipID ?? 0).\(ext)")
         try? fm.removeItem(at: target)
-        try fm.copyItem(at: source, to: target)
+        try ProtectedFile.copyReadable(source, to: target)
         try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: target.path)
         return target
     }

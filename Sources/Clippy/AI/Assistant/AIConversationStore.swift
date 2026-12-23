@@ -24,7 +24,7 @@ struct AIConversationStore {
     }
 
     func load() -> Snapshot? {
-        guard let data = try? Data(contentsOf: fileURL) else { return nil }
+        guard let data = try? ProtectedFile.read(fileURL) else { return nil }
         return try? JSONDecoder().decode(Snapshot.self, from: data)
     }
 
@@ -37,7 +37,7 @@ struct AIConversationStore {
         do {
             try FileManager.default.createDirectory(
                 at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try JSONEncoder().encode(snap).write(to: fileURL, options: .atomic)
+            try ProtectedFile.write(JSONEncoder().encode(snap), to: fileURL)
             try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: fileURL.path)
         } catch {
             ClippyLog.error("Could not persist assistant conversation: \(error.localizedDescription)",

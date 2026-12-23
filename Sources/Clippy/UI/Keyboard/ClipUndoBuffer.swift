@@ -103,7 +103,7 @@ final class ClipUndoBuffer {
             total += size
             // Size first: a clip over the cap is never read into memory.
             guard total <= maxMediaBytes else { return .failure(.tooLarge) }
-            guard let data = try? Data(contentsOf: url) else {
+            guard let data = try? ProtectedFile.read(url) else {
                 ClippyLog.error("undo snapshot: reading a media file failed", category: ClippyLog.storage)
                 return .failure(.unreadable)
             }
@@ -210,7 +210,7 @@ final class ClipUndoBuffer {
     ) throws -> (restored: Bool, categoryFailures: Int) {
         for (name, data) in snap.media {
             let url = database.media.url(for: name)
-            if !FileManager.default.fileExists(atPath: url.path) { try data.write(to: url, options: .atomic) }
+            if !FileManager.default.fileExists(atPath: url.path) { try ProtectedFile.write(data, to: url) }
         }
         var clip = snap.clip
         if let id = clip.id, try database.clipExists(id: id) { clip.id = nil }

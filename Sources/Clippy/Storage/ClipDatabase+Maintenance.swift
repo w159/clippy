@@ -1,3 +1,4 @@
+import ClippyCLICore
 import Foundation
 import GRDB
 
@@ -125,13 +126,14 @@ extension ClipDatabase {
     @discardableResult
     func createBackup(now: Date = Date()) throws -> BackupSnapshot {
         try Self.writeBackup(from: dbQueue, mediaDirectory: media.directory,
-                             backupsDirectory: backupsDirectory, now: now)
+                             backupsDirectory: backupsDirectory, now: now,
+                             key: isEncrypted ? HistoryEncryption.key : nil)
     }
 
     /// The snapshot writer, independent of any `ClipDatabase` instance so the
     /// upgrade path can run it before the connection pool exists.
     private static func writeBackup(from source: DatabaseReader, mediaDirectory: URL,
-                                    backupsDirectory: URL, now: Date) throws -> BackupSnapshot {
+                                    backupsDirectory: URL, now: Date, key: HistoryKey?) throws -> BackupSnapshot {
         let fm = FileManager.default
         let stamp = Self.snapshotStamp(now)
         var folder = backupsDirectory.appendingPathComponent("clippy-\(stamp)", isDirectory: true)
@@ -142,7 +144,9 @@ extension ClipDatabase {
         }
         try fm.createDirectory(at: folder, withIntermediateDirectories: true)
         do {
-            let destination = try DatabaseQueue(path: folder.appendingPathComponent(Self.snapshotDatabaseName).path)
+            // Same key as the source: a backup of an encrypted history is encrypted too.
+            let destination = try DatabaseQueue(path: folder.appendingPathComponent(Self.snapshotDatabaseName).path,
+                                                configuration: makeConfiguration(key: key))
             try source.backup(to: destination)
             // The backup inherits WAL mode from the live database. A snapshot must
             // be one self-contained file: no -wal/-shm sidecars to lose in a copy,
@@ -175,12 +179,16 @@ extension ClipDatabase {
     /// Replace the live database with a snapshot. The snapshot is integrity
     /// checked first (an unhealthy one is refused), and the current state is
     /// itself snapshotted so a restore is always reversible. Observers refresh.
-    func restoreBackup(_ snapshot: BackupSnapshot) throws {
+    func restoreBackup(_ snapshot: BackupSnapshot, keyStore: HistoryKeyStore = KeychainHistoryKeyStore()) throws {
         let fm = FileManager.default
         guard fm.fileExists(atPath: snapshot.databaseURL.path) else { throw BackupError.snapshotMissing }
         // Not read-only: a snapshot from an older build may still be in WAL mode,
         // and a read-only connection cannot create the sidecar files WAL needs.
-        let source = try DatabaseQueue(path: snapshot.databaseURL.path)
+        let (source, scratch) = try openSnapshot(snapshot, keyStore: keyStore)
+        defer {
+            try? source.close()
+            if let scratch { try? fm.removeItem(at: scratch) }
+        }
         let report = try Self.integrityProblems(in: source)
         guard report.isHealthy else { throw BackupError.snapshotUnhealthy(report.problems) }
 
@@ -195,12 +203,61 @@ extension ClipDatabase {
             for name in (try? fm.contentsOfDirectory(atPath: snapshot.mediaURL.path)) ?? [] {
                 let target = media.url(for: name)
                 if !fm.fileExists(atPath: target.path) {
-                    try fm.copyItem(at: snapshot.mediaURL.appendingPathComponent(name), to: target)
+                    try restoreMedia(snapshot.mediaURL.appendingPathComponent(name), to: target, keyStore: keyStore)
                 }
             }
         }
         cachedStarterCategoryID = nil
         try notifyExternalChanges()
+    }
+
+    /// The snapshot, in the same form (plain or encrypted) as the live database: SQLite can only
+    /// copy between two of a kind. A snapshot of the other kind is converted on a throwaway
+    /// copy, never in place; the caller removes that copy's folder when it is done.
+    private func openSnapshot(_ snapshot: BackupSnapshot, keyStore: HistoryKeyStore) throws -> (source: DatabaseQueue, scratch: URL?) {
+        let sealed = HistoryFormat.isEncryptedDatabase(atPath: snapshot.databaseURL.path)
+        let key = try sealed || isEncrypted ? snapshotKey(keyStore) : nil
+        guard sealed != isEncrypted, let key else {
+            return (try DatabaseQueue(path: snapshot.databaseURL.path,
+                                      configuration: Self.makeConfiguration(key: sealed ? key : nil)), nil)
+        }
+        // Among the readable copies, which Clippy also removes at its next start if this is cut short.
+        let folder = ProtectedFile.readableDirectory.appendingPathComponent("restore-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
+        do {
+            let copy = folder.appendingPathComponent(Self.snapshotDatabaseName)
+            try FileManager.default.copyItem(at: snapshot.databaseURL, to: copy)
+            try HistoryConverter(support: folder, key: key).convertDatabase(at: copy, to: isEncrypted ? .encrypted : .plain)
+            return (try DatabaseQueue(path: copy.path,
+                                      configuration: Self.makeConfiguration(key: isEncrypted ? key : nil)), folder)
+        } catch {
+            try? FileManager.default.removeItem(at: folder)
+            throw error
+        }
+    }
+
+    /// The key in use, or the one kept from when the history was encrypted.
+    private func snapshotKey(_ keyStore: HistoryKeyStore) throws -> HistoryKey {
+        if let key = HistoryEncryption.key { return key }
+        guard let key = try keyStore.read() else { throw HistoryEncryptionError.keyMissing }
+        return key
+    }
+
+    /// Copies one media file (or the sidecar folder) out of a snapshot in the live history's form.
+    private func restoreMedia(_ source: URL, to target: URL, keyStore: HistoryKeyStore) throws {
+        let fm = FileManager.default
+        if (try? source.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
+            try fm.createDirectory(at: target, withIntermediateDirectories: true)
+            for name in try fm.contentsOfDirectory(atPath: source.path) {
+                try restoreMedia(source.appendingPathComponent(name), to: target.appendingPathComponent(name), keyStore: keyStore)
+            }
+            return
+        }
+        guard ProtectedFile.isSealed(source) != isEncrypted else { return try fm.copyItem(at: source, to: target) }
+        let cipher = HistoryCipher(key: try snapshotKey(keyStore))
+        let data = try cipher.open(Data(contentsOf: source))
+        try (isEncrypted ? cipher.seal(data) : data).write(to: target, options: .atomic)
     }
 
     private static func snapshotStamp(_ date: Date) -> String {
@@ -232,15 +289,15 @@ extension ClipDatabase {
     /// misdecodes rows after a rebuild. It never decodes clip rows. A failed
     /// snapshot is logged and the upgrade goes on: refusing to open would be worse
     /// than migrating without the safety net.
-    static func backUpIfUpgradePending(databaseURL: URL, mediaDirectory: URL) {
+    static func backUpIfUpgradePending(databaseURL: URL, mediaDirectory: URL, key: HistoryKey?) {
         guard fileHasContent(databaseURL) else { return }
         do {
-            let probe = try DatabaseQueue(path: databaseURL.path, configuration: makeConfiguration())
+            let probe = try DatabaseQueue(path: databaseURL.path, configuration: makeConfiguration(key: key))
             defer { try? probe.close() }
             guard try probe.read({ try !makeMigrator().hasCompletedMigrations($0) }) else { return }
             let snapshot = try writeBackup(
                 from: probe, mediaDirectory: mediaDirectory,
-                backupsDirectory: backupsDirectory(forDatabaseAt: databaseURL), now: Date())
+                backupsDirectory: backupsDirectory(forDatabaseAt: databaseURL), now: Date(), key: key)
             ClippyLog.info("Backed up database before upgrade: \(snapshot.url.lastPathComponent)",
                            category: ClippyLog.storage)
         } catch {

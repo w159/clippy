@@ -182,6 +182,7 @@ final class SettingsStructureTests: XCTestCase {
               "Settings/AI/AIConnectionTestSection.swift"],
         .intelligence: ["Settings/Panes/IntelligenceSettingsPane.swift", "SemanticSettings/SemanticSettingsSections.swift"],
         .security: ["Settings/Panes/SecuritySettingsPane.swift", "Settings/Panes/SecurityAppLockSection.swift",
+                    "Settings/Panes/SecurityEncryptionSection.swift",
                     "Settings/Panes/SecuritySensitiveSection.swift", "Settings/Panes/SecuritySandboxSection.swift",
                     "Settings/Panes/SecurityAuditSection.swift"],
         .integrations: ["Settings/IntegrationsSettingsTab.swift", "Settings/IntegrationsSettingsTab+MCP.swift",

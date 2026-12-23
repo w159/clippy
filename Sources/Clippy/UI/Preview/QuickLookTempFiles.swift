@@ -15,7 +15,7 @@ final class QuickLookTempFiles {
     func materialize(copyOf source: URL) throws -> URL {
         try prepareDirectory()
         let target = directory.appendingPathComponent(UUID().uuidString + "-" + Self.safeName(source.lastPathComponent))
-        try fileManager.copyItem(at: source, to: target)
+        try ProtectedFile.copyReadable(source, to: target)
         try fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: target.path)
         created.append(target)
         return target
