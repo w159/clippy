@@ -152,6 +152,14 @@ jobs:
                   /usr/sbin/screencapture -x "$RUNNER_TEMP/screenshots/09-first-launch.png" || true
                   pkill -x Clippy || true
 
+            # New install, update with the old default, update with a custom shortcut and with the shortcut
+            # off, on the real app: the released 3.0.0 runs first, then this build.
+            - name: Shortcut after install and update
+              run: |
+                  curl -fsSL --retry 3 -o "$RUNNER_TEMP/Clippy-3.0.0.zip" https://github.com/w159/clippy/releases/download/v3.0.0/Clippy-3.0.0.zip
+                  mkdir -p "$RUNNER_TEMP/released" && ditto -x -k "$RUNNER_TEMP/Clippy-3.0.0.zip" "$RUNNER_TEMP/released"
+                  ci/shortcut-upgrade-check.sh build/Clippy.app "$RUNNER_TEMP/released/Clippy.app"
+
             - name: Upload screenshots
               if: always()
               uses: actions/upload-artifact@v4
@@ -292,6 +300,14 @@ jobs:
                   pgrep -x Clippy
                   /usr/sbin/screencapture -x "$RUNNER_TEMP/screenshots/09-first-launch.png" || true
                   pkill -x Clippy || true
+
+            # New install, update with the old default, update with a custom shortcut and with the shortcut
+            # off, on the real app: the released 3.0.0 runs first, then this build.
+            - name: Shortcut after install and update
+              run: |
+                  curl -fsSL --retry 3 -o "$RUNNER_TEMP/Clippy-3.0.0.zip" https://github.com/w159/clippy/releases/download/v3.0.0/Clippy-3.0.0.zip
+                  mkdir -p "$RUNNER_TEMP/released" && ditto -x -k "$RUNNER_TEMP/Clippy-3.0.0.zip" "$RUNNER_TEMP/released"
+                  ci/shortcut-upgrade-check.sh build/Clippy.app "$RUNNER_TEMP/released/Clippy.app"
 
             - name: Upload screenshots
               if: always()

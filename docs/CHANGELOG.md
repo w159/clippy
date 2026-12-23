@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased - A default shortcut that leaves paste alone
+
+- New installs open Clippy with Control-Shift-Command-V. The old default, Shift-Command-V, is Paste without Formatting in Google Docs, Paste Formula Results in Numbers, Paste Formatting in Office and Paste from History in JetBrains apps, and none of them received it while Clippy was running.
+- An update keeps your shortcut. If you never changed it, it stays Shift-Command-V; a shortcut you recorded, or turned off, is untouched. (`PanelShortcutDefault`)
+- Settings > General > Shortcuts, and the welcome tour, say when a shortcut is one that common apps use too, what it does there, and that Reset changes it to the new default. You can still use it. Shortcuts that macOS needs are refused, as before.
+- Reset, "Reset This Pane" and "Reset All Settings" set Control-Shift-Command-V, on updated Macs too.
+
 ## v3.0.0 - 2026-12-15 - Smart actions, links without tracking, pause and forget, share
 
 ### Smart actions

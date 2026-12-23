@@ -56,7 +56,8 @@ final class HotKeyChordTests: XCTestCase {
         let (suite, suiteName) = freshDefaults()
         defer { suite.removePersistentDomain(forName: suiteName) }
         let center = HotKeyCenter(defaults: suite)
-        XCTAssertEqual(center.storedChord(for: .showPanel), HotKeyChord(keyCode: UInt32(kVK_ANSI_V), modifiers: UInt32(cmdKey | shiftKey)))
+        XCTAssertEqual(center.storedChord(for: .showPanel),
+                       HotKeyChord(keyCode: UInt32(kVK_ANSI_V), modifiers: UInt32(cmdKey | shiftKey | controlKey)))
         XCTAssertNil(center.storedChord(for: .pastePlain))
         XCTAssertNil(center.storedChord(for: .pastePrevious))
         XCTAssertNil(center.storedChord(for: .pasteStackToggle))

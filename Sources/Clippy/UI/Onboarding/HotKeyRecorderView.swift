@@ -12,8 +12,8 @@ private final class ActiveHotKeyRecorder {
 }
 
 /// Reusable recorder for one `HotKeyAction`. Click the field, press a chord;
-/// Escape cancels, Delete clears the binding. Shows conflicts and registration
-/// errors from `HotKeyCenter`. Embed in Settings or onboarding.
+/// Escape cancels, Delete clears the binding. Shows conflicts, registration
+/// errors and chords shared with other apps from `HotKeyCenter`. Embed in Settings or onboarding.
 struct HotKeyRecorderView: View {
     /// The action being bound.
     let action: HotKeyAction
@@ -62,6 +62,17 @@ struct HotKeyRecorderView: View {
             if let message = warning ?? center.errors[action] {
                 Label(message, systemImage: "exclamationmark.triangle.fill")
                     .font(.caption).foregroundStyle(tokens.warning)
+            } else if let message = center.sharedUseMessage(for: action) {
+                // The shortcut works, so this is quieter than an error: outlined icon, secondary text.
+                Label {
+                    Text(message).foregroundStyle(tokens.textSecondary)
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle").foregroundStyle(tokens.warning)
+                }
+                .font(.caption)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(center.sharedUseMessage(for: action, spoken: true) ?? message)
             }
         }
     }

@@ -38,7 +38,7 @@
 
 ## What Clippy does
 
-Press **Cmd+Shift+V** anywhere and Clippy appears at your cursor. Type to search your history, hit Return to paste. That is the whole loop, and it stays out of your way the rest of the time.
+Press **Ctrl+Shift+Cmd+V** anywhere and Clippy appears at your cursor. Type to search your history, hit Return to paste. That is the whole loop, and it stays out of your way the rest of the time.
 
 - **Clipboard history that you can actually find.** Everything you copy is captured and indexed for instant full-text search. Titles you gave come first, then whole words, then parts of words, then clips copied from a matching app. A typo falls back to the nearest word in your history and says so, and a match deep inside a long clip is shown in its row.
 - **Smart actions on what you copied.** Select a clip and the inspector offers what you would do next: open a link, email an address, call a number, show an address in Maps, add a date to your calendar, or open the link in a QR code from a screenshot. Detection runs on your Mac with Apple's data detectors and Vision.
@@ -73,7 +73,7 @@ Clippy is local-first. Your clipboard data lives in a single database file on yo
 1. **Download** the latest `Clippy.zip` from the [releases page](https://github.com/w159/clippy/releases/latest) and unzip it.
 2. **Move** `Clippy.app` to your Applications folder and open it. Clippy lives in the menu bar, not the Dock.
 3. **Grant Accessibility access** when prompted (System Settings > Privacy & Security > Accessibility). This lets Clippy read where your cursor is and paste for you. It is required for the panel to appear at your caret and paste in place.
-4. **Press Cmd+Shift+V** in any app to open the panel. Start typing to search, press Return to paste.
+4. **Press Ctrl+Shift+Cmd+V** in any app to open the panel. Start typing to search, press Return to paste. An update keeps the shortcut you already had, which was Cmd+Shift+V unless you changed it. To pick another, open Settings > General > Shortcuts.
 
 Requires macOS 26 (Tahoe) or newer.
 
@@ -81,7 +81,7 @@ Requires macOS 26 (Tahoe) or newer.
 
 | Action | Shortcut |
 | --- | --- |
-| Open the panel | Cmd+Shift+V |
+| Open the panel | Ctrl+Shift+Cmd+V |
 | Command palette (every action) | Cmd+K |
 | Switch to History | Cmd+1 |
 | Switch to the Nth category in the sidebar | Cmd+2 to Cmd+9 |

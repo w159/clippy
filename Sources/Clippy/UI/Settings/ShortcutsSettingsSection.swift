@@ -9,7 +9,7 @@ struct ShortcutsSettingsSection: View {
                 HotKeyRecorderView(action: action)
             }
             SettingsNote("Click a shortcut, then press the new combination. Escape cancels and Delete clears it. " +
-                "Reset restores the default; conflicts and registration failures are shown under the row.")
+                "Reset restores the default. A shortcut that fails or that other apps use too says so under its row.")
         }
         .settingsRow("general.hotkey")
         Section("Menu bar icon") {

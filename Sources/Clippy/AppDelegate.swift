@@ -47,6 +47,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         for url in urls where url.scheme == "clippy" { URLSchemeHandler.handle(url) }
     }
 
+    /// Runs before anything can open the database, a `clippy://` launch URL included: the database file is
+    /// what tells an update from a new install.
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        let outcome = PanelShortcutDefault.settle()
+        ClippyLog.info("Show Clippy shortcut default: \(outcome.rawValue)", category: ClippyLog.lifecycle)
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Opening the pool and applying migrations can wait on disk or SQLite;
         // do it before wiring DB consumers, but never on the UI thread.
