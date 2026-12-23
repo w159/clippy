@@ -56,6 +56,16 @@ struct HotKeyChord: Codable, Equatable, Hashable {
         return parts.joined(separator: " ")
     }
 
+    // MARK: - Defaults for the panel
+
+    /// Default for "Show Clippy" on a new install. The published shortcut lists of macOS, VoiceOver, Pages,
+    /// Numbers, Keynote, Office, Outlook, VS Code and JetBrains do not use it. Google Docs uses V only
+    /// after T while these three modifiers are held (previous table column).
+    static let panelDefault = HotKeyChord(keyCode: UInt32(kVK_ANSI_V), modifiers: UInt32(controlKey | shiftKey | cmdKey))
+
+    /// Default up to 3.0. Many apps paste in a special way with it; see `HotKeyConflicts.shared`.
+    static let oldPanelDefault = HotKeyChord(keyCode: UInt32(kVK_ANSI_V), modifiers: UInt32(shiftKey | cmdKey))
+
     // MARK: - Persistence
 
     /// JSON encoding used for UserDefaults storage.
@@ -136,7 +146,7 @@ enum HotKeyAction: String, CaseIterable, Codable {
     /// Factory chord; only the panel has one, the paste shortcuts are opt-in.
     var defaultChord: HotKeyChord? {
         switch self {
-        case .showPanel: return HotKeyChord(keyCode: UInt32(kVK_ANSI_V), modifiers: UInt32(cmdKey | shiftKey))
+        case .showPanel: return .panelDefault
         case .pastePlain, .pastePrevious, .pasteStackToggle, .pasteStackNext: return nil
         }
     }
@@ -193,8 +203,32 @@ enum HotKeyConflicts {
         ]
     }()
 
+    /// Chords that work in Clippy but that common apps use too. A global shortcut wins, so those apps stop
+    /// getting it. Recording one is allowed and explained under the row, unlike `known`, which is refused.
+    /// Names are from each vendor's own shortcut list.
+    static let shared: [Entry] = {
+        let cmd = UInt32(cmdKey), ctrl = UInt32(controlKey), opt = UInt32(optionKey), shift = UInt32(shiftKey)
+        func entry(_ key: Int, _ mods: UInt32, _ owner: String) -> Entry {
+            Entry(chord: HotKeyChord(keyCode: UInt32(key), modifiers: mods), owner: owner)
+        }
+        return [
+            entry(kVK_ANSI_V, cmd | shift, "Paste without Formatting in Google Docs and Paste Formula Results in Numbers"),
+            entry(kVK_ANSI_V, cmd | opt, "Paste Style in many apps and moves copied files in Finder"),
+            entry(kVK_ANSI_V, cmd | opt | shift, "Paste and Match Style in many apps"),
+            entry(kVK_ANSI_V, cmd | ctrl, "Paste Special in Microsoft Office"),
+            entry(kVK_ANSI_V, cmd | ctrl | opt, "Find Next Visited Link in VoiceOver"),
+            entry(kVK_ANSI_C, cmd | shift, "the shortcut for the Computer window in Finder"),
+            entry(kVK_ANSI_C, cmd | opt, "Copy Style in many apps")
+        ]
+    }()
+
     /// Description of the conflicting owner, or nil when the chord is free.
     static func conflict(for chord: HotKeyChord) -> String? {
         known.first { $0.chord == chord }?.owner
+    }
+
+    /// What common apps use `chord` for, or nil when no listed app uses it.
+    static func sharedUse(of chord: HotKeyChord) -> String? {
+        shared.first { $0.chord == chord }?.owner
     }
 }
