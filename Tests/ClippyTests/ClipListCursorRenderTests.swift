@@ -302,6 +302,13 @@ final class ClipListCursorRenderTests: XCTestCase {
         return try XCTUnwrap(rep.tiffRepresentation)
     }
 
+    /// Ids of every row whose row, gate or decoration body ran since the last `reset()`.
+    private func anyPerRowBodyIDs() -> Set<Int64> {
+        Set(ClipListRenderProbe.rowBodyCounts.keys)
+            .union(ClipListRenderProbe.gateBodyCounts.keys)
+            .union(ClipListRenderProbe.decorationBodyCounts.keys)
+    }
+
     func testShiftDownArrowRendersAtMostThreeRows() throws {
         try openPanel()
         pressAndSettle(.downArrow)
