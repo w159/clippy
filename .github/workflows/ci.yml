@@ -382,23 +382,17 @@ jobs:
               run: |
                   # Runners have no trackpad, so macOS would draw permanent scroll bars most Macs do not show.
                   defaults write -g AppleShowScrollBars -string WhenScrolling
-                  clang -fobjc-arc -framework AppKit -o "$RUNNER_TEMP/retina-display" ci/readme-pictures/retina-display.m
-                  "$RUNNER_TEMP/retina-display" > "$RUNNER_TEMP/retina-display.log" 2>&1 &
-                  for _ in $(seq 1 30); do
-                      if grep -q '^ready ' "$RUNNER_TEMP/retina-display.log"; then break; fi
-                      sleep 1
-                  done
+                  clang -fobjc-arc -framework Foundation -framework CoreGraphics -o "$RUNNER_TEMP/retina-display" ci/readme-pictures/retina-display.m
+                  "$RUNNER_TEMP/retina-display" create > "$RUNNER_TEMP/retina-display.log" 2>&1 &
+                  sleep 5
                   cat "$RUNNER_TEMP/retina-display.log"
-                  grep -q '^ready ' "$RUNNER_TEMP/retina-display.log" || sample retina-display 1 -mayDie || true
-                  system_profiler SPDisplaysDataType
-                  grep -q '^ready ' "$RUNNER_TEMP/retina-display.log"
+                  "$RUNNER_TEMP/retina-display" switch "$(awk '/^display / { print $2 }' "$RUNNER_TEMP/retina-display.log")"
 
             - name: Take the pictures
               env:
                   CLIPPY_UI_HARNESS: "1"
                   CLIPPY_README_PICTURES: "1"
                   CLIPPY_SCREENSHOT_DIR: ${{ runner.temp }}/readme-pictures
-              if: ${{ !cancelled() }}
               run: swift test --filter 'PanelHarnessTests/testReadmePictures'
 
             - name: Print the pictures to the log
