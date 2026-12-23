@@ -48,6 +48,10 @@ on:
                 description: "Shell pattern of macOS 27 screenshot names to print into the log as small JPEGs (empty: none)"
                 type: string
                 default: ""
+            readme_pictures:
+                description: "Only take the README pictures (light and dark, 2x) and print them into the log as PNGs"
+                type: boolean
+                default: false
 
 concurrency:
     group: ci-${{ github.ref }}
@@ -56,6 +60,7 @@ concurrency:
 jobs:
     swift:
         name: Swift build and tests
+        if: ${{ !inputs.readme_pictures }}
         runs-on: xcode-27
         steps:
             - uses: actions/checkout@v6.0.3
@@ -97,6 +102,7 @@ jobs:
 
     app:
         name: App bundle, UI harness and screenshots
+        if: ${{ !inputs.readme_pictures }}
         runs-on: xcode-27
         steps:
             - uses: actions/checkout@v6.0.3
@@ -235,6 +241,7 @@ jobs:
 
     app-macos26:
         name: UI harness on macOS 26
+        if: ${{ !inputs.readme_pictures }}
         runs-on: macos-26
         steps:
             - uses: actions/checkout@v6.0.3
@@ -353,6 +360,61 @@ jobs:
               with:
                   path: ${{ runner.temp }}/clippy-contact-sheet-macos26.png
                   archive: false
+                  if-no-files-found: warn
+
+    # Dispatch only (readme_pictures): the pictures in the README, taken from the real panel and Settings windows
+    # with invented sample clips (PanelHarnessTests+Readme.swift). Hosted runners have a 1x display, so
+    # ci/readme-pictures/retina-display.m adds a 2x one first. To update the README: dispatch this, copy the PNGs
+    # from the artifact (or decode them from the log) into img/, look at each one, and commit them.
+    readme-pictures:
+        name: README pictures (${{ matrix.runner }})
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.readme_pictures }}
+        strategy:
+            fail-fast: false
+            matrix:
+                runner: [xcode-27, macos-26]
+        runs-on: ${{ matrix.runner }}
+        timeout-minutes: 45
+        steps:
+            - uses: actions/checkout@v6.0.3
+
+            - name: Add a 2x display
+              run: |
+                  # Runners have no trackpad, so macOS would draw permanent scroll bars most Macs do not show.
+                  defaults write -g AppleShowScrollBars -string WhenScrolling
+                  clang -fobjc-arc -framework AppKit -o "$RUNNER_TEMP/retina-display" ci/readme-pictures/retina-display.m
+                  "$RUNNER_TEMP/retina-display" > "$RUNNER_TEMP/retina-display.log" 2>&1 &
+                  for _ in $(seq 1 30); do
+                      if grep -q '^ready ' "$RUNNER_TEMP/retina-display.log"; then break; fi
+                      sleep 1
+                  done
+                  cat "$RUNNER_TEMP/retina-display.log"
+                  grep -q '^ready ' "$RUNNER_TEMP/retina-display.log"
+
+            - name: Take the pictures
+              env:
+                  CLIPPY_UI_HARNESS: "1"
+                  CLIPPY_README_PICTURES: "1"
+                  CLIPPY_SCREENSHOT_DIR: ${{ runner.temp }}/readme-pictures
+              run: swift test --filter 'PanelHarnessTests/testReadmePictures'
+
+            - name: Print the pictures to the log
+              if: always()
+              run: |
+                  shopt -s nullglob
+                  for file in "$RUNNER_TEMP"/readme-pictures/clippy_*.png; do
+                      name=$(basename "$file" .png)
+                      echo "IMGBEGIN $name"
+                      base64 -i "$file" | fold -w 4000
+                      echo "IMGEND $name"
+                  done
+
+            - name: Upload the pictures
+              if: always()
+              uses: actions/upload-artifact@v4
+              with:
+                  name: readme-pictures-${{ matrix.runner }}
+                  path: ${{ runner.temp }}/readme-pictures
                   if-no-files-found: warn
 
     # Dispatch only (settings_open_ab): opens Settings 13 times and visits every pane in 4 fresh windows per
@@ -499,7 +561,7 @@ jobs:
     compare:
         name: Version comparison
         needs: app
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && !inputs.readme_pictures }}
         continue-on-error: true
         # Stays on macos-26: it builds old tags (v2.4.0, 2.2.0) that may not compile with Swift 6.4.
         runs-on: macos-26
@@ -604,6 +666,7 @@ jobs:
 
     mcp:
         name: MCP server
+        if: ${{ !inputs.readme_pictures }}
         runs-on: xcode-27
         steps:
             - uses: actions/checkout@v6.0.3

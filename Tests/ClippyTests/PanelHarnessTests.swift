@@ -79,8 +79,11 @@ final class PanelHarnessTests: XCTestCase {
         return ClipStore(database: db, pasteboard: NSPasteboard(name: NSPasteboard.Name("ClippyHarness-\(UUID())")))
     }
 
-    func openPanel(appearance: NSAppearance.Name, size: NSSize = NSSize(width: 1000, height: 620)) throws {
-        store = try seededStore()
+    /// Opens the panel over `seed`'s store (default: the standard fixture).
+    func openPanel(appearance: NSAppearance.Name, size: NSSize = NSSize(width: 1000, height: 620),
+                   seed: (@MainActor () throws -> ClipStore)? = nil) throws {
+        store = try seed?() ?? seededStore()
+        let expected = try store.database.allClips().count
         pasted = []
         pastedMany = []
         let view = ClipListView(
@@ -95,7 +98,7 @@ final class PanelHarnessTests: XCTestCase {
             onOpenSettings: {}
         )
         show(view.clippyDesignSystem(), size: size, appearance: appearance, panelChrome: true)
-        pump(until: "clips loaded") { self.store.clips.count == 8 && !self.store.categories.isEmpty }
+        pump(until: "clips loaded") { self.store.clips.count == expected && !self.store.categories.isEmpty }
         pump(until: "search field focused") { self.window.firstResponder is NSTextView }
     }
 
@@ -360,11 +363,11 @@ final class PanelHarnessTests: XCTestCase {
         print("capture=cache \(name)")
     }
 
-    /// `screencapture -x -o -l <window id>`: no sound, no shadow. True when the file exists and is not blank.
-    private func captureWindow(to url: URL) -> Bool {
+    /// `screencapture -x -o -l <window id>`: no sound, no shadow unless asked. True when the file exists and is not blank.
+    func captureWindow(to url: URL, shadow: Bool = false) -> Bool {
         let capture = Process()
         capture.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
-        capture.arguments = ["-x", "-o", "-l", "\(window.windowNumber)", url.path]
+        capture.arguments = ["-x"] + (shadow ? [] : ["-o"]) + ["-l", "\(window.windowNumber)", url.path]
         let errors = Pipe()
         capture.standardError = errors
         do { try capture.run() } catch {
